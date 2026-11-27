@@ -349,6 +349,7 @@
         height: '100%',
         paste: (html) => noteEditor.paste(html),
         checklistLabel: t.checklist,
+        placeholder: { label: t.loadRemote, load: () => noteEditor.allowRemote() },
         links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(), follow: followLink },
       });
       noteEditor.attach(editor);

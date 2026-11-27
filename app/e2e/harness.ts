@@ -10,6 +10,7 @@ const note = new NoteEditor(() => {});
 const followed: string[] = [];
 const editor = await createHugeRte(document.querySelector<HTMLElement>('#editor')!, {
   paste: (html) => note.paste(html),
+  placeholder: { label: 'Načíst vzdálený obsah', load: () => note.allowRemote() },
   links: { insertLabel: 'Link to note', insert: () => insertLink(editor, 'a%20b.html', 'A <b>'), follow: (href) => followed.push(href) },
 });
 note.attach(editor);

@@ -141,3 +141,27 @@ test('note links are inserted, followed only with Ctrl+click and never navigate'
   expect(await page.evaluate(() => window.harness!.followed)).toEqual(['a%20b.html', 'a%20b.html']);
   expect(context.pages().length).toBe(pages);
 });
+
+test('blocked image shows a placeholder box and loads on click', async ({ page }, info) => {
+  const pixel = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';
+  const requests: string[] = [];
+  await page.route('https://remote.test/**', (route) => { requests.push(route.request().url()); return route.fulfill({ body: pixel, contentType: 'image/svg+xml' }); });
+  await load(page, '<p>big</p><p><img src="https://remote.test/big.png" width="400" height="200" alt=""></p>'
+    + '<p>unsized <img src="https://remote.test/unsized.png" alt=""></p><p>pixel <img src="https://remote.test/px.gif" width="1" height="1" alt=""></p>');
+  const saved = await body(page);
+  const images = page.frameLocator('iframe').locator('img');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath('placeholder.png') });
+  const boxes = await Promise.all([0, 1, 2].map(async (i) => (await images.nth(i).boundingBox())!));
+  expect([boxes[0].width, boxes[0].height]).toEqual([400, 200]);
+  expect(boxes[1].width).toBeGreaterThan(100);
+  expect(Math.min(boxes[2].width, boxes[2].height)).toBeGreaterThanOrEqual(32);
+  expect(requests).toEqual([]);
+
+  await images.first().click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(await page.evaluate(() => window.harness!.note.blocked)).toBe(false);
+  expect(await body(page)).toBe(saved);
+  // The loaded image is no longer styled as a placeholder.
+  await expect.poll(async () => (await images.nth(1).boundingBox())!.width).toBeLessThan(5);
+});

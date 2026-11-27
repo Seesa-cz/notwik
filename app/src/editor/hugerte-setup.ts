@@ -15,6 +15,7 @@ import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
 import { setupChecklist } from './checklist';
 import { setupLinks, type LinkOptions } from './links';
+import { placeholderCss, setupPlaceholder, type PlaceholderOptions } from './placeholder';
 
 const SVG_TAGS = 'svg,g,defs,linearGradient,radialGradient,stop,rect,circle,ellipse,line,polyline,polygon,path,text,tspan,use,symbol,title,desc,clipPath,mask,pattern,marker,image';
 
@@ -24,12 +25,14 @@ export interface EditorOptions {
   paste?: (html: string) => string;
   checklistLabel?: string;
   links?: LinkOptions;
+  placeholder?: PlaceholderOptions;
 }
 
 export async function createHugeRte(target: HTMLElement, options: EditorOptions = {}): Promise<Editor> {
   const {
     height = 700, paste = sanitizeBody, checklistLabel = 'Checklist',
     links = { insertLabel: 'Link to note', insert: () => {}, follow: () => {} },
+    placeholder = { label: 'Load remote content', load: () => {} },
   } = options;
   const [editor] = await hugerte.init({
     target,
@@ -41,7 +44,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist checklist | table link notelink image | code',
     skin: false,
     content_css: false,
-    content_style: `${contentUiCss}\n${contentCss}`,
+    content_style: `${contentUiCss}\n${contentCss}\n${placeholderCss(placeholder.label)}`,
     valid_elements: '*[*]',
     extended_valid_elements: `${SVG_TAGS.split(',').map((t) => `${t}[*]`).join(',')},style[*],details[*],summary[*],input[*]`,
     custom_elements: 'notwik-unknown',
@@ -56,6 +59,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     setup: (e: Editor) => {
       setupChecklist(e, checklistLabel);
       setupLinks(e, links);
+      setupPlaceholder(e, placeholder);
     },
   });
   return editor;

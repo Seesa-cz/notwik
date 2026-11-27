@@ -55,7 +55,8 @@ notwik/
 │   │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
 │   │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
 │   │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
-│   │   │   └── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
+│   │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
+│   │   │   └── placeholder.ts        # Box shown for blocked remote images, click loads
 │   │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
 │   │   ├── ui/
 │   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
@@ -109,6 +110,7 @@ notwik/
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
 | `app/src/ui/LinkDialog.svelte` | Search and pick a note |
 | `app/src/ui/LinksPanel.svelte` | Backlinks and broken links of the open note |
+| `app/src/editor/placeholder.ts` | `placeholderCss`, `setupPlaceholder` |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
 | `app/src/ui/TagBar.svelte` | Edit tags of the open note |
