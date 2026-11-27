@@ -1,0 +1,125 @@
+// In-memory index of all notes: links, backlinks, assets, search data; can be saved to and restored from a cache.
+import { findAnchors, findImages, resolveHref } from './links';
+import { readTags, readTitle } from './meta';
+import { splitNote } from './note';
+import { assetsDirFor, isNotePath } from './paths';
+import { bodyText, fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
+import type { Storage, StorageEntry } from './storage';
+
+/** Raise when the shape of Indexed or the way it is computed changes, so that old caches are dropped. */
+const CACHE_VERSION = 1;
+
+interface Indexed extends SearchDocument {
+  stamp: string;
+  links: { href: string; target: string }[];
+  /** Vault paths of referenced images. */
+  images: string[];
+}
+
+export class NoteIndex {
+  private index = new Map<string, Indexed>();
+  private files = new Set<string>();
+
+  /** Re-reads only notes whose size or time changed. Returns true when the indexed content changed. */
+  async update(storage: Storage, entries: StorageEntry[]): Promise<boolean> {
+    this.files = new Set(entries.map((e) => e.path));
+    const next = new Map<string, Indexed>();
+    let changed = false;
+    for (const e of entries) {
+      if (e.kind !== 'file' || !isNotePath(e.path)) continue;
+      const stamp = `${e.modified}:${e.size}`;
+      const known = this.index.get(e.path);
+      if (known?.stamp === stamp) {
+        next.set(e.path, known);
+        continue;
+      }
+      try {
+        next.set(e.path, this.parse(e.path, stamp, await storage.readText(e.path)));
+        changed = true;
+      } catch {
+        // Unreadable (e.g. not UTF-8) or removed meanwhile: leave it out and retry next time.
+      }
+    }
+    changed ||= [...this.index.keys()].some((path) => !next.has(path));
+    this.index = next;
+    return changed;
+  }
+
+  serialize(): string {
+    return JSON.stringify({ version: CACHE_VERSION, notes: [...this.index.values()] });
+  }
+
+  /** Loads a cache written by serialize(); anything unexpected is ignored. The next update() verifies it. */
+  restore(cache: string): void {
+    try {
+      const data = JSON.parse(cache) as { version: number; notes: Indexed[] };
+      if (data.version !== CACHE_VERSION) return;
+      const valid = data.notes.every((n) => typeof n.path === 'string' && typeof n.text === 'string' && Array.isArray(n.links)
+        && Array.isArray(n.images) && Array.isArray(n.tags));
+      if (valid) this.index = new Map(data.notes.map((n) => [n.path, n]));
+    } catch {
+      // A damaged cache is rebuilt from the notes.
+    }
+  }
+
+  get notes(): IndexedNote[] {
+    return [...this.index.values()].map(({ path, title }) => ({ path, title }));
+  }
+
+  search(query: string, tags: string[] = []): SearchHit[] {
+    return search(this.index.values(), query, tags);
+  }
+
+  /** All tags with the number of notes using them; spellings differing in case or accents count together. */
+  tags(): { tag: string; count: number }[] {
+    const all = new Map<string, { tag: string; count: number }>();
+    for (const note of this.index.values()) {
+      for (const tag of note.tags) {
+        const key = fold(tag);
+        const known = all.get(key);
+        if (known) known.count++;
+        else all.set(key, { tag, count: 1 });
+      }
+    }
+    return [...all.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
+  }
+
+  /** Notes linking to `path`, sorted by path. */
+  backlinks(path: string): IndexedNote[] {
+    return [...this.index.values()]
+      .filter((n) => n.path !== path && n.links.some((l) => l.target === path))
+      .map((n) => ({ path: n.path, title: n.title }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  /** Hrefs in `path` pointing to files that do not exist. */
+  broken(path: string): string[] {
+    const links = this.index.get(path)?.links ?? [];
+    return [...new Set(links.filter((l) => !this.files.has(l.target)).map((l) => l.href))];
+  }
+
+  /** Files in the note's assets folder that no note references. */
+  orphans(path: string): string[] {
+    const dir = `${assetsDirFor(path)}/`;
+    const used = new Set([...this.index.values()].flatMap((n) => [...n.images, ...n.links.map((l) => l.target)]));
+    return [...this.files].filter((f) => f.startsWith(dir) && !used.has(f)).sort();
+  }
+
+  private parse(path: string, stamp: string, content: string): Indexed {
+    const parts = splitNote(content);
+    const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
+    const links = findAnchors(parts.body).flatMap((a) => {
+      const target = resolveHref(path, a.href);
+      return target ? [{ href: a.href, target: target.path }] : [];
+    });
+    return {
+      path,
+      stamp,
+      title: readTitle(parts.prefix) || name,
+      tags: readTags(parts.prefix),
+      text: bodyText(parts.body),
+      links,
+      images: findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []),
+    };
+  }
+}

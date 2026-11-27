@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LinkIndex, findAnchors, newNoteDocument, relativeHref, resolveHref, rewriteLinks, searchNotes, updateLinksAfterMove,
+  NoteIndex, findAnchors, newNoteDocument, relativeHref, resolveHref, rewriteLinks, searchNotes, updateLinksAfterMove,
 } from '../src';
 import { MemoryStorage } from './memory-storage';
 
@@ -56,10 +56,10 @@ describe('rewriting', () => {
   });
 });
 
-describe('LinkIndex', () => {
+describe('NoteIndex', () => {
   it('lists backlinks and broken links and follows changes', async () => {
     const s = new MemoryStorage({ 'a.html': doc('<a href="b.html">b</a> <a href="gone.html">g</a> <a href="https://x.y/">e</a>'), 'b.html': doc('') });
-    const index = new LinkIndex();
+    const index = new NoteIndex();
     await index.update(s, await s.list());
     expect(index.backlinks('b.html').map((n) => n.path)).toEqual(['a.html']);
     expect(index.broken('a.html')).toEqual(['gone.html']);
@@ -77,7 +77,7 @@ describe('LinkIndex', () => {
     let reads = 0;
     const read = s.readText.bind(s);
     s.readText = (p) => { reads++; return read(p); };
-    const index = new LinkIndex();
+    const index = new NoteIndex();
     await index.update(s, await s.list());
     await index.update(s, await s.list());
     expect(reads).toBe(2);

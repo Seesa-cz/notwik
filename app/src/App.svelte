@@ -7,7 +7,7 @@
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import {
-    LinkIndex, NoteSession, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
+    NoteIndex, NoteSession, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -19,6 +19,7 @@
   import Dialog from './ui/Dialog.svelte';
   import LinkDialog from './ui/LinkDialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
+  import SearchPanel from './ui/SearchPanel.svelte';
   import TagBar from './ui/TagBar.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
@@ -33,7 +34,7 @@
   const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked), convertFileSrc('', 'vault'));
   let unwatch: (() => void) | null = null;
   let dragged: TreeNode | null = null;
-  let linkIndex = new LinkIndex();
+  let noteIndex = new NoteIndex();
 
   let ready = $state(false);
   let vaultRoot = $state<string | null>(null);
@@ -52,6 +53,15 @@
   let orphans = $state.raw<string[]>([]);
   let linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
   let message = $state<string | null>(null);
+  let query = $state('');
+  let tagFilter = $state.raw<string[]>([]);
+  let allTags = $state.raw<{ tag: string; count: number }[]>([]);
+  /** Bumped when the index changes, so that the results are recomputed. */
+  let indexVersion = $state(0);
+  let results = $derived.by<SearchHit[] | null>(() => {
+    void indexVersion;
+    return query.trim() || tagFilter.length ? noteIndex.search(query, tagFilter) : null;
+  });
   let question = $state.raw<Question | null>(null);
 
   function sync() {
@@ -60,9 +70,9 @@
     conflict = session?.conflict ?? null;
     tags = session?.tags ?? [];
     canTag = session?.canTag ?? false;
-    backlinks = openPath ? linkIndex.backlinks(openPath) : [];
-    brokenLinks = openPath ? linkIndex.broken(openPath) : [];
-    orphans = openPath ? linkIndex.orphans(openPath) : [];
+    backlinks = openPath ? noteIndex.backlinks(openPath) : [];
+    brokenLinks = openPath ? noteIndex.broken(openPath) : [];
+    orphans = openPath ? noteIndex.orphans(openPath) : [];
   }
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -108,8 +118,21 @@
 
   async function refresh() {
     entries = storage ? await storage.list() : [];
-    if (storage) await linkIndex.update(storage, entries);
+    if (storage && (await noteIndex.update(storage, entries))) saveIndexLater();
+    allTags = noteIndex.tags();
+    // A selected tag that no note has any more could not be unselected.
+    const kept = tagFilter.filter((tag) => allTags.some((a) => fold(a.tag) === fold(tag)));
+    if (kept.length !== tagFilter.length) tagFilter = kept;
+    indexVersion++;
     if (selected && !entries.some((e) => e.path === selected!.path)) selected = null;
+  }
+
+  let indexTimer: ReturnType<typeof setTimeout> | undefined;
+  function saveIndexLater() {
+    clearTimeout(indexTimer);
+    const [vault, index] = [storage!.root, noteIndex];
+    // The cache only speeds up the next start; a failure is reported but changes nothing else.
+    indexTimer = setTimeout(() => void invoke('index_save', { vault, data: index.serialize() }).catch((e) => (message = errorText(e))), 2000);
   }
 
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,7 +155,10 @@
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     storage = next;
-    linkIndex = new LinkIndex();
+    noteIndex = new NoteIndex();
+    noteIndex.restore((await invoke<string | null>('index_load', { vault: next.root })) ?? '');
+    query = '';
+    tagFilter = [];
     session = new NoteSession(next, noteEditor);
     noteEditor.load('', '');
     vaultRoot = next.root;
@@ -247,7 +273,7 @@
 
   function pickNote(): Promise<IndexedNote | null> {
     return new Promise((resolve) => {
-      linkChoice = { notes: linkIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
+      linkChoice = { notes: noteIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
     });
   }
 
@@ -313,6 +339,12 @@
     else showNote(target.path);
   }
 
+  function focusSearch() {
+    const input = document.querySelector<HTMLInputElement>('#search');
+    input?.focus();
+    input?.select();
+  }
+
   function save() {
     void run(async () => { if (await saveOpen()) message = null; });
   }
@@ -360,6 +392,10 @@
   };
 
   function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      focusSearch();
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (session) save();
@@ -383,6 +419,7 @@
       });
       noteEditor.attach(editor);
       editor.addShortcut('ctrl+s', t.save, save);
+      editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); focusSearch(); });
       editor.on('input change undo redo ExecCommand AddUndo', changed);
       const remembered = await invoke<string | null>('settings_vault');
       if (remembered) {
@@ -415,10 +452,14 @@
       <button type="button" onclick={rename} disabled={!selected}>{t.rename}</button>
       <button type="button" onclick={remove} disabled={!selected}>{t.delete}</button>
     </div>
+    {#if vaultRoot}
+      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} />
+    {/if}
     <!-- Clicking empty space selects the vault root; dropping there moves an entry to it. -->
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div
       class="tree"
+      class:hidden={results !== null}
       onkeydown={treeKey}
       onclick={(e) => { if (e.target === e.currentTarget) selected = null; }}
       ondragover={(e) => e.preventDefault()}
@@ -477,6 +518,7 @@
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
   .tree { flex: 1; overflow: auto; }
+  .tree.hidden { display: none; }
   .status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: #fff3cd; }
   .editor-area { flex: 1; position: relative; min-height: 0; }

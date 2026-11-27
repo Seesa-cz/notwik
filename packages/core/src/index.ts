@@ -12,8 +12,10 @@ export { buildTree, isHiddenName, type TreeNode } from './tree';
 export { VaultOpError, createNote, createFolder, renameEntry, moveEntry, removeEntry, remapPath, type VaultOpCode } from './vault-ops';
 export { BLOCKED_PREFIX, isRemoteUrl, blockRemote, restoreRemote } from './remote';
 export {
-  findAnchors, findImages, isExternalHref, resolveHref, relativeHref, rewriteLinks, updateLinksAfterMove, searchNotes, LinkIndex,
-  LinkUpdateError, type Moves, type AnchorHref, type LinkTarget, type IndexedNote,
+  findAnchors, findImages, isExternalHref, resolveHref, relativeHref, rewriteLinks, updateLinksAfterMove,
+  LinkUpdateError, type Moves, type AnchorHref, type LinkTarget,
 } from './links';
 export { addAsset, isRasterType, localizeImages, unlocalizeImages } from './assets';
+export { NoteIndex } from './note-index';
+export { search, searchNotes, bodyText, fold, type IndexedNote, type SearchHit, type SearchDocument } from './search';
 export { NoteSession, type EditorPort, type Conflict } from './session';

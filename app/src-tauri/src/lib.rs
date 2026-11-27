@@ -1,5 +1,6 @@
 // Tauri setup and self-test commands (load the note given on the command line, read/write files, finish).
 mod dropped;
+mod index_cache;
 mod settings;
 mod vault;
 
@@ -52,6 +53,8 @@ pub fn run() {
       write_note,
       selftest_finish,
       dropped::read_dropped_image,
+      index_cache::index_load,
+      index_cache::index_save,
       settings::settings_vault,
       settings::settings_set_vault,
       vault::vault_open,

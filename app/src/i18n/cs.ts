@@ -40,6 +40,8 @@ export const t = {
   loadRemote: 'Načíst vzdálený obsah',
   insertNoteLink: 'Odkaz na poznámku',
   searchNotes: 'Hledat poznámku',
+  search: 'Hledat (Ctrl+Shift+F)',
+  tagFilter: 'Filtr podle štítků',
   nothingFound: 'Nic nenalezeno.',
   backlinks: (n: number) => `Odkazuje sem (${n})`,
   brokenLinks: (n: number) => `Nefunkční odkazy (${n})`,

@@ -1,0 +1,112 @@
+// Fulltext and tag search over indexed notes (D6): every word must match; title and tags outrank the body.
+
+export interface IndexedNote {
+  path: string;
+  title: string;
+}
+
+export interface SearchDocument extends IndexedNote {
+  tags: string[];
+  /** Body text without markup. */
+  text: string;
+}
+
+export interface SearchHit extends IndexedNote {
+  tags: string[];
+  /** Body text around the first match, or the start of the note. */
+  snippet: string;
+}
+
+const SNIPPET_BEFORE = 30;
+const SNIPPET_LENGTH = 100;
+
+/** Lower case without diacritics, one character for one, so positions stay valid in the original. */
+export function fold(s: string): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    out += c < 128 ? (c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : s[i]) : s[i].normalize('NFD')[0].toLowerCase()[0];
+  }
+  return out;
+}
+
+const BLOCKS = new Set(['address', 'article', 'blockquote', 'br', 'caption', 'dd', 'details', 'div', 'dt', 'figure', 'h1', 'h2', 'h3',
+  'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul', 'text']);
+
+/** Readable text of a note body; block boundaries separate words, inline formatting does not. */
+export function bodyText(body: string): string {
+  const template = document.createElement('template');
+  template.innerHTML = body;
+  let out = '';
+  const walk = (node: Node) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        out += child.textContent;
+      } else if (child.nodeType === 1) {
+        const name = (child as Element).localName;
+        if (name === 'style' || name === 'script') continue;
+        const block = BLOCKS.has(name);
+        if (block) out += ' ';
+        walk(child);
+        if (block) out += ' ';
+      }
+    }
+  };
+  walk(template.content);
+  return out.normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+
+const words = (query: string): string[] => fold(query.normalize('NFC')).split(/\s+/).filter(Boolean);
+
+function occurrences(haystack: string, needle: string, max: number): number {
+  let count = 0;
+  for (let i = haystack.indexOf(needle); i >= 0 && count < max; i = haystack.indexOf(needle, i + needle.length)) count++;
+  return count;
+}
+
+/** Notes having all `tags` and containing every word of the query, best first. */
+export function search(documents: Iterable<SearchDocument>, query: string, tags: string[] = [], limit = 100): SearchHit[] {
+  const wanted = words(query);
+  const wantedTags = tags.map(fold);
+  const hits: (SearchHit & { score: number })[] = [];
+  for (const doc of documents) {
+    const docTags = doc.tags.map(fold);
+    if (!wantedTags.every((t) => docTags.includes(t))) continue;
+    const title = fold(doc.title);
+    const path = fold(doc.path);
+    const text = fold(doc.text);
+    let score = 0;
+    let first = -1;
+    let all = true;
+    for (const word of wanted) {
+      const inTitle = title.includes(word);
+      const points =
+        (inTitle ? 20 : 0) + (inTitle && ` ${title}`.includes(` ${word}`) ? 10 : 0)
+        + (docTags.some((t) => t.includes(word)) ? 15 : 0) + (path.includes(word) ? 3 : 0) + occurrences(text, word, 5);
+      if (!points) {
+        all = false;
+        break;
+      }
+      score += points;
+      const at = text.indexOf(word);
+      if (at >= 0 && (first < 0 || at < first)) first = at;
+    }
+    if (!all) continue;
+    const start = Math.max(0, first - SNIPPET_BEFORE);
+    const snippet = (start ? '…' : '') + doc.text.slice(start, start + SNIPPET_LENGTH) + (start + SNIPPET_LENGTH < doc.text.length ? '…' : '');
+    hits.push({ path: doc.path, title: doc.title, tags: doc.tags, snippet, score });
+  }
+  return hits
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'cs'))
+    .slice(0, limit)
+    .map(({ score: _score, ...hit }) => hit);
+}
+
+/** Notes whose title or path contain every word of the query (case and diacritics ignored). */
+export function searchNotes(notes: IndexedNote[], query: string, limit = 20): IndexedNote[] {
+  const wanted = words(query);
+  return notes
+    .filter((n) => wanted.every((w) => fold(`${n.title} ${n.path}`).includes(w)))
+    .sort((a, b) => a.title.localeCompare(b.title, 'cs'))
+    .slice(0, limit);
+}

@@ -1,8 +1,7 @@
 // Links between notes (D3, spec T2 §4): find and rewrite <a href> in raw note text, resolve relative paths.
-import { decodeEntities, parseAttrs, readTitle } from './meta';
-import { splitNote } from './note';
+import { decodeEntities, parseAttrs } from './meta';
 import { assetsDirFor, dirname, isNotePath } from './paths';
-import type { Storage, StorageEntry } from './storage';
+import type { Storage } from './storage';
 import { remapPath } from './vault-ops';
 
 export interface AnchorHref {
@@ -145,90 +144,4 @@ export class LinkUpdateError extends Error {
   constructor(readonly paths: string[]) {
     super(`links not updated in: ${paths.join(', ')}`);
   }
-}
-
-export interface IndexedNote {
-  path: string;
-  title: string;
-}
-
-interface Indexed extends IndexedNote {
-  stamp: string;
-  links: { href: string; target: string }[];
-  /** Vault paths of referenced images. */
-  images: string[];
-}
-
-/** Forward links and backlinks of all notes; `update` re-reads only notes whose size or time changed. */
-export class LinkIndex {
-  private index = new Map<string, Indexed>();
-  private files = new Set<string>();
-
-  async update(storage: Storage, entries: StorageEntry[]): Promise<void> {
-    this.files = new Set(entries.filter((e) => e.kind === 'file').map((e) => e.path));
-    const dirs = entries.filter((e) => e.kind === 'dir').map((e) => e.path);
-    dirs.forEach((d) => this.files.add(d));
-    const next = new Map<string, Indexed>();
-    for (const e of entries) {
-      if (e.kind !== 'file' || !isNotePath(e.path)) continue;
-      const stamp = `${e.modified}:${e.size}`;
-      const known = this.index.get(e.path);
-      if (known?.stamp === stamp) {
-        next.set(e.path, known);
-        continue;
-      }
-      try {
-        next.set(e.path, this.parse(e.path, stamp, await storage.readText(e.path)));
-      } catch {
-        // Unreadable (e.g. not UTF-8) or removed meanwhile: leave it out and retry next time.
-      }
-    }
-    this.index = next;
-  }
-
-  get notes(): IndexedNote[] {
-    return [...this.index.values()].map(({ path, title }) => ({ path, title }));
-  }
-
-  /** Notes linking to `path`, sorted by path. */
-  backlinks(path: string): IndexedNote[] {
-    return [...this.index.values()]
-      .filter((n) => n.path !== path && n.links.some((l) => l.target === path))
-      .map((n) => ({ path: n.path, title: n.title }))
-      .sort((a, b) => a.path.localeCompare(b.path));
-  }
-
-  /** Hrefs in `path` pointing to files that do not exist. */
-  broken(path: string): string[] {
-    const links = this.index.get(path)?.links ?? [];
-    return [...new Set(links.filter((l) => !this.files.has(l.target)).map((l) => l.href))];
-  }
-
-  /** Files in the note's assets folder that no note references. */
-  orphans(path: string): string[] {
-    const dir = `${assetsDirFor(path)}/`;
-    const used = new Set([...this.index.values()].flatMap((n) => [...n.images, ...n.links.map((l) => l.target)]));
-    return [...this.files].filter((f) => f.startsWith(dir) && !used.has(f)).sort();
-  }
-
-  private parse(path: string, stamp: string, content: string): Indexed {
-    const parts = splitNote(content);
-    const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
-    const links = findAnchors(parts.body).flatMap((a) => {
-      const target = resolveHref(path, a.href);
-      return target ? [{ href: a.href, target: target.path }] : [];
-    });
-    const images = findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []);
-    return { path, stamp, title: readTitle(parts.prefix) || name, links, images };
-  }
-}
-
-/** Notes whose title or path contain every word of the query (case and diacritics ignored). */
-export function searchNotes(notes: IndexedNote[], query: string, limit = 20): IndexedNote[] {
-  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  return notes
-    .filter((n) => words.every((w) => fold(`${n.title} ${n.path}`).includes(w)))
-    .sort((a, b) => a.title.localeCompare(b.title, 'cs'))
-    .slice(0, limit);
 }

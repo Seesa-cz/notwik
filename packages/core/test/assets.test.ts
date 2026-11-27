@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LinkIndex, addAsset, localizeImages, moveEntry, newNoteDocument, removeEntry, renameEntry, unlocalizeImages,
+  NoteIndex, addAsset, localizeImages, moveEntry, newNoteDocument, removeEntry, renameEntry, unlocalizeImages,
   updateLinksAfterMove,
 } from '../src';
 import { MemoryStorage } from './memory-storage';
@@ -62,7 +62,7 @@ describe('assets', () => {
   it('lists assets nothing references', async () => {
     const s = vault();
     s.put('d/My note.assets/unused.png', 'u');
-    const index = new LinkIndex();
+    const index = new NoteIndex();
     await index.update(s, await s.list());
     expect(index.orphans('d/My note.html')).toEqual(['d/My note.assets/unused.png']);
   });
