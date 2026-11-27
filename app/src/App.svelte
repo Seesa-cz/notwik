@@ -1,0 +1,353 @@
+<!-- Main window: vault tree on the left, HugeRTE editor on the right. -->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { invoke } from '@tauri-apps/api/core';
+  import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
+  import type { Editor } from 'hugerte';
+  import {
+    NoteSession, buildTree, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
+    uniqueName, type Conflict, type StorageEntry, type TreeNode,
+  } from '@notwik/core';
+  import { createHugeRte } from './editor/hugerte-setup';
+  import { errorText, t } from './i18n/cs';
+  import { LocalFsStorage } from './storage/local-fs';
+  import Dialog from './ui/Dialog.svelte';
+  import Tree, { type TreeActions } from './ui/Tree.svelte';
+
+  interface Question { message: string; value?: string; confirmLabel: string; done: (result: string | null) => void }
+
+  let storage: LocalFsStorage | null = null;
+  let session: NoteSession | null = null;
+  let editor: Editor | null = null;
+  let unwatch: (() => void) | null = null;
+  let dragged: TreeNode | null = null;
+
+  let ready = $state(false);
+  let vaultRoot = $state<string | null>(null);
+  let entries = $state.raw<StorageEntry[]>([]);
+  let tree = $derived(buildTree(entries));
+  let selected = $state.raw<TreeNode | null>(null);
+  const expanded = new SvelteSet<string>();
+  let openPath = $state<string | null>(null);
+  let dirty = $state(false);
+  let conflict = $state<Conflict>(null);
+  let message = $state<string | null>(null);
+  let question = $state.raw<Question | null>(null);
+
+  function sync() {
+    openPath = session?.path ?? null;
+    dirty = session?.dirty ?? false;
+    conflict = session?.conflict ?? null;
+  }
+
+  // All file operations run one after another, so watcher events are handled only after the app's own
+  // operation has updated the session (D16).
+  let chain: Promise<unknown> = Promise.resolve();
+  function run<T>(task: () => Promise<T>): Promise<T | undefined> {
+    const next = chain.then(async () => {
+      try {
+        return await task();
+      } catch (e) {
+        message = errorText(e);
+        return undefined;
+      } finally {
+        sync();
+      }
+    });
+    chain = next;
+    return next;
+  }
+
+  function ask(q: Omit<Question, 'done'>): Promise<string | null> {
+    return new Promise((resolve) => {
+      question = { ...q, done: (result) => { question = null; resolve(result); } };
+    });
+  }
+
+  async function refresh() {
+    entries = storage ? await storage.list() : [];
+    if (selected && !entries.some((e) => e.path === selected!.path)) selected = null;
+  }
+
+  let changeTimer: ReturnType<typeof setTimeout> | undefined;
+  function onVaultChange() {
+    clearTimeout(changeTimer);
+    changeTimer = setTimeout(() => void run(async () => {
+      await refresh();
+      await session!.checkExternal();
+    }), 200);
+  }
+
+  async function saveOpen(): Promise<boolean> {
+    const saved = await session!.save();
+    if (!saved) message = t.resolveFirst;
+    return saved;
+  }
+
+  async function openVault(root: string) {
+    if (session && !(await saveOpen())) return;
+    const next = await LocalFsStorage.open(root);
+    unwatch?.();
+    storage = next;
+    session = new NoteSession(next, {
+      load: (body) => { editor!.setContent(body); editor!.undoManager.clear(); },
+      getBody: () => editor!.getContent(),
+    });
+    editor!.setContent('');
+    vaultRoot = next.root;
+    selected = null;
+    expanded.clear();
+    message = null;
+    await refresh();
+    unwatch = await next.watch(onVaultChange);
+    await invoke('settings_set_vault', { path: next.root });
+  }
+
+  async function chooseVault() {
+    const root = await openFolderDialog({ directory: true, title: t.chooseVault });
+    if (typeof root === 'string') await run(() => openVault(root));
+  }
+
+  const targetDir = () => (selected ? (selected.kind === 'dir' ? selected.path : dirname(selected.path)) : '');
+
+  function reveal(path: string) {
+    for (let dir = dirname(path); dir; dir = dirname(dir)) expanded.add(dir);
+  }
+
+  async function openNote(path: string) {
+    if (!(await session!.open(path))) message = t.resolveFirst;
+    else message = null;
+  }
+
+  async function newNote() {
+    const dir = targetDir();
+    const title = await ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
+    if (title === null) return;
+    await run(async () => {
+      if (!(await saveOpen())) return;
+      const path = await createNote(storage!, dir, title.trim() || t.untitled);
+      await refresh();
+      reveal(path);
+      selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
+      await openNote(path);
+      editor!.focus();
+    });
+  }
+
+  async function newFolder() {
+    const dir = targetDir();
+    const name = await ask({ message: t.folderName, value: '', confirmLabel: t.ok });
+    if (name === null) return;
+    await run(async () => {
+      const path = await createFolder(storage!, dir, name);
+      await refresh();
+      reveal(path);
+      selected = { name, path, kind: 'dir', children: [] };
+    });
+  }
+
+  /** Follows a rename or move in the open note, the selection and the expanded folders. */
+  async function relocated(node: TreeNode, to: string) {
+    await session!.renamed(node.path, to);
+    for (const dir of [...expanded]) {
+      const next = remapPath(dir, node.path, to);
+      if (next !== dir) { expanded.delete(dir); expanded.add(next); }
+    }
+    if (selected) selected = { ...selected, path: remapPath(selected.path, node.path, to) };
+    await refresh();
+    reveal(to);
+  }
+
+  async function rename() {
+    const node = selected;
+    if (!node) return;
+    const current = node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name;
+    const name = await ask({ message: t.newName, value: current, confirmLabel: t.rename });
+    if (name === null || name === current) return;
+    await run(async () => {
+      if (!(await saveOpen())) return;
+      await relocated(node, await renameEntry(storage!, node.path, node.kind, name));
+    });
+  }
+
+  async function move(node: TreeNode, dir: string) {
+    await run(async () => {
+      if (!(await saveOpen())) return;
+      const to = await moveEntry(storage!, node.path, dir);
+      if (to !== node.path) await relocated(node, to);
+    });
+  }
+
+  async function remove() {
+    const node = selected;
+    if (!node) return;
+    const inside = entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
+    const text = node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name);
+    if ((await ask({ message: text, confirmLabel: t.delete })) === null) return;
+    await run(async () => {
+      const affectsOpen = session!.path !== null && remapPath(session!.path, node.path, '') !== session!.path;
+      // Saving first puts the latest content into the trash.
+      if (affectsOpen && !(await saveOpen())) return;
+      await storage!.remove(node.path);
+      if (affectsOpen) session!.close();
+      await refresh();
+    });
+  }
+
+  function save() {
+    void run(async () => { if (await saveOpen()) message = null; });
+  }
+
+  async function saveCopy() {
+    await run(async () => {
+      const path = session!.path!;
+      const dir = dirname(path);
+      const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
+      const d = new Date();
+      const two = (n: number) => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
+      const taken = (await storage!.list()).filter((e) => dirname(e.path) === dir).map((e) => e.path.slice(e.path.lastIndexOf('/') + 1));
+      const copy = joinVaultPath(dir, uniqueName(`${stem} ${t.conflictCopySuffix(stamp)}.html`, taken));
+      await session!.saveAs(copy);
+      await refresh();
+      reveal(copy);
+      message = null;
+    });
+  }
+
+  function resolve(how: 'discard' | 'overwrite') {
+    void run(async () => {
+      await session![how]();
+      await refresh();
+      message = null;
+    });
+  }
+
+  const actions: TreeActions = {
+    select(node) {
+      selected = node;
+      if (node.kind === 'dir') {
+        if (!expanded.delete(node.path)) expanded.add(node.path);
+      } else {
+        void run(() => openNote(node.path));
+      }
+    },
+    dragStart(node) { dragged = node; },
+    drop(dir) {
+      const node = dragged;
+      dragged = null;
+      if (node) void move(node, dir);
+    },
+  };
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (session) save();
+    }
+  }
+
+  function treeKey(e: KeyboardEvent) {
+    if (e.key === 'F2') void rename();
+    if (e.key === 'Delete') void remove();
+  }
+
+  function mountEditor(target: HTMLElement) {
+    void (async () => {
+      editor = await createHugeRte(target.appendChild(document.createElement('div')), '100%');
+      editor.addShortcut('ctrl+s', t.save, save);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      editor.on('input change undo redo ExecCommand', () => {
+        clearTimeout(timer);
+        timer = setTimeout(sync, 150);
+      });
+      const remembered = await invoke<string | null>('settings_vault');
+      if (remembered) {
+        await run(() => openVault(remembered));
+        if (!storage) message = `${t.vaultUnavailable(remembered)} (${message})`;
+      }
+      ready = true;
+    })();
+  }
+
+  onMount(() => {
+    // Leaving unsaved text behind is not allowed; a conflict has to be resolved first.
+    const closing = getCurrentWindow().onCloseRequested(async (event) => {
+      if (session && !(await run(saveOpen))) event.preventDefault();
+    });
+    return () => { void closing.then((off) => off()); unwatch?.(); };
+  });
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div class="app">
+  <aside>
+    <div class="bar">
+      <button type="button" onclick={chooseVault} disabled={!ready} title={vaultRoot ?? ''}>{t.chooseVault}</button>
+    </div>
+    <div class="bar">
+      <button type="button" onclick={newNote} disabled={!vaultRoot}>{t.newNote}</button>
+      <button type="button" onclick={newFolder} disabled={!vaultRoot}>{t.newFolder}</button>
+      <button type="button" onclick={rename} disabled={!selected}>{t.rename}</button>
+      <button type="button" onclick={remove} disabled={!selected}>{t.delete}</button>
+    </div>
+    <!-- Clicking empty space selects the vault root; dropping there moves an entry to it. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <div
+      class="tree"
+      onkeydown={treeKey}
+      onclick={(e) => { if (e.target === e.currentTarget) selected = null; }}
+      ondragover={(e) => e.preventDefault()}
+      ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
+    >
+      <Tree nodes={tree} selected={selected?.path ?? null} {openPath} {expanded} {actions} />
+      {#if vaultRoot && tree.length === 0}<p class="hint">{t.emptyVault}</p>{/if}
+    </div>
+  </aside>
+  <main>
+    <div class="bar">
+      <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
+      <span class="status">{openPath ? `${openPath} — ${dirty ? t.unsaved : t.saved}` : ''}</span>
+    </div>
+    {#if conflict}
+      <div class="banner" role="alert">
+        <span>{conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>
+        <button type="button" onclick={saveCopy}>{t.saveCopy}</button>
+        <button type="button" onclick={() => resolve('overwrite')}>{conflict === 'deleted' ? t.restore : t.overwrite}</button>
+        <button type="button" onclick={() => resolve('discard')}>{t.discard}</button>
+      </div>
+    {/if}
+    {#if message}
+      <div class="banner" role="status">
+        <span>{message}</span>
+        <button type="button" onclick={() => (message = null)}>{t.close}</button>
+      </div>
+    {/if}
+    <div class="editor-area">
+      <div class="editor" class:hidden={!openPath} use:mountEditor></div>
+      {#if !openPath}<p class="hint placeholder">{vaultRoot ? t.noNote : t.noVault}</p>{/if}
+    </div>
+  </main>
+</div>
+
+{#if question}
+  <Dialog {...question} />
+{/if}
+
+<style>
+  .app { display: grid; grid-template-columns: 280px 1fr; height: 100%; }
+  aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #d0d4d9; background: #f7f8fa; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
+  .tree { flex: 1; overflow: auto; }
+  .status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: #fff3cd; }
+  .editor-area { flex: 1; position: relative; min-height: 0; }
+  .editor { position: absolute; inset: 0; }
+  .editor.hidden { visibility: hidden; }
+  .hint { color: #777; padding: 0 12px; }
+  .placeholder { position: absolute; top: 0; left: 0; }
+</style>

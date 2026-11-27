@@ -1,0 +1,148 @@
+// State of the open note: dirty tracking, save, and reaction to changes made outside the app (D16).
+import { joinNote, splitNote, type NoteParts } from './note';
+import { sanitizeBody } from './sanitize';
+import type { Storage } from './storage';
+import { remapPath } from './vault-ops';
+
+export interface EditorPort {
+  /** Replaces the content and forgets the undo history. */
+  load(body: string): void;
+  getBody(): string;
+}
+
+/** Set when the file changed or disappeared while the editor holds unsaved changes. */
+export type Conflict = 'modified' | 'deleted' | null;
+
+interface OpenNote {
+  path: string;
+  parts: NoteParts;
+  /** File content as last read or written by the app. */
+  disk: string;
+  /** Editor body right after loading or saving; the editor re-serializes, so this is not `parts.body`. */
+  baseline: string;
+}
+
+export class NoteSession {
+  private note: OpenNote | null = null;
+  conflict: Conflict = null;
+
+  constructor(private storage: Storage, private editor: EditorPort) {}
+
+  get path(): string | null {
+    return this.note?.path ?? null;
+  }
+
+  get dirty(): boolean {
+    return this.note !== null && this.editor.getBody() !== this.note.baseline;
+  }
+
+  /** Opens another note, saving the current one first. Returns false when a conflict prevents leaving it. */
+  async open(path: string): Promise<boolean> {
+    if (path === this.path) return true;
+    const content = await this.storage.readText(path);
+    // Loop: typing may continue while a write is in progress; nothing awaits between the last check and show().
+    while (this.dirty) {
+      if (!(await this.save())) return false;
+    }
+    this.show(path, content);
+    return true;
+  }
+
+  close(): void {
+    this.note = null;
+    this.conflict = null;
+    this.editor.load('');
+  }
+
+  /**
+   * Writes unsaved changes. Returns false when they could not be saved because of a conflict;
+   * the file is re-checked first, so a missed watcher event never causes a silent overwrite.
+   */
+  async save(): Promise<boolean> {
+    if (!this.note) return true;
+    if (this.conflict) {
+      await this.checkExternal();
+      return !this.conflict;
+    }
+    if (!this.dirty) return true;
+    const current = await this.readCurrent(this.note.path);
+    if (current !== this.note.disk) {
+      this.conflict = current === null ? 'deleted' : 'modified';
+      return false;
+    }
+    await this.write(this.note.path);
+    return true;
+  }
+
+  /** Call after any change in the vault. Writes made by the app match `disk` and are ignored. */
+  async checkExternal(): Promise<void> {
+    const note = this.note;
+    if (!note) return;
+    const current = await this.readCurrent(note.path);
+    if (current === note.disk) {
+      this.conflict = null;
+    } else if (this.dirty) {
+      this.conflict = current === null ? 'deleted' : 'modified';
+    } else if (current === null) {
+      this.close();
+    } else {
+      this.show(note.path, current);
+    }
+  }
+
+  /** Conflict resolution: drop the editor changes and take what is on disk. */
+  async discard(): Promise<void> {
+    if (!this.note) return;
+    const current = await this.readCurrent(this.note.path);
+    if (current === null) this.close();
+    else this.show(this.note.path, current);
+  }
+
+  /** Conflict resolution: write the editor content over the file (recreates a deleted one). */
+  async overwrite(): Promise<void> {
+    if (this.note) await this.write(this.note.path);
+  }
+
+  /** Conflict resolution: write the editor content to `path` (a free name) and continue there. */
+  async saveAs(path: string): Promise<void> {
+    if (this.note) await this.write(path);
+  }
+
+  /**
+   * The open note, or a folder above it, was renamed or moved by the app. The editor keeps its content
+   * and history; only the head (title) and the file content are re-read.
+   */
+  async renamed(from: string, to: string): Promise<void> {
+    if (!this.note) return;
+    const path = remapPath(this.note.path, from, to);
+    if (path === this.note.path) return;
+    const content = await this.storage.readText(path);
+    this.note = { ...this.note, path, parts: splitNote(content), disk: content };
+  }
+
+  private show(path: string, content: string): void {
+    const parts = splitNote(content);
+    this.editor.load(sanitizeBody(parts.body));
+    this.note = { path, parts, disk: content, baseline: this.editor.getBody() };
+    this.conflict = null;
+  }
+
+  private async write(path: string): Promise<void> {
+    const body = this.editor.getBody();
+    const parts = { ...this.note!.parts, body };
+    const content = joinNote(parts);
+    await this.storage.writeText(path, content);
+    this.note = { path, parts, disk: content, baseline: body };
+    this.conflict = null;
+  }
+
+  /** null = the file does not exist; other read errors are thrown. */
+  private async readCurrent(path: string): Promise<string | null> {
+    try {
+      return await this.storage.readText(path);
+    } catch (e) {
+      if ((await this.storage.list()).some((entry) => entry.path === path)) throw e;
+      return null;
+    }
+  }
+}

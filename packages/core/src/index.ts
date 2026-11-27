@@ -8,3 +8,6 @@ export {
   invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, isNotePath, assetsDirFor,
 } from './paths';
 export type { Storage, StorageEntry, StorageChange } from './storage';
+export { buildTree, isHiddenName, type TreeNode } from './tree';
+export { VaultOpError, createNote, createFolder, renameEntry, moveEntry, remapPath, type VaultOpCode } from './vault-ops';
+export { NoteSession, type EditorPort, type Conflict } from './session';

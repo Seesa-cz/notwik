@@ -1,17 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="cs">
 <head>
   <meta charset="utf-8">
   <title>notwik</title>
   <style>
-    body { margin: 0; font-family: sans-serif; }
-    header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; height: 36px; box-sizing: border-box; }
-    #status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    html, body, #app { margin: 0; height: 100%; overflow: hidden; font-family: sans-serif; font-size: 14px; }
   </style>
 </head>
 <body>
-  <header><button id="save" type="button">Save (Ctrl+S)</button><span id="status">loading…</span></header>
-  <div id="editor"></div>
+  <div id="app"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

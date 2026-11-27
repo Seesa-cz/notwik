@@ -146,13 +146,19 @@ pub fn rename(root: &Path, from: &str, to: &str) -> Result<(), String> {
   fs::rename(&src, &dst).map_err(|e| format!("{from} → {to}: {e}"))
 }
 
-pub fn remove(root: &Path, rel: &str) -> Result<(), String> {
+/// Resolves an existing entry that may be deleted (anything inside the vault, never the root).
+pub fn removable(root: &Path, rel: &str) -> Result<PathBuf, String> {
   let target = resolve(root, rel)?;
   if target == root {
     return Err("cannot remove the vault root".into());
   }
-  let meta = fs::symlink_metadata(&target).map_err(|e| format!("{rel}: {e}"))?;
-  if meta.is_dir() { fs::remove_dir_all(&target) } else { fs::remove_file(&target) }.map_err(|e| format!("{rel}: {e}"))
+  fs::symlink_metadata(&target).map_err(|e| format!("{rel}: {e}"))?;
+  Ok(target)
+}
+
+/// Moves a file or folder to the OS trash (D15).
+pub fn remove(root: &Path, rel: &str) -> Result<(), String> {
+  trash::delete(removable(root, rel)?).map_err(|e| format!("{rel}: {e}"))
 }
 
 fn current_root(state: &State<VaultState>) -> Result<PathBuf, String> {
@@ -204,6 +210,10 @@ pub fn vault_watch(app: AppHandle, state: State<VaultState>) -> Result<(), Strin
   let event_root = root.clone();
   let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
     let Ok(event) = res else { return };
+    // Reading and listing raise access events; reacting to them would loop.
+    if matches!(event.kind, EventKind::Access(_)) {
+      return;
+    }
     let kind = match event.kind {
       EventKind::Create(_) => "created",
       EventKind::Modify(ModifyKind::Name(_)) => "renamed",
@@ -277,9 +287,10 @@ mod tests {
     assert!(root.join("sub/Renamed.html").exists());
     rename(&root, "other.html", "Other.html").unwrap();
 
-    remove(&root, "sub").unwrap();
-    assert!(!root.join("sub").exists());
-    assert!(remove(&root, "").is_err());
+    // Only the check: calling remove() would fill the developer's trash (the app self-test covers it).
+    assert_eq!(removable(&root, "sub").unwrap(), root.join("sub"));
+    assert!(removable(&root, "missing").is_err());
+    assert!(removable(&root, "").is_err());
     assert!(write_text(&root, "", "x").is_err());
   }
 }

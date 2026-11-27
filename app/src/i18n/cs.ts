@@ -1,0 +1,56 @@
+// Czech UI strings (D15). All user-visible text lives here.
+import { VaultOpError } from '@notwik/core';
+
+export const t = {
+  chooseVault: 'Vybrat vault…',
+  noVault: 'Vyberte složku, ve které budou poznámky.',
+  noNote: 'Vyberte poznámku ve stromu nebo vytvořte novou.',
+  vaultUnavailable: (path: string) => `Poslední vault nelze otevřít: ${path}`,
+  newNote: 'Nová poznámka',
+  newFolder: 'Nová složka',
+  rename: 'Přejmenovat',
+  delete: 'Smazat',
+  save: 'Uložit (Ctrl+S)',
+  unsaved: 'neuloženo',
+  saved: 'uloženo',
+  ok: 'OK',
+  cancel: 'Zrušit',
+  close: 'Zavřít',
+  emptyVault: 'Vault je prázdný.',
+  noteTitle: 'Název poznámky',
+  folderName: 'Název složky',
+  newName: 'Nový název',
+  untitled: 'Bez názvu',
+  confirmDeleteNote: (name: string) => `Přesunout poznámku „${name}“ do koše?`,
+  confirmDeleteFolder: (name: string, files: number) =>
+    `Přesunout složku „${name}“ do koše? Počet souborů uvnitř: ${files}.`,
+  conflictModified: 'Soubor byl změněn mimo aplikaci a máte neuložené změny.',
+  conflictDeleted: 'Soubor byl mimo aplikaci smazán nebo přesunut a máte neuložené změny.',
+  saveCopy: 'Uložit jako kopii',
+  overwrite: 'Přepsat soubor mou verzí',
+  restore: 'Obnovit soubor',
+  discard: 'Zahodit moje změny',
+  conflictCopySuffix: (stamp: string) => `(konflikt ${stamp})`,
+  resolveFirst: 'Nejdřív vyřešte konflikt otevřené poznámky.',
+};
+
+const NAME_REASONS: Record<string, string> = {
+  'empty name': 'Název je prázdný.',
+  'forbidden character': 'Název obsahuje zakázaný znak (" * : < > ? / \\ |).',
+  'leading or trailing space': 'Název nesmí začínat ani končit mezerou.',
+  'trailing dot': 'Název nesmí končit tečkou.',
+  'reserved Windows name': 'Tento název je vyhrazený systémem Windows.',
+  'reserved OneDrive name': 'Tento název je vyhrazený službou OneDrive.',
+};
+
+export function errorText(e: unknown): string {
+  if (e instanceof VaultOpError) {
+    switch (e.code) {
+      case 'invalid-name': return NAME_REASONS[e.detail] ?? e.detail;
+      case 'hidden-name': return 'Název nesmí začínat tečkou; složka nesmí končit na „.assets“.';
+      case 'exists': return `Už existuje: ${e.detail}`;
+      case 'into-itself': return 'Složku nelze přesunout do sebe sama.';
+    }
+  }
+  return e instanceof Error ? e.message : String(e);
+}

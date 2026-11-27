@@ -16,7 +16,7 @@ import { sanitizeBody } from '@notwik/core';
 
 const SVG_TAGS = 'svg,g,defs,linearGradient,radialGradient,stop,rect,circle,ellipse,line,polyline,polygon,path,text,tspan,use,symbol,title,desc,clipPath,mask,pattern,marker,image';
 
-export async function createHugeRte(target: HTMLElement, height = 700): Promise<Editor> {
+export async function createHugeRte(target: HTMLElement, height: number | string = 700): Promise<Editor> {
   const [editor] = await hugerte.init({
     target,
     height,

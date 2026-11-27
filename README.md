@@ -2,7 +2,7 @@
 
 Obsidian-inspired personal knowledge base that stores notes as **HTML** instead of Markdown.
 
-> Status: concept / pre-development. No source code yet.
+> Status: early development. Local vault with a file tree and editor; no OneDrive sync yet.
 
 ## Goals
 
@@ -31,4 +31,12 @@ vault/
 
 ## Setup / usage
 
-Not available yet — see `HANDOFF.md` for the planned first steps.
+Requires Node 26 and Rust; on Linux also the Tauri system packages (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`).
+
+```bash
+nvm use
+npm install
+npm run tauri -- dev
+```
+
+In the app, choose a vault folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. See `CODEBASE.md` for build and test commands.

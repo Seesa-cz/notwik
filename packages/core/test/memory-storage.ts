@@ -1,0 +1,53 @@
+// In-memory Storage used by tests.
+import type { Storage, StorageEntry } from '../src';
+
+export class MemoryStorage implements Storage {
+  files = new Map<string, string>();
+  dirs = new Set<string>();
+  writes = 0;
+
+  constructor(files: Record<string, string> = {}) {
+    for (const [p, c] of Object.entries(files)) this.put(p, c);
+  }
+
+  put(path: string, content: string): void {
+    const parts = path.split('/');
+    for (let i = 1; i < parts.length; i++) this.dirs.add(parts.slice(0, i).join('/'));
+    this.files.set(path, content);
+  }
+
+  async list(): Promise<StorageEntry[]> {
+    const entry = (path: string, kind: 'file' | 'dir'): StorageEntry => ({ path, kind, size: 0, modified: 0 });
+    return [...[...this.dirs].map((p) => entry(p, 'dir')), ...[...this.files.keys()].map((p) => entry(p, 'file'))];
+  }
+
+  async readText(path: string): Promise<string> {
+    const c = this.files.get(path);
+    if (c === undefined) throw new Error(`not found: ${path}`);
+    return c;
+  }
+
+  async writeText(path: string, content: string): Promise<void> {
+    this.writes++;
+    this.put(path, content);
+  }
+
+  async mkdir(path: string): Promise<void> {
+    this.dirs.add(path);
+  }
+
+  async rename(from: string, to: string): Promise<void> {
+    const move = (p: string) => (p === from ? to : p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
+    this.files = new Map([...this.files].map(([p, c]) => [move(p), c]));
+    this.dirs = new Set([...this.dirs].map(move));
+  }
+
+  async remove(path: string): Promise<void> {
+    for (const p of [...this.files.keys()]) if (p === path || p.startsWith(`${path}/`)) this.files.delete(p);
+    for (const p of [...this.dirs]) if (p === path || p.startsWith(`${path}/`)) this.dirs.delete(p);
+  }
+
+  async watch(): Promise<() => void> {
+    return () => {};
+  }
+}

@@ -21,7 +21,8 @@ export function normalizeVaultPath(path: string): string {
 }
 
 export function joinVaultPath(...parts: string[]): string {
-  return normalizeVaultPath(parts.join('/'));
+  // '' stands for the vault root and must not produce a leading slash.
+  return normalizeVaultPath(parts.filter((p) => p !== '').join('/'));
 }
 
 export function dirname(path: string): string {

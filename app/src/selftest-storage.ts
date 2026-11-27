@@ -48,6 +48,14 @@ export async function storageSelfTest(root: string): Promise<StepResult[]> {
     await vault.remove('sub');
     return !(await vault.list()).some((e) => e.path.startsWith('sub')) || 'sub still listed';
   });
+  await step('reading raises no change events', async () => {
+    await new Promise((r) => setTimeout(r, 300));
+    const before = changes.length;
+    await vault.list();
+    await vault.readText('watched.html');
+    await new Promise((r) => setTimeout(r, 300));
+    return changes.length === before || JSON.stringify(changes.slice(before));
+  });
   await step('Rust rejects path outside vault', () => expectError(() => invoke('vault_read', { path: '../outside.txt' })));
   await step('Rust rejects absolute path', () => expectError(() => invoke('vault_read', { path: '/etc/hosts' })));
   await step('cannot remove vault root', () => expectError(() => invoke('vault_remove', { path: '' })));

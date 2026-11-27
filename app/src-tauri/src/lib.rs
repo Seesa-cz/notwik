@@ -1,4 +1,5 @@
-// Tauri commands: load the note given on the command line, read/write files, finish self-test.
+// Tauri setup and self-test commands (load the note given on the command line, read/write files, finish).
+mod settings;
 mod vault;
 
 use std::{env, fs};
@@ -8,14 +9,16 @@ use std::{env, fs};
 struct LoadedNote {
   path: String,
   content: String,
-  selftest_out: Option<String>,
+  selftest_out: String,
 }
 
 #[tauri::command]
-fn load_note() -> Result<LoadedNote, String> {
-  let path = env::args().nth(1).ok_or("usage: notwik <note.html>")?;
+fn load_note() -> Result<Option<LoadedNote>, String> {
+  // None = normal start; the note argument is only used by the self-test.
+  let Ok(selftest_out) = env::var("NOTWIK_SELFTEST") else { return Ok(None) };
+  let path = env::args().nth(1).ok_or("usage: NOTWIK_SELFTEST=<out.html> notwik <note.html>")?;
   let content = fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
-  Ok(LoadedNote { path, content, selftest_out: env::var("NOTWIK_SELFTEST").ok() })
+  Ok(Some(LoadedNote { path, content, selftest_out }))
 }
 
 #[tauri::command]
@@ -37,12 +40,15 @@ fn selftest_finish(app: tauri::AppHandle, report: String, ok: bool) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    .plugin(tauri_plugin_dialog::init())
     .manage(vault::VaultState::default())
     .invoke_handler(tauri::generate_handler![
       load_note,
       read_note,
       write_note,
       selftest_finish,
+      settings::settings_vault,
+      settings::settings_set_vault,
       vault::vault_open,
       vault::vault_list,
       vault::vault_read,

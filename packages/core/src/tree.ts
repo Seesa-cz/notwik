@@ -1,0 +1,39 @@
+// Vault tree shown in the UI: folders and notes only, built from a flat Storage listing.
+import { ASSETS_SUFFIX, isNotePath } from './paths';
+import type { StorageEntry } from './storage';
+
+export interface TreeNode {
+  name: string;
+  /** Vault-relative path. */
+  path: string;
+  kind: 'dir' | 'note';
+  children: TreeNode[];
+}
+
+/** Dot files and '<note>.assets' folders are managed by the app and not shown. */
+export function isHiddenName(name: string, kind: 'file' | 'dir'): boolean {
+  return name.startsWith('.') || (kind === 'dir' && name.toLowerCase().endsWith(ASSETS_SUFFIX));
+}
+
+/** Folders first, then notes, each sorted by name. */
+export function buildTree(entries: StorageEntry[], locale = 'cs'): TreeNode[] {
+  const roots: TreeNode[] = [];
+  const dirs = new Map<string, TreeNode>();
+  // Parents sort before their children, so a missing parent means it is hidden.
+  for (const e of [...entries].sort((a, b) => (a.path < b.path ? -1 : 1))) {
+    const slash = e.path.lastIndexOf('/');
+    const name = e.path.slice(slash + 1);
+    if (isHiddenName(name, e.kind) || (e.kind === 'file' && !isNotePath(name))) continue;
+    const siblings = slash < 0 ? roots : dirs.get(e.path.slice(0, slash))?.children;
+    if (!siblings) continue;
+    const node: TreeNode = { name, path: e.path, kind: e.kind === 'dir' ? 'dir' : 'note', children: [] };
+    siblings.push(node);
+    if (node.kind === 'dir') dirs.set(e.path, node);
+  }
+  const sort = (nodes: TreeNode[]) => {
+    nodes.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, locale, { numeric: true }) : a.kind === 'dir' ? -1 : 1));
+    nodes.forEach((n) => sort(n.children));
+  };
+  sort(roots);
+  return roots;
+}

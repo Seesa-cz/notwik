@@ -1,0 +1,87 @@
+// User operations on notes and folders: create, rename, move; validation and collision checks.
+import { readTitle, setTitle, newNoteDocument } from './meta';
+import { joinNote, splitNote } from './note';
+import {
+  NOTE_EXT, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinVaultPath, noteFileName, uniqueName,
+} from './paths';
+import type { Storage, StorageEntry } from './storage';
+import { isHiddenName } from './tree';
+
+export type VaultOpCode = 'invalid-name' | 'hidden-name' | 'exists' | 'into-itself';
+
+export class VaultOpError extends Error {
+  constructor(readonly code: VaultOpCode, readonly detail: string) {
+    super(`${code}: ${detail}`);
+  }
+}
+
+function childNames(entries: StorageEntry[], dir: string): string[] {
+  return entries.filter((e) => dirname(e.path) === dir).map((e) => basename(e.path));
+}
+
+function assertName(name: string, kind: 'file' | 'dir'): void {
+  const reason = invalidNameReason(name);
+  if (reason) throw new VaultOpError('invalid-name', reason);
+  if (isHiddenName(name, kind)) throw new VaultOpError('hidden-name', name);
+}
+
+/** Case-insensitive like Windows and OneDrive; `self` is ignored so that case-only renames pass. */
+function assertFree(entries: StorageEntry[], target: string, self: string): void {
+  const wanted = target.toLowerCase();
+  if (entries.some((e) => e.path !== self && e.path.toLowerCase() === wanted)) throw new VaultOpError('exists', target);
+}
+
+/** Creates a note titled `title` in `dir`; a taken file name gets a number. Returns the path. */
+export async function createNote(storage: Storage, dir: string, title: string): Promise<string> {
+  const clean = title.trim();
+  // Leading dots would hide the file from the tree.
+  const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
+  const path = joinVaultPath(dir, name);
+  await storage.writeText(path, newNoteDocument(clean || fileStemFromTitle(clean)));
+  return path;
+}
+
+export async function createFolder(storage: Storage, dir: string, name: string): Promise<string> {
+  assertName(name, 'dir');
+  const path = joinVaultPath(dir, name);
+  assertFree(await storage.list(), path, '');
+  await storage.mkdir(path);
+  return path;
+}
+
+/**
+ * Renames a note or folder in place; for a note `newName` is given without extension.
+ * A <title> that matched the old file name follows the new one. Returns the new path.
+ */
+export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 'note', newName: string): Promise<string> {
+  const oldName = basename(path);
+  const ext = kind === 'note' ? (isNotePath(oldName) ? oldName.slice(oldName.lastIndexOf('.')) : NOTE_EXT) : '';
+  assertName(newName, kind === 'note' ? 'file' : 'dir');
+  const target = joinVaultPath(dirname(path), newName + ext);
+  if (target === path) return path;
+  assertFree(await storage.list(), target, path);
+  await storage.rename(path, target);
+  if (kind === 'note') {
+    const parts = splitNote(await storage.readText(target));
+    if (parts.prefix && readTitle(parts.prefix) === oldName.slice(0, oldName.length - ext.length)) {
+      await storage.writeText(target, joinNote({ ...parts, prefix: setTitle(parts.prefix, newName) }));
+    }
+  }
+  return target;
+}
+
+/** Moves a note or folder into `targetDir` ('' = vault root). Returns the new path. */
+export async function moveEntry(storage: Storage, path: string, targetDir: string): Promise<string> {
+  if (targetDir === path || targetDir.startsWith(`${path}/`)) throw new VaultOpError('into-itself', path);
+  const target = joinVaultPath(targetDir, basename(path));
+  if (target === path) return path;
+  assertFree(await storage.list(), target, path);
+  await storage.rename(path, target);
+  return target;
+}
+
+/** New location of `path` after `from` was renamed to `to` (also for entries inside a renamed folder). */
+export function remapPath(path: string, from: string, to: string): string {
+  if (path === from) return to;
+  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+}
