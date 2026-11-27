@@ -1,5 +1,5 @@
 // Czech UI strings (D15). All user-visible text lives here.
-import { VaultOpError } from '@notwik/core';
+import { LinkUpdateError, VaultOpError } from '@notwik/core';
 
 export const t = {
   chooseVault: 'Vybrat vault…',
@@ -36,6 +36,14 @@ export const t = {
   removeTag: (tag: string) => `Odebrat štítek ${tag}`,
   remoteBlocked: 'Vzdálený obsah poznámky je blokovaný.',
   loadRemote: 'Načíst vzdálený obsah',
+  insertNoteLink: 'Odkaz na poznámku',
+  searchNotes: 'Hledat poznámku',
+  nothingFound: 'Nic nenalezeno.',
+  backlinks: (n: number) => `Odkazuje sem (${n})`,
+  brokenLinks: (n: number) => `Nefunkční odkazy (${n})`,
+  linkMissing: (path: string) => `Cíl odkazu neexistuje: ${path}`,
+  linkNotNote: (path: string) => `Tento soubor zatím nelze otevřít: ${path}`,
+  linkUnsupported: (href: string) => `Tento odkaz nelze otevřít: ${href}`,
   resolveFirst: 'Nejdřív vyřešte konflikt otevřené poznámky.',
 };
 
@@ -49,6 +57,7 @@ const NAME_REASONS: Record<string, string> = {
 };
 
 export function errorText(e: unknown): string {
+  if (e instanceof LinkUpdateError) return `Odkazy se nepodařilo upravit v: ${e.paths.join(', ')}`;
   if (e instanceof VaultOpError) {
     switch (e.code) {
       case 'invalid-name': return NAME_REASONS[e.detail] ?? e.detail;

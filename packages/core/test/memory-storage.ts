@@ -5,6 +5,8 @@ export class MemoryStorage implements Storage {
   files = new Map<string, string>();
   dirs = new Set<string>();
   writes = 0;
+  private times = new Map<string, number>();
+  private clock = 0;
 
   constructor(files: Record<string, string> = {}) {
     for (const [p, c] of Object.entries(files)) this.put(p, c);
@@ -14,10 +16,12 @@ export class MemoryStorage implements Storage {
     const parts = path.split('/');
     for (let i = 1; i < parts.length; i++) this.dirs.add(parts.slice(0, i).join('/'));
     this.files.set(path, content);
+    this.times.set(path, ++this.clock);
   }
 
   async list(): Promise<StorageEntry[]> {
-    const entry = (path: string, kind: 'file' | 'dir'): StorageEntry => ({ path, kind, size: 0, modified: 0 });
+    const entry = (path: string, kind: 'file' | 'dir'): StorageEntry =>
+      ({ path, kind, size: this.files.get(path)?.length ?? 0, modified: this.times.get(path) ?? 0 });
     return [...[...this.dirs].map((p) => entry(p, 'dir')), ...[...this.files.keys()].map((p) => entry(p, 'file'))];
   }
 

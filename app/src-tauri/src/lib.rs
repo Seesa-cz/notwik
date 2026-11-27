@@ -41,6 +41,7 @@ fn selftest_finish(app: tauri::AppHandle, report: String, ok: bool) {
 pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_opener::init())
     .manage(vault::VaultState::default())
     .invoke_handler(tauri::generate_handler![
       load_note,

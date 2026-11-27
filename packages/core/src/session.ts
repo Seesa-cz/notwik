@@ -130,7 +130,7 @@ export class NoteSession {
 
   /**
    * The open note, or a folder above it, was renamed or moved by the app. The editor keeps its content
-   * and history; only the head (title) and the file content are re-read.
+   * and history unless the file body changed too (relative links of a moved note were rewritten).
    */
   async renamed(from: string, to: string): Promise<void> {
     if (!this.note) return;
@@ -138,6 +138,14 @@ export class NoteSession {
     if (path === this.note.path) return;
     const content = await this.storage.readText(path);
     const parts = splitNote(content);
+    if (parts.body !== splitNote(this.note.disk).body) {
+      // Keeping the editor content would undo the rewrite on the next save.
+      const bodyDirty = this.editor.getBody() !== this.note.baseline;
+      this.note = { ...this.note, path };
+      if (bodyDirty) this.conflict = 'modified';
+      else this.show(path, content);
+      return;
+    }
     const savedPrefix = parts.prefix;
     // Tags edited while the rename was running stay pending.
     if (this.note.parts.prefix !== this.note.savedPrefix) parts.prefix = setTags(parts.prefix, this.tags);

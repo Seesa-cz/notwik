@@ -1,0 +1,29 @@
+<!-- Backlinks and broken links of the open note. -->
+<script lang="ts">
+  import type { IndexedNote } from '@notwik/core';
+  import { t } from '../i18n/cs';
+
+  let { backlinks, broken, open }: { backlinks: IndexedNote[]; broken: string[]; open: (path: string) => void } = $props();
+</script>
+
+<section>
+  <div class="backlinks">
+    <strong>{t.backlinks(backlinks.length)}</strong>
+    {#each backlinks as note (note.path)}
+      <button type="button" title={note.path} onclick={() => open(note.path)}>{note.title}</button>
+    {/each}
+  </div>
+  {#if broken.length}
+    <div class="broken">
+      <strong>{t.brokenLinks(broken.length)}</strong>
+      {#each broken as href (href)}<code>{href}</code>{/each}
+    </div>
+  {/if}
+</section>
+
+<style>
+  section { border-top: 1px solid #d0d4d9; padding: 4px 8px; font-size: 13px; max-height: 110px; overflow: auto; }
+  div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 2px 0; }
+  button { border: 0; background: none; padding: 0; color: #1f5fbf; cursor: pointer; font: inherit; text-decoration: underline; }
+  .broken code { color: #a4262c; }
+</style>

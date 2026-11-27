@@ -14,6 +14,7 @@ import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
 import { setupChecklist } from './checklist';
+import { setupLinks, type LinkOptions } from './links';
 
 const SVG_TAGS = 'svg,g,defs,linearGradient,radialGradient,stop,rect,circle,ellipse,line,polyline,polygon,path,text,tspan,use,symbol,title,desc,clipPath,mask,pattern,marker,image';
 
@@ -22,16 +23,22 @@ export interface EditorOptions {
   /** Replaces the default paste filter (plain sanitizing). */
   paste?: (html: string) => string;
   checklistLabel?: string;
+  links?: LinkOptions;
 }
 
 export async function createHugeRte(target: HTMLElement, options: EditorOptions = {}): Promise<Editor> {
-  const { height = 700, paste = sanitizeBody, checklistLabel = 'Checklist' } = options;
+  const {
+    height = 700, paste = sanitizeBody, checklistLabel = 'Checklist',
+    links = { insertLabel: 'Link to note', insert: () => {}, follow: () => {} },
+  } = options;
   const [editor] = await hugerte.init({
     target,
     height,
     menubar: false,
+    // Keep every button visible; the default hides the overflow behind a '…' button.
+    toolbar_mode: 'wrap',
     plugins: 'table lists link image code',
-    toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist checklist | table link image | code',
+    toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist checklist | table link notelink image | code',
     skin: false,
     content_css: false,
     content_style: `${contentUiCss}\n${contentCss}`,
@@ -46,7 +53,10 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     paste_remove_styles_if_webkit: false,
     paste_webkit_styles: 'all',
     paste_preprocess: (_editor: unknown, args: { content: string }) => { args.content = paste(args.content); },
-    setup: (e: Editor) => setupChecklist(e, checklistLabel),
+    setup: (e: Editor) => {
+      setupChecklist(e, checklistLabel);
+      setupLinks(e, links);
+    },
   });
   return editor;
 }

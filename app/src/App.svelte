@@ -7,14 +7,18 @@
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import {
-    NoteSession, buildTree, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
+    LinkIndex, NoteSession, buildTree, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
+  import { insertLink } from './editor/links';
   import { NoteEditor } from './editor/note-editor';
+  import { openUrl } from '@tauri-apps/plugin-opener';
   import { errorText, t } from './i18n/cs';
   import { LocalFsStorage } from './storage/local-fs';
   import Dialog from './ui/Dialog.svelte';
+  import LinkDialog from './ui/LinkDialog.svelte';
+  import LinksPanel from './ui/LinksPanel.svelte';
   import TagBar from './ui/TagBar.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
@@ -29,6 +33,7 @@
   const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked));
   let unwatch: (() => void) | null = null;
   let dragged: TreeNode | null = null;
+  let linkIndex = new LinkIndex();
 
   let ready = $state(false);
   let vaultRoot = $state<string | null>(null);
@@ -42,6 +47,9 @@
   let blocked = $state(false);
   let tags = $state.raw<string[]>([]);
   let canTag = $state(false);
+  let backlinks = $state.raw<IndexedNote[]>([]);
+  let brokenLinks = $state.raw<string[]>([]);
+  let linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
   let message = $state<string | null>(null);
   let question = $state.raw<Question | null>(null);
 
@@ -51,6 +59,8 @@
     conflict = session?.conflict ?? null;
     tags = session?.tags ?? [];
     canTag = session?.canTag ?? false;
+    backlinks = openPath ? linkIndex.backlinks(openPath) : [];
+    brokenLinks = openPath ? linkIndex.broken(openPath) : [];
   }
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,6 +106,7 @@
 
   async function refresh() {
     entries = storage ? await storage.list() : [];
+    if (storage) await linkIndex.update(storage, entries);
     if (selected && !entries.some((e) => e.path === selected!.path)) selected = null;
   }
 
@@ -119,6 +130,7 @@
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     storage = next;
+    linkIndex = new LinkIndex();
     session = new NoteSession(next, noteEditor);
     noteEditor.load('');
     vaultRoot = next.root;
@@ -173,9 +185,18 @@
     });
   }
 
-  /** Follows a rename or move in the open note, the selection and the expanded folders. */
+  /** After a rename or move: updates links, the open note, the selection and the expanded folders. */
   async function relocated(node: TreeNode, to: string) {
+    let linkError: unknown = null;
+    try {
+      await updateLinksAfterMove(storage!, node.path, to);
+    } catch (e) {
+      linkError = e;
+    }
     await session!.renamed(node.path, to);
+    // The open note may link to the moved one.
+    await session!.checkExternal();
+    if (linkError) message = errorText(linkError);
     for (const dir of [...expanded]) {
       const next = remapPath(dir, node.path, to);
       if (next !== dir) { expanded.delete(dir); expanded.add(next); }
@@ -219,6 +240,49 @@
       if (affectsOpen) session!.close();
       await refresh();
     });
+  }
+
+  function pickNote(): Promise<IndexedNote | null> {
+    return new Promise((resolve) => {
+      linkChoice = { notes: linkIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
+    });
+  }
+
+  async function insertNoteLink() {
+    const from = openPath;
+    if (!from) return;
+    const bookmark = editor!.selection.getBookmark(2, true);
+    const note = await pickNote();
+    // The open note may have changed while the dialog was up.
+    if (session!.path !== from) return;
+    editor!.focus();
+    editor!.selection.moveToBookmark(bookmark);
+    if (!note) return;
+    insertLink(editor!, relativeHref(from, note.path), note.title);
+    changed();
+  }
+
+  function showNote(path: string) {
+    reveal(path);
+    selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
+    void run(() => openNote(path));
+  }
+
+  function followLink(href: string) {
+    if (href.startsWith('#')) {
+      const id = href.slice(1);
+      (editor!.getDoc().getElementById(id) ?? editor!.getDoc().getElementsByName(id)[0])?.scrollIntoView();
+      return;
+    }
+    if (/^(https?|mailto):/i.test(href)) {
+      void openUrl(href).catch((e) => (message = errorText(e)));
+      return;
+    }
+    const target = openPath ? resolveHref(openPath, href) : null;
+    if (!target) message = t.linkUnsupported(href);
+    else if (!entries.some((e) => e.path === target.path)) message = t.linkMissing(target.path);
+    else if (!isNotePath(target.path)) message = t.linkNotNote(target.path);
+    else showNote(target.path);
   }
 
   function save() {
@@ -285,6 +349,7 @@
         height: '100%',
         paste: (html) => noteEditor.paste(html),
         checklistLabel: t.checklist,
+        links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(), follow: followLink },
       });
       noteEditor.attach(editor);
       editor.addShortcut('ctrl+s', t.save, save);
@@ -365,11 +430,15 @@
       <div class="editor" class:hidden={!openPath} use:mountEditor></div>
       {#if !openPath}<p class="hint placeholder">{vaultRoot ? t.noNote : t.noVault}</p>{/if}
     </div>
+    {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} open={showNote} />{/if}
   </main>
 </div>
 
 {#if question}
   <Dialog {...question} />
+{/if}
+{#if linkChoice}
+  <LinkDialog {...linkChoice} />
 {/if}
 
 <style>

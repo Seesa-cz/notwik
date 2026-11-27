@@ -114,6 +114,22 @@ describe('NoteSession', () => {
     expect(session.tags).toEqual(['a', 'b']);
   });
 
+  it('reloads the body when the rename also rewrote it', async () => {
+    const { storage, editor, session, type } = await setup();
+    await storage.rename('n.html', 'd/n.html');
+    storage.put('d/n.html', doc('rewritten'));
+    await session.renamed('n.html', 'd/n.html');
+    expect(editor.body).toContain('rewritten');
+    type('mine');
+    await session.save();
+    await storage.rename('d/n.html', 'e/n.html');
+    storage.put('e/n.html', doc('again'));
+    type('typed during rename');
+    await session.renamed('d/n.html', 'e/n.html');
+    expect(session.conflict).toBe('modified');
+    expect(editor.body).toContain('typed during rename');
+  });
+
   it('follows a rename of a parent folder', async () => {
     const storage = new MemoryStorage({ 'd/n.html': doc('one') });
     const session = new NoteSession(storage, new FakeEditor());

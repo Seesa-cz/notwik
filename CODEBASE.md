@@ -25,7 +25,8 @@ notwik/
 │       │   ├── tree.ts               # Folder/note tree from a flat listing
 │       │   ├── vault-ops.ts          # Create/rename/move notes and folders with validation
 │       │   ├── session.ts            # Open note state: dirty, tags, save, external changes and conflicts
-│       │   └── remote.ts             # Block / restore remote resource URLs
+│       │   ├── remote.ts             # Block / restore remote resource URLs
+│       │   └── links.ts              # Anchors in raw HTML, relative hrefs, rewrite on move, link index, note search
 │       └── test/
 │           ├── fixtures/             # sample-note.html (all content types), paste-fragment.html (malicious paste)
 │           ├── note.test.ts          # split/join round-trip
@@ -36,9 +37,10 @@ notwik/
 │           ├── vault-ops.test.ts     # tree and create/rename/move
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
+│           ├── links.test.ts         # href resolving, rewriting, index
 │           └── memory-storage.ts     # In-memory Storage for tests
 ├── app/                              # @notwik/app — Tauri 2 desktop app
-│   ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog plugin
+│   ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
 │   ├── tsconfig.json                 # Strict TS, noEmit
 │   ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await)
 │   ├── index.html                    # App page: mount point
@@ -52,18 +54,21 @@ notwik/
 │   │   ├── editor/
 │   │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
 │   │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
-│   │   │   └── note-editor.ts        # EditorPort with remote-content blocking
+│   │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
+│   │   │   └── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
 │   │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
 │   │   ├── ui/
 │   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
 │   │   │   ├── TagBar.svelte         # Tag chips and input
+│   │   │   ├── LinkDialog.svelte     # Note picker for inserting a link
+│   │   │   ├── LinksPanel.svelte     # Backlinks and broken links
 │   │   │   └── Dialog.svelte         # Prompt / confirmation modal
 │   │   └── storage/
 │   │       └── local-fs.ts           # LocalFsStorage: Storage over vault_* Tauri commands + vault-change events
 │   └── src-tauri/
 │       ├── Cargo.toml                # Crate notwik (lib notwik_lib)
 │       ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD), CSP
-│       ├── capabilities/default.json # Core defaults, window destroy, folder dialog
+│       ├── capabilities/default.json # Core defaults, window destroy, folder dialog, opener (http/https/mailto)
 │       ├── icons/                    # Generated default icons
 │       └── src/
 │           ├── main.rs               # Binary entry
@@ -100,6 +105,10 @@ notwik/
 | `packages/core/src/meta.ts` | Title and tags in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |
 | `packages/core/src/paths.ts` | Path normalization/validation, `fileStemFromTitle`, `uniqueName`, `assetsDirFor` |
 | `packages/core/src/remote.ts` | `blockRemote` prefixes loading URLs, `restoreRemote` strips the prefix textually |
+| `packages/core/src/links.ts` | `findAnchors`, `resolveHref`, `relativeHref`, `rewriteLinks`, `updateLinksAfterMove`, `LinkIndex`, `searchNotes` |
+| `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
+| `app/src/ui/LinkDialog.svelte` | Search and pick a note |
+| `app/src/ui/LinksPanel.svelte` | Backlinks and broken links of the open note |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
 | `app/src/ui/TagBar.svelte` | Edit tags of the open note |
@@ -116,7 +125,7 @@ notwik/
 | `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop |
 | `app/src/ui/Dialog.svelte` | Modal prompt and confirmation |
 | `app/src-tauri/src/settings.rs` | `settings.json` with the last vault |
-| `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel})`, `selectTextIn(editor, text)` |
+| `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
 ## API / Interface
@@ -128,7 +137,7 @@ notwik/
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?)` |
 | `@notwik/core` paths | `normalizeVaultPath`, `joinVaultPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, vaultRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `isNotePath`, `assetsDirFor` |
 | `Storage` | `list()`, `readText(p)`, `writeText(p, s)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
-| `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`; `blockRemote(html)`, `restoreRemote(html)` |
+| `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`; `blockRemote(html)`, `restoreRemote(html)`; `new LinkIndex()`: `update(storage, entries)`, `notes`, `backlinks(path)`, `broken(path)`; `updateLinksAfterMove(storage, from, to)` |
 | Settings commands | `settings_vault() -> path or null`, `settings_set_vault(path)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
 | Vault commands | `vault_open(root, create) -> canonical root`, `vault_list() -> Entry[]`, `vault_read(path)`, `vault_write(path, content)`, `vault_mkdir(path)`, `vault_rename(from, to)`, `vault_remove(path)`, `vault_watch()`, `vault_unwatch()`; event `vault-change {kind, paths}` |

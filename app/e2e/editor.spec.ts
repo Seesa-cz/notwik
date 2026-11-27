@@ -113,3 +113,31 @@ test('remote content is not requested until allowed and the saved source is unch
   await page.waitForTimeout(300);
   expect(requests).toEqual([]);
 });
+
+test('note links are inserted, followed only with Ctrl+click and never navigate', async ({ page, context }) => {
+  await load(page, '<p>pick me</p>');
+  await page.evaluate(() => window.harness!.select('pick'));
+  const button = page.getByRole('button', { name: 'Link to note' });
+  await button.click();
+  expect(await body(page)).toContain('<a href="a%20b.html">pick</a> me');
+
+  await load(page, '<p></p>');
+  await button.click();
+  expect(await body(page)).toContain('<a href="a%20b.html">A &lt;b&gt;</a>');
+
+  const pages = context.pages().length;
+  const url = page.url();
+  const link = page.frameLocator('iframe').locator('a');
+  await link.click();
+  expect(await page.evaluate(() => window.harness!.followed)).toEqual([]);
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.harness!.followed)).toEqual(['a%20b.html']);
+  expect([context.pages().length, page.url()]).toEqual([pages, url]);
+
+  await link.click();
+  await page.keyboard.press('Alt+Enter');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.harness!.followed)).toEqual(['a%20b.html', 'a%20b.html']);
+  expect(context.pages().length).toBe(pages);
+});

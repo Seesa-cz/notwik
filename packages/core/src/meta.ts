@@ -27,9 +27,9 @@ function escapeAttr(s: string): string {
   return escapeText(s).replace(/"/g, '&quot;');
 }
 
-interface Attr { name: string; value: string; start: number; end: number; valueStart: number; valueEnd: number; quote: string }
+export interface Attr { name: string; value: string; start: number; end: number; valueStart: number; valueEnd: number; quote: string }
 
-function parseAttrs(tag: string): Attr[] {
+export function parseAttrs(tag: string): Attr[] {
   const inner = tag.replace(/^<[a-z]+/i, '');
   const offset = tag.length - inner.length;
   const attrs: Attr[] = [];
