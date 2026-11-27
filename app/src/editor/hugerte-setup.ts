@@ -14,6 +14,7 @@ import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
 import { setupChecklist } from './checklist';
+import { claimImageContent, setupImages, type ImageOptions } from './images';
 import { setupLinks, type LinkOptions } from './links';
 import { placeholderCss, setupPlaceholder, type PlaceholderOptions } from './placeholder';
 
@@ -25,6 +26,7 @@ export interface EditorOptions {
   paste?: (html: string) => string;
   checklistLabel?: string;
   links?: LinkOptions;
+  images?: ImageOptions;
   placeholder?: PlaceholderOptions;
 }
 
@@ -55,10 +57,13 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     forced_root_block: 'p',
     paste_remove_styles_if_webkit: false,
     paste_webkit_styles: 'all',
-    paste_preprocess: (_editor: unknown, args: { content: string }) => { args.content = paste(args.content); },
+    paste_preprocess: (editor: Editor, args: { content: string }) => {
+      args.content = options.images && claimImageContent(editor, args.content, options.images) ? '' : paste(args.content);
+    },
     setup: (e: Editor) => {
       setupChecklist(e, checklistLabel);
       setupLinks(e, links);
+      if (options.images) setupImages(e, options.images);
       setupPlaceholder(e, placeholder);
     },
   });

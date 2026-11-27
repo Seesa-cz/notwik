@@ -36,6 +36,11 @@ export class MemoryStorage implements Storage {
     this.put(path, content);
   }
 
+  async writeBinary(path: string, data: Uint8Array): Promise<void> {
+    if (this.files.has(path)) throw new Error(`exists: ${path}`);
+    this.put(path, `binary:${data.length}`);
+  }
+
   async mkdir(path: string): Promise<void> {
     this.dirs.add(path);
   }

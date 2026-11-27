@@ -21,7 +21,9 @@ export const t = {
   folderName: 'Název složky',
   newName: 'Nový název',
   untitled: 'Bez názvu',
-  confirmDeleteNote: (name: string) => `Přesunout poznámku „${name}“ do koše?`,
+  confirmDeleteNote: (name: string, assets: boolean) =>
+    `Přesunout poznámku „${name}“${assets ? ' i se složkou příloh' : ''} do koše?`,
+  orphans: (n: number) => `Nepoužité přílohy (${n})`,
   confirmDeleteFolder: (name: string, files: number) =>
     `Přesunout složku „${name}“ do koše? Počet souborů uvnitř: ${files}.`,
   conflictModified: 'Soubor byl změněn mimo aplikaci a máte neuložené změny.',

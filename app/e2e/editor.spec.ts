@@ -9,14 +9,15 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => !!window.harness);
 });
 
-const load = (page: Page, body: string) => page.evaluate((b) => window.harness!.note.load(b), body);
+const load = (page: Page, body: string, path = 'n.html') =>
+  page.evaluate(([b, p]) => window.harness!.note.load(b, p), [body, path] as const);
 const body = (page: Page) => page.evaluate(() => window.harness!.note.getBody());
 
 async function loadSample(page: Page): Promise<string> {
   return page.evaluate(() => {
     const h = window.harness!;
     const original = h.sanitizeBody(h.splitNote(h.sample).body);
-    h.note.load(original);
+    h.note.load(original, 'n.html');
     return original;
   });
 }
@@ -164,4 +165,77 @@ test('blocked image shows a placeholder box and loads on click', async ({ page }
   expect(await body(page)).toBe(saved);
   // The loaded image is no longer styled as a placeholder.
   await expect.poll(async () => (await images.nth(1).boundingBox())!.width).toBeLessThan(5);
+});
+
+test('relative images are shown through the vault URL and saved unchanged', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('https://vault.test/**', (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>', contentType: 'image/svg+xml' });
+  });
+  const source = '<p><img src="My%20note.assets/a.png" alt=""><img src="../shared.png" alt=""></p>';
+  await load(page, source, 'dir/sub/My note.html');
+  await expect.poll(() => [...requests].sort()).toEqual(
+    ['https://vault.test/dir/shared.png', 'https://vault.test/dir/sub/My%20note.assets/a.png']);
+  expect(await body(page)).toBe(source);
+  expect(await page.evaluate(() => window.harness!.note.blocked)).toBe(false);
+  // Moving the note keeps the saved sources and resolves them from the new folder.
+  requests.length = 0;
+  await page.evaluate(() => window.harness!.note.relocate('other/My note.html'));
+  expect(await body(page)).toBe(source);
+  await expect.poll(() => requests).toContain('https://vault.test/other/My%20note.assets/a.png');
+});
+
+for (const kind of ['paste', 'drop'] as const) {
+  test(`${kind} of image files stores rasters as assets and inlines SVG`, async ({ page }) => {
+    await page.route('https://vault.test/**', (route) => route.fulfill({ body: '', contentType: 'image/png' }));
+    await load(page, '<p>x</p>');
+    await page.evaluate(() => window.harness!.select('x'));
+    await page.evaluate((k) => window.harness!.sendFiles(k, [
+      { name: 'shot.png', type: 'image/png', text: 'png' },
+      { name: 'v.svg', type: 'image/svg+xml', text: '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><circle r="4"/></svg>' },
+    ]), kind);
+    await expect.poll(() => body(page)).toContain('<circle');
+    const out = await body(page);
+    expect(out).toContain('<img src="n.assets/shot.png" alt="">');
+    expect(out).toContain('<svg');
+    for (const bad of ['onload', '<?xml', 'blob:', 'data:', 'vault.test']) expect(out).not.toContain(bad);
+    expect(await page.evaluate(() => window.harness!.stored)).toEqual([{ name: 'shot.png', type: 'image/png', size: 3 }]);
+  });
+}
+
+test('dragging an image inside the note moves it without creating an asset', async ({ page }, info) => {
+  test.skip(info.project.name === 'webkit', 'Playwright WebKit closes the page on a native drag; checked in WebKitGTK by hand');
+  await page.route('https://vault.test/**', (route) => route.fulfill({
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40"/></svg>', contentType: 'image/svg+xml',
+  }));
+  await load(page, '<p><img src="a.png" alt=""></p><p>target paragraph</p>');
+  const frame = page.frameLocator('iframe');
+  await frame.locator('img').dragTo(frame.locator('p').nth(1));
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.harness!.stored)).toEqual([]);
+  expect((await body(page)).match(/<img/g)).toHaveLength(1);
+});
+
+// The shapes WebKitGTK delivers instead of files (captured from a real paste and file drop).
+test('pasted blob image and dropped file URI become assets', async ({ page }) => {
+  await page.route('https://vault.test/**', (route) => route.fulfill({ body: '', contentType: 'image/png' }));
+  await load(page, '<p>x</p>');
+  await page.evaluate(() => window.harness!.select('x'));
+  await page.evaluate(() => {
+    const url = URL.createObjectURL(new Blob(['abcd'], { type: 'image/png' }));
+    window.harness!.paste(`<img src="${url}">`);
+  });
+  await expect.poll(() => body(page)).toContain('<img src="n.assets/image.png" alt="">');
+  await page.evaluate(() => window.harness!.paste('<a style="color: red">file:///home/u/My%20pic.png</a>'));
+  await expect.poll(() => body(page)).toContain('n.assets/My%20pic.png');
+  expect(await page.evaluate(() => window.harness!.reads)).toEqual(['file:///home/u/My%20pic.png']);
+  expect(await body(page)).not.toContain('file:');
+});
+
+test('text that merely mentions a file URI is pasted as text', async ({ page }) => {
+  await load(page, '<p></p>');
+  await page.evaluate(() => window.harness!.paste('<p>see file:///home/u/a.png here</p><p><a>file:///etc/passwd</a></p>'));
+  expect(await body(page)).toContain('see file:///home/u/a.png here');
+  expect(await page.evaluate(() => window.harness!.reads)).toEqual([]);
 });

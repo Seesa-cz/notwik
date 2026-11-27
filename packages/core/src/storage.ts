@@ -21,6 +21,8 @@ export interface Storage {
   readText(path: string): Promise<string>;
   /** Writes atomically (temporary file + rename); creates missing parent folders. */
   writeText(path: string, content: string): Promise<void>;
+  /** Creates a new binary file (missing parent folders too); fails when it exists. */
+  writeBinary(path: string, data: Uint8Array): Promise<void>;
   mkdir(path: string): Promise<void>;
   /** Fails when the target exists. */
   rename(from: string, to: string): Promise<void>;

@@ -2,7 +2,7 @@
 import { readTitle, setTitle, newNoteDocument } from './meta';
 import { joinNote, splitNote } from './note';
 import {
-  NOTE_EXT, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinVaultPath, noteFileName, uniqueName,
+  NOTE_EXT, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinVaultPath, noteFileName, uniqueName,
 } from './paths';
 import type { Storage, StorageEntry } from './storage';
 import { isHiddenName } from './tree';
@@ -29,6 +29,31 @@ function assertName(name: string, kind: 'file' | 'dir'): void {
 function assertFree(entries: StorageEntry[], target: string, self: string): void {
   const wanted = target.toLowerCase();
   if (entries.some((e) => e.path !== self && e.path.toLowerCase() === wanted)) throw new VaultOpError('exists', target);
+}
+
+/**
+ * Assets folder that belongs to the note alone (a 'x.htm' next to 'x.html' would share it), or null.
+ * Checks that it can follow the note to `target`.
+ */
+function ownAssets(entries: StorageEntry[], path: string, target: string | null): string | null {
+  const dir = assetsDirFor(path);
+  if (!entries.some((e) => e.kind === 'dir' && e.path === dir)) return null;
+  if (entries.some((e) => e.path !== path && e.kind === 'file' && isNotePath(e.path) && assetsDirFor(e.path) === dir)) return null;
+  if (target !== null && assetsDirFor(target) !== dir) assertFree(entries, assetsDirFor(target), dir);
+  return dir;
+}
+
+async function renameNote(storage: Storage, entries: StorageEntry[], path: string, target: string): Promise<void> {
+  const assets = ownAssets(entries, path, target);
+  await storage.rename(path, target);
+  if (assets && assetsDirFor(target) !== assets) await storage.rename(assets, assetsDirFor(target));
+}
+
+/** Removes a note (with its assets folder) or a folder. */
+export async function removeEntry(storage: Storage, path: string, kind: 'dir' | 'note'): Promise<void> {
+  const assets = kind === 'note' ? ownAssets(await storage.list(), path, null) : null;
+  await storage.remove(path);
+  if (assets) await storage.remove(assets);
 }
 
 /** Creates a note titled `title` in `dir`; a taken file name gets a number. Returns the path. */
@@ -59,8 +84,10 @@ export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 
   assertName(newName, kind === 'note' ? 'file' : 'dir');
   const target = joinVaultPath(dirname(path), newName + ext);
   if (target === path) return path;
-  assertFree(await storage.list(), target, path);
-  await storage.rename(path, target);
+  const entries = await storage.list();
+  assertFree(entries, target, path);
+  if (kind === 'note') await renameNote(storage, entries, path, target);
+  else await storage.rename(path, target);
   if (kind === 'note') {
     const parts = splitNote(await storage.readText(target));
     if (parts.prefix && readTitle(parts.prefix) === oldName.slice(0, oldName.length - ext.length)) {
@@ -75,8 +102,10 @@ export async function moveEntry(storage: Storage, path: string, targetDir: strin
   if (targetDir === path || targetDir.startsWith(`${path}/`)) throw new VaultOpError('into-itself', path);
   const target = joinVaultPath(targetDir, basename(path));
   if (target === path) return path;
-  assertFree(await storage.list(), target, path);
-  await storage.rename(path, target);
+  const entries = await storage.list();
+  assertFree(entries, target, path);
+  if (isNotePath(path) && entries.some((e) => e.path === path && e.kind === 'file')) await renameNote(storage, entries, path, target);
+  else await storage.rename(path, target);
   return target;
 }
 

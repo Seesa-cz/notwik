@@ -1,8 +1,10 @@
 // Tauri setup and self-test commands (load the note given on the command line, read/write files, finish).
+mod dropped;
 mod settings;
 mod vault;
 
 use std::{env, fs};
+use tauri::Manager;
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,17 +45,20 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
     .manage(vault::VaultState::default())
+    .register_uri_scheme_protocol("vault", |ctx, request| vault::serve(&ctx.app_handle().state(), request.uri().path()))
     .invoke_handler(tauri::generate_handler![
       load_note,
       read_note,
       write_note,
       selftest_finish,
+      dropped::read_dropped_image,
       settings::settings_vault,
       settings::settings_set_vault,
       vault::vault_open,
       vault::vault_list,
       vault::vault_read,
       vault::vault_write,
+      vault::vault_write_binary,
       vault::vault_mkdir,
       vault::vault_rename,
       vault::vault_remove,

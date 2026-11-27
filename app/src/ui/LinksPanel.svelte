@@ -1,9 +1,10 @@
-<!-- Backlinks and broken links of the open note. -->
+<!-- Backlinks, broken links and unused attachments of the open note. -->
 <script lang="ts">
   import type { IndexedNote } from '@notwik/core';
   import { t } from '../i18n/cs';
 
-  let { backlinks, broken, open }: { backlinks: IndexedNote[]; broken: string[]; open: (path: string) => void } = $props();
+  let { backlinks, broken, orphans, open }:
+    { backlinks: IndexedNote[]; broken: string[]; orphans: string[]; open: (path: string) => void } = $props();
 </script>
 
 <section>
@@ -17,6 +18,12 @@
     <div class="broken">
       <strong>{t.brokenLinks(broken.length)}</strong>
       {#each broken as href (href)}<code>{href}</code>{/each}
+    </div>
+  {/if}
+  {#if orphans.length}
+    <div>
+      <strong>{t.orphans(orphans.length)}</strong>
+      {#each orphans as path (path)}<code title={path}>{path.slice(path.lastIndexOf('/') + 1)}</code>{/each}
     </div>
   {/if}
 </section>

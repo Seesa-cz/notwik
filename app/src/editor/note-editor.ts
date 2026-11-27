@@ -1,14 +1,17 @@
-// Editor side of the open note: remote content stays blocked until the user allows it for the current view (D11).
-import { blockRemote, restoreRemote, sanitizeBody, type EditorPort } from '@notwik/core';
+// Editor side of the open note: remote content stays blocked until allowed for the current view (D11);
+// relative images are shown through the vault URL and saved unchanged.
+import { blockRemote, localizeImages, restoreRemote, sanitizeBody, unlocalizeImages, type EditorPort } from '@notwik/core';
 import type { Editor } from 'hugerte';
 
 export class NoteEditor implements EditorPort {
   private editor: Editor | null = null;
   private allowed = false;
+  private path = '';
   /** True while the shown note has remote content that is not loaded. */
   blocked = false;
 
-  constructor(private onBlockedChange: () => void) {}
+  /** `vaultUrl` serves the vault root to the webview and ends with '/'. */
+  constructor(private onBlockedChange: () => void, private vaultUrl: string) {}
 
   attach(editor: Editor): void {
     this.editor = editor;
@@ -18,10 +21,11 @@ export class NoteEditor implements EditorPort {
 
   /** For pasted HTML: copies from the editor carry the prefix, which the sanitizer would reject. */
   paste(html: string): string {
-    return this.filter(sanitizeBody(restoreRemote(html)));
+    return this.filter(sanitizeBody(this.original(html)));
   }
 
-  load(body: string): void {
+  load(body: string, path: string): void {
+    this.path = path;
     this.allowed = false;
     this.setBlocked(false);
     this.editor!.setContent(body);
@@ -29,7 +33,18 @@ export class NoteEditor implements EditorPort {
   }
 
   getBody(): string {
-    return restoreRemote(this.editor!.getContent());
+    return this.original(this.editor!.getContent());
+  }
+
+  relocate(path: string): void {
+    const body = this.getBody();
+    const folder = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
+    const moved = folder(path) !== folder(this.path);
+    this.path = path;
+    if (!moved) return;
+    this.editor!.setContent(body);
+    // Older undo steps carry URLs of the previous folder.
+    this.editor!.undoManager.clear();
   }
 
   allowRemote(): void {
@@ -39,11 +54,21 @@ export class NoteEditor implements EditorPort {
     this.editor!.setContent(body);
   }
 
+  /** Editor HTML → what belongs into the file. */
+  private original(html: string): string {
+    return restoreRemote(unlocalizeImages(html, this.path, this.vaultUrl));
+  }
+
+  /** File or inserted HTML → what the editor shows; applying it twice changes nothing. */
   private filter(html: string): string {
-    if (this.allowed) return html;
-    const result = blockRemote(html);
-    if (result.blocked) this.setBlocked(true);
-    return result.html;
+    let out = unlocalizeImages(html, this.path, this.vaultUrl);
+    if (!this.allowed) {
+      // Blocking comes first: the vault URL itself is http on Windows.
+      const result = blockRemote(out);
+      if (result.blocked) this.setBlocked(true);
+      out = result.html;
+    }
+    return localizeImages(out, this.path, this.vaultUrl);
   }
 
   private setBlocked(value: boolean): void {

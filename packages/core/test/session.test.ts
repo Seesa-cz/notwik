@@ -5,7 +5,9 @@ import { MemoryStorage } from './memory-storage';
 // Re-serializes like a real editor (adds a newline) so that the baseline differs from the file body.
 class FakeEditor implements EditorPort {
   body = '';
-  load(body: string) { this.body = body.trim(); }
+  path = '';
+  load(body: string, path: string) { this.body = body.trim(); this.path = path; }
+  relocate(path: string) { this.path = path; }
   getBody() { return this.body; }
 }
 

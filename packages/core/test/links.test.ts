@@ -31,7 +31,7 @@ describe('hrefs', () => {
 describe('rewriting', () => {
   it('changes only the affected values', () => {
     const src = '<p><a  data-k="1" href="Old.html#a">x</a> <a href="Else.html">y</a> Old.html <a href=Old.html>z</a></p>';
-    expect(rewriteLinks(src, 'n.html', 'n.html', 'Old.html', 'sub/New.html'))
+    expect(rewriteLinks(src, 'n.html', 'n.html', [['Old.html', 'sub/New.html']]))
       .toBe('<p><a  data-k="1" href="sub/New.html#a">x</a> <a href="Else.html">y</a> Old.html <a href="sub/New.html">z</a></p>');
   });
 

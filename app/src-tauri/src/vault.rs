@@ -1,4 +1,4 @@
-// Local vault storage: path containment, atomic writes, recursive listing and change watching.
+// Local vault storage: path containment, atomic writes, recursive listing, change watching and image serving.
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher, event::ModifyKind};
 use serde::Serialize;
 use std::{
@@ -123,6 +123,68 @@ pub fn write_text(root: &Path, rel: &str, content: &str) -> Result<(), String> {
     let _ = fs::remove_file(&tmp);
     format!("{rel}: {e}")
   })
+}
+
+/// Creates a binary file atomically; an existing file is never overwritten.
+pub fn write_new(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
+  let target = resolve(root, rel)?;
+  if target == root || target.exists() {
+    return Err(format!("{rel}: already exists"));
+  }
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(err)?;
+  }
+  let mut tmp = target.clone().into_os_string();
+  tmp.push(TMP_SUFFIX);
+  fs::write(&tmp, data).map_err(|e| format!("{rel}: {e}"))?;
+  fs::rename(&tmp, &target).map_err(|e| {
+    let _ = fs::remove_file(&tmp);
+    format!("{rel}: {e}")
+  })
+}
+
+/// Content and MIME type of an image inside the vault; other files are not served to the webview.
+pub fn read_image(root: &Path, rel: &str) -> Result<(Vec<u8>, &'static str), String> {
+  let path = resolve(root, rel)?;
+  let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+    Some("png") => "image/png",
+    Some("jpg" | "jpeg") => "image/jpeg",
+    Some("gif") => "image/gif",
+    Some("webp") => "image/webp",
+    Some("svg") => "image/svg+xml",
+    _ => return Err(format!("not an image: {rel}")),
+  };
+  Ok((fs::read(path).map_err(|e| format!("{rel}: {e}"))?, mime))
+}
+
+/// Handler of the 'vault:' URL scheme: '<root>/<percent-encoded vault path>'.
+pub fn serve(state: &VaultState, url_path: &str) -> tauri::http::Response<Vec<u8>> {
+  let image = percent_encoding::percent_decode_str(url_path.trim_start_matches('/'))
+    .decode_utf8()
+    .map_err(err)
+    .and_then(|rel| {
+      let root = state.root.lock().map_err(err)?.clone().ok_or("no vault open")?;
+      read_image(&root, &rel)
+    });
+  let response = tauri::http::Response::builder().header("Cache-Control", "no-store");
+  match image {
+    Ok((data, mime)) => response.header("Content-Type", mime).body(data),
+    Err(_) => response.status(404).body(Vec::new()),
+  }
+  .expect("static response headers")
+}
+
+/// Body = file content, header 'x-path' = percent-encoded vault path.
+#[tauri::command]
+pub fn vault_write_binary(state: State<VaultState>, request: tauri::ipc::Request) -> Result<(), String> {
+  let header = request.headers().get("x-path").ok_or("missing x-path")?.to_str().map_err(err)?;
+  let path = percent_encoding::percent_decode_str(header).decode_utf8().map_err(err)?.into_owned();
+  let data = match request.body() {
+    tauri::ipc::InvokeBody::Raw(data) => data.clone(),
+    // The postMessage fallback of the IPC sends bytes as a JSON array.
+    tauri::ipc::InvokeBody::Json(value) => serde_json::from_value(value.clone()).map_err(err)?,
+  };
+  write_new(&current_root(&state)?, &path, &data)
 }
 
 pub fn mkdir(root: &Path, rel: &str) -> Result<(), String> {
@@ -269,6 +331,18 @@ mod tests {
     let outside = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink(outside.path(), root.join("link")).unwrap();
     assert!(resolve(&root, "link/secret.txt").is_err());
+  }
+
+  #[test]
+  fn binary_files_are_created_once_and_only_images_are_served() {
+    let (_d, root) = vault();
+    write_new(&root, "n.assets/a.PNG", &[1, 2]).unwrap();
+    assert!(write_new(&root, "n.assets/a.PNG", &[3]).is_err());
+    assert_eq!(read_image(&root, "n.assets/a.PNG").unwrap(), (vec![1, 2], "image/png"));
+    write_text(&root, "n.html", "x").unwrap();
+    assert!(read_image(&root, "n.html").is_err());
+    assert!(read_image(&root, "../x.png").is_err());
+    assert!(write_new(&root, "../x.png", &[1]).is_err());
   }
 
   #[test]

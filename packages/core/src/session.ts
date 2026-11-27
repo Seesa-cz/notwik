@@ -6,8 +6,10 @@ import type { Storage } from './storage';
 import { remapPath } from './vault-ops';
 
 export interface EditorPort {
-  /** Replaces the content and forgets the undo history. */
-  load(body: string): void;
+  /** Replaces the content of the note at `path` and forgets the undo history. */
+  load(body: string, path: string): void;
+  /** The shown note moved; the content stays, relative references now resolve from `path`. */
+  relocate(path: string): void;
   getBody(): string;
 }
 
@@ -71,7 +73,7 @@ export class NoteSession {
   close(): void {
     this.note = null;
     this.conflict = null;
-    this.editor.load('');
+    this.editor.load('', '');
   }
 
   /**
@@ -138,6 +140,7 @@ export class NoteSession {
     if (path === this.note.path) return;
     const content = await this.storage.readText(path);
     const parts = splitNote(content);
+    this.editor.relocate(path);
     if (parts.body !== splitNote(this.note.disk).body) {
       // Keeping the editor content would undo the rewrite on the next save.
       const bodyDirty = this.editor.getBody() !== this.note.baseline;
@@ -154,7 +157,7 @@ export class NoteSession {
 
   private show(path: string, content: string): void {
     const parts = splitNote(content);
-    this.editor.load(sanitizeBody(parts.body));
+    this.editor.load(sanitizeBody(parts.body), path);
     this.note = { path, parts, savedPrefix: parts.prefix, disk: content, baseline: this.editor.getBody() };
     this.conflict = null;
   }
@@ -164,6 +167,7 @@ export class NoteSession {
     const parts = { ...this.note!.parts, body };
     const content = joinNote(parts);
     await this.storage.writeText(path, content);
+    if (path !== this.note!.path) this.editor.relocate(path);
     // Tags may have changed while writing; keep them pending.
     const prefix = this.note!.parts.prefix;
     this.note = { path, parts: { ...parts, prefix }, savedPrefix: parts.prefix, disk: content, baseline: body };

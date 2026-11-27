@@ -6,10 +6,14 @@ import { createHugeRte, selectTextIn } from '../src/editor/hugerte-setup';
 import { insertLink } from '../src/editor/links';
 import { NoteEditor } from '../src/editor/note-editor';
 
-const note = new NoteEditor(() => {});
+// Served by the test through request routing.
+const note = new NoteEditor(() => {}, 'https://vault.test/');
+const stored: { name: string; type: string; size: number }[] = [];
+const reads: string[] = [];
 const followed: string[] = [];
 const editor = await createHugeRte(document.querySelector<HTMLElement>('#editor')!, {
   paste: (html) => note.paste(html),
+  images: { save: async (file) => { stored.push({ name: file.name, type: file.type, size: file.size }); return `n.assets/${file.name}`; }, read: async (uri) => { reads.push(uri); return new File(['f'], uri.slice(uri.lastIndexOf('/') + 1), { type: 'image/png' }); } },
   placeholder: { label: 'Načíst vzdálený obsah', load: () => note.allowRemote() },
   links: { insertLabel: 'Link to note', insert: () => insertLink(editor, 'a%20b.html', 'A <b>'), follow: (href) => followed.push(href) },
 });
@@ -20,6 +24,16 @@ const harness = {
   editor,
   sample,
   followed,
+  stored,
+  reads,
+  /** Pastes or drops synthetic files on the editor body, like the clipboard or a file manager would. */
+  sendFiles(kind: 'paste' | 'drop', files: { name: string; type: string; text: string }[]) {
+    const data = new DataTransfer();
+    for (const f of files) data.items.add(new File([f.text], f.name, { type: f.type }));
+    const init = { bubbles: true, cancelable: true };
+    const event = kind === 'paste' ? new ClipboardEvent('paste', { ...init, clipboardData: data }) : new DragEvent('drop', { ...init, dataTransfer: data });
+    editor.getBody().dispatchEvent(event);
+  },
   pasteFragment,
   canonical,
   diffHtml,

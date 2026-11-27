@@ -23,6 +23,10 @@ export class LocalFsStorage implements Storage {
     return invoke('vault_write', { path: normalizeVaultPath(path), content });
   }
 
+  writeBinary(path: string, data: Uint8Array): Promise<void> {
+    return invoke('vault_write_binary', data, { headers: { 'x-path': encodeURIComponent(normalizeVaultPath(path)) } });
+  }
+
   mkdir(path: string): Promise<void> {
     return invoke('vault_mkdir', { path: normalizeVaultPath(path) });
   }

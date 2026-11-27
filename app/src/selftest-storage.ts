@@ -1,5 +1,5 @@
 // Self-test of LocalFsStorage inside the native webview (run with NOTWIK_SELFTEST); exercises Tauri wiring on each OS.
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { newNoteDocument, type StorageChange } from '@notwik/core';
 import { LocalFsStorage } from './storage/local-fs';
 
@@ -56,6 +56,21 @@ export async function storageSelfTest(root: string): Promise<StepResult[]> {
     await new Promise((r) => setTimeout(r, 300));
     return changes.length === before || JSON.stringify(changes.slice(before));
   });
+  await step('binary asset is stored and served to the webview', async () => {
+    // 1x1 transparent GIF.
+    const gif = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), (c) => c.charCodeAt(0));
+    await vault.writeBinary('n x.assets/p č.gif', gif);
+    const image = new Image();
+    image.src = `${convertFileSrc('', 'vault')}${encodeURIComponent('n x.assets')}/${encodeURIComponent('p č.gif')}`;
+    await image.decode();
+    return (image.naturalWidth === 1) || `width ${image.naturalWidth}`;
+  });
+  await step('existing binary file is not overwritten', () => expectError(() => vault.writeBinary('n x.assets/p č.gif', new Uint8Array([0]))));
+  await step('blob URL can be read under the CSP', async () => {
+    const url = URL.createObjectURL(new Blob(['abc'], { type: 'image/png' }));
+    return (await (await fetch(url)).blob()).size === 3 || 'wrong size';
+  });
+  await step('dropped file reader refuses non-images', () => expectError(() => invoke('read_dropped_image', { uri: 'file:///etc/hostname' })));
   await step('Rust rejects path outside vault', () => expectError(() => invoke('vault_read', { path: '../outside.txt' })));
   await step('Rust rejects absolute path', () => expectError(() => invoke('vault_read', { path: '/etc/hosts' })));
   await step('cannot remove vault root', () => expectError(() => invoke('vault_remove', { path: '' })));

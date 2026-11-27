@@ -3,11 +3,11 @@
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { invoke } from '@tauri-apps/api/core';
+  import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import {
-    LinkIndex, NoteSession, buildTree, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
+    LinkIndex, NoteSession, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -30,7 +30,7 @@
   let storage: LocalFsStorage | null = null;
   let session: NoteSession | null = null;
   let editor: Editor | null = null;
-  const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked));
+  const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked), convertFileSrc('', 'vault'));
   let unwatch: (() => void) | null = null;
   let dragged: TreeNode | null = null;
   let linkIndex = new LinkIndex();
@@ -49,6 +49,7 @@
   let canTag = $state(false);
   let backlinks = $state.raw<IndexedNote[]>([]);
   let brokenLinks = $state.raw<string[]>([]);
+  let orphans = $state.raw<string[]>([]);
   let linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
   let message = $state<string | null>(null);
   let question = $state.raw<Question | null>(null);
@@ -61,6 +62,7 @@
     canTag = session?.canTag ?? false;
     backlinks = openPath ? linkIndex.backlinks(openPath) : [];
     brokenLinks = openPath ? linkIndex.broken(openPath) : [];
+    orphans = openPath ? linkIndex.orphans(openPath) : [];
   }
 
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,7 +134,7 @@
     storage = next;
     linkIndex = new LinkIndex();
     session = new NoteSession(next, noteEditor);
-    noteEditor.load('');
+    noteEditor.load('', '');
     vaultRoot = next.root;
     selected = null;
     expanded.clear();
@@ -230,13 +232,14 @@
     const node = selected;
     if (!node) return;
     const inside = entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
-    const text = node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name);
+    const hasAssets = node.kind === 'note' && entries.some((e) => e.path === assetsDirFor(node.path));
+    const text = node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets);
     if ((await ask({ message: text, confirmLabel: t.delete })) === null) return;
     await run(async () => {
       const affectsOpen = session!.path !== null && remapPath(session!.path, node.path, '') !== session!.path;
       // Saving first puts the latest content into the trash.
       if (affectsOpen && !(await saveOpen())) return;
-      await storage!.remove(node.path);
+      await removeEntry(storage!, node.path, node.kind);
       if (affectsOpen) session!.close();
       await refresh();
     });
@@ -260,6 +263,31 @@
     if (!note) return;
     insertLink(editor!, relativeHref(from, note.path), note.title);
     changed();
+  }
+
+  async function saveImage(file: File): Promise<string | null> {
+    const note = openPath;
+    if (!note) return null;
+    const src = await run(async () => {
+      const asset = await addAsset(storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
+      await refresh();
+      return relativeHref(note, asset);
+    });
+    // Another note may have been opened while the file was being written.
+    return src !== undefined && session!.path === note ? src : null;
+  }
+
+  async function readImageFile(uri: string): Promise<File | null> {
+    try {
+      const data = await invoke<ArrayBuffer>('read_dropped_image', { uri });
+      const name = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1));
+      const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+      const type = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+      return new File([data], name, { type });
+    } catch (e) {
+      message = errorText(e);
+      return null;
+    }
   }
 
   function showNote(path: string) {
@@ -350,6 +378,7 @@
         paste: (html) => noteEditor.paste(html),
         checklistLabel: t.checklist,
         placeholder: { label: t.loadRemote, load: () => noteEditor.allowRemote() },
+        images: { save: saveImage, read: readImageFile },
         links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(), follow: followLink },
       });
       noteEditor.attach(editor);
@@ -431,7 +460,7 @@
       <div class="editor" class:hidden={!openPath} use:mountEditor></div>
       {#if !openPath}<p class="hint placeholder">{vaultRoot ? t.noNote : t.noVault}</p>{/if}
     </div>
-    {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} open={showNote} />{/if}
+    {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} {orphans} open={showNote} />{/if}
   </main>
 </div>
 
