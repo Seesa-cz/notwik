@@ -1,0 +1,22 @@
+{
+  "name": "@notwik/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5180 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@notwik/core": "*",
+    "@tauri-apps/api": "2.12.5",
+    "hugerte": "1.0.15"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

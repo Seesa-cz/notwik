@@ -1,0 +1,60 @@
+// HugeRTE configuration that keeps arbitrary HTML and inline SVG (decision D9); shared by test page and Tauri app.
+import hugerte from 'hugerte';
+import type { Editor } from 'hugerte';
+import 'hugerte/models/dom';
+import 'hugerte/themes/silver';
+import 'hugerte/icons/default';
+import 'hugerte/plugins/table';
+import 'hugerte/plugins/lists';
+import 'hugerte/plugins/link';
+import 'hugerte/plugins/image';
+import 'hugerte/plugins/code';
+import 'hugerte/skins/ui/oxide/skin.min.css';
+import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
+import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
+import { sanitizeBody } from '@notwik/core';
+
+const SVG_TAGS = 'svg,g,defs,linearGradient,radialGradient,stop,rect,circle,ellipse,line,polyline,polygon,path,text,tspan,use,symbol,title,desc,clipPath,mask,pattern,marker,image';
+
+export async function createHugeRte(target: HTMLElement, height = 700): Promise<Editor> {
+  const [editor] = await hugerte.init({
+    target,
+    height,
+    menubar: false,
+    plugins: 'table lists link image code',
+    toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist | table link image | code',
+    skin: false,
+    content_css: false,
+    content_style: `${contentUiCss}\n${contentCss}`,
+    valid_elements: '*[*]',
+    extended_valid_elements: `${SVG_TAGS.split(',').map((t) => `${t}[*]`).join(',')},style[*],details[*],summary[*],input[*]`,
+    custom_elements: 'notwik-unknown',
+    valid_children: '+body[style],+div[style],+p[svg],+li[input]',
+    verify_html: false,
+    entity_encoding: 'raw',
+    convert_urls: false,
+    forced_root_block: 'p',
+    paste_remove_styles_if_webkit: false,
+    paste_webkit_styles: 'all',
+    paste_preprocess: (_editor: unknown, args: { content: string }) => { args.content = sanitizeBody(args.content); },
+  });
+  return editor;
+}
+
+/** Select the first occurrence of text inside the editor body. */
+export function selectTextIn(editor: Editor, text: string): void {
+  const doc = editor.getDoc();
+  const walker = doc.createTreeWalker(editor.getBody(), NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const idx = (n as Text).data.indexOf(text);
+    if (idx >= 0) {
+      const rng = doc.createRange();
+      rng.setStart(n, idx);
+      rng.setEnd(n, idx + text.length);
+      editor.focus();
+      editor.selection.setRng(rng);
+      return;
+    }
+  }
+  throw new Error(`text not found: ${text}`);
+}
