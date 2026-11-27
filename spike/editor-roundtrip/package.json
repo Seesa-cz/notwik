@@ -4,11 +4,13 @@
   "scripts": {
     "dev": "vite",
     "test": "playwright test",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "tauri": "tauri"
   },
   "type": "module",
   "private": "true",
   "dependencies": {
+    "@tauri-apps/api": "^2.12.5",
     "@tiptap/core": "^3.35.0",
     "@tiptap/extension-image": "^3.35.0",
     "@tiptap/extension-list": "^3.35.0",
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^24.19.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
