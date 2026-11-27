@@ -24,7 +24,8 @@ notwik/
 │       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch)
 │       │   ├── tree.ts               # Folder/note tree from a flat listing
 │       │   ├── vault-ops.ts          # Create/rename/move notes and folders with validation
-│       │   └── session.ts            # Open note state: dirty, save, external changes and conflicts
+│       │   ├── session.ts            # Open note state: dirty, tags, save, external changes and conflicts
+│       │   └── remote.ts             # Block / restore remote resource URLs
 │       └── test/
 │           ├── fixtures/             # sample-note.html (all content types), paste-fragment.html (malicious paste)
 │           ├── note.test.ts          # split/join round-trip
@@ -33,29 +34,35 @@ notwik/
 │           ├── sanitize.test.ts      # active content removed, foreign HTML/SVG kept
 │           ├── normalize.test.ts     # canonicalization and diff
 │           ├── vault-ops.test.ts     # tree and create/rename/move
-│           ├── session.test.ts       # save, external change, conflict resolution
+│           ├── session.test.ts       # save, tags, external change, conflict resolution
+│           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           └── memory-storage.ts     # In-memory Storage for tests
 ├── app/                              # @notwik/app — Tauri 2 desktop app
 │   ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog plugin
 │   ├── tsconfig.json                 # Strict TS, noEmit
 │   ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await)
 │   ├── index.html                    # App page: mount point
+│   ├── playwright.config.ts          # Editor tests in Chromium and WebKit (dev server :5181)
+│   ├── e2e/                          # harness.html + harness.ts (editor without Tauri), editor.spec.ts
 │   ├── src/
 │   │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
 │   │   ├── App.svelte                # Main window: toolbar, tree, editor, conflict banner
 │   │   ├── selftest.ts               # Editor round-trip self-test
 │   │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
 │   │   ├── editor/
-│   │   │   └── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
+│   │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
+│   │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
+│   │   │   └── note-editor.ts        # EditorPort with remote-content blocking
 │   │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
 │   │   ├── ui/
 │   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
+│   │   │   ├── TagBar.svelte         # Tag chips and input
 │   │   │   └── Dialog.svelte         # Prompt / confirmation modal
 │   │   └── storage/
 │   │       └── local-fs.ts           # LocalFsStorage: Storage over vault_* Tauri commands + vault-change events
 │   └── src-tauri/
 │       ├── Cargo.toml                # Crate notwik (lib notwik_lib)
-│       ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD)
+│       ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD), CSP
 │       ├── capabilities/default.json # Core defaults, window destroy, folder dialog
 │       ├── icons/                    # Generated default icons
 │       └── src/
@@ -76,6 +83,7 @@ notwik/
 | `npm run typecheck` | `tsc` in every workspace, `svelte-check` in app (TypeScript 6) |
 | `npm test` | vitest in packages/core |
 | `cd app/src-tauri && cargo test` | Rust unit tests (vault path containment, file ops) |
+| `npm run test:e2e` | Playwright editor tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
@@ -91,6 +99,10 @@ notwik/
 | `packages/core/src/normalize.ts` | `canonical`, `diffLines`, `diffHtml` — attribute order, CSS and boolean-attr normalization |
 | `packages/core/src/meta.ts` | Title and tags in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |
 | `packages/core/src/paths.ts` | Path normalization/validation, `fileStemFromTitle`, `uniqueName`, `assetsDirFor` |
+| `packages/core/src/remote.ts` | `blockRemote` prefixes loading URLs, `restoreRemote` strips the prefix textually |
+| `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
+| `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
+| `app/src/ui/TagBar.svelte` | Edit tags of the open note |
 | `packages/core/src/storage.ts` | `Storage` interface shared by local FS and later OneDrive cache |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
 | `app/src-tauri/src/vault.rs` | Vault root state, `resolve` (no `..`, absolute, drive or symlink escape), atomic `write_text`, delete to OS trash, watcher → `vault-change` (access events ignored) |
@@ -98,13 +110,13 @@ notwik/
 | `packages/core/src/vault-ops.ts` | `createNote`, `createFolder`, `renameEntry`, `moveEntry`, `remapPath` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently |
 | `app/src/main.ts` | Chooses UI or self-test |
-| `app/src/App.svelte` | UI state; serializes file operations and watcher events |
-| `app/src/selftest.ts` | Editor round-trip, then storage steps |
+| `app/src/App.svelte` | UI state; autosave; serializes file operations and watcher events |
+| `app/src/selftest.ts` | CSP checks, editor round-trip, storage steps |
 | `app/src/i18n/cs.ts` | UI strings and `errorText` |
 | `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop |
 | `app/src/ui/Dialog.svelte` | Modal prompt and confirmation |
 | `app/src-tauri/src/settings.rs` | `settings.json` with the last vault |
-| `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, height)`, `selectTextIn(editor, text)` |
+| `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
 ## API / Interface
@@ -116,7 +128,7 @@ notwik/
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?)` |
 | `@notwik/core` paths | `normalizeVaultPath`, `joinVaultPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, vaultRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `isNotePath`, `assetsDirFor` |
 | `Storage` | `list()`, `readText(p)`, `writeText(p, s)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
-| `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close` |
+| `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`; `blockRemote(html)`, `restoreRemote(html)` |
 | Settings commands | `settings_vault() -> path or null`, `settings_set_vault(path)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
 | Vault commands | `vault_open(root, create) -> canonical root`, `vault_list() -> Entry[]`, `vault_read(path)`, `vault_write(path, content)`, `vault_mkdir(path)`, `vault_rename(from, to)`, `vault_remove(path)`, `vault_watch()`, `vault_unwatch()`; event `vault-change {kind, paths}` |

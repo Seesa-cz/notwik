@@ -10,4 +10,5 @@ export {
 export type { Storage, StorageEntry, StorageChange } from './storage';
 export { buildTree, isHiddenName, type TreeNode } from './tree';
 export { VaultOpError, createNote, createFolder, renameEntry, moveEntry, remapPath, type VaultOpCode } from './vault-ops';
+export { BLOCKED_PREFIX, isRemoteUrl, blockRemote, restoreRemote } from './remote';
 export { NoteSession, type EditorPort, type Conflict } from './session';

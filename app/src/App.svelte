@@ -11,16 +11,22 @@
     uniqueName, type Conflict, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
+  import { NoteEditor } from './editor/note-editor';
   import { errorText, t } from './i18n/cs';
   import { LocalFsStorage } from './storage/local-fs';
   import Dialog from './ui/Dialog.svelte';
+  import TagBar from './ui/TagBar.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
+
+  /** Quiet time after the last change before the note is saved (D12). */
+  const AUTOSAVE_MS = 2000;
 
   interface Question { message: string; value?: string; confirmLabel: string; done: (result: string | null) => void }
 
   let storage: LocalFsStorage | null = null;
   let session: NoteSession | null = null;
   let editor: Editor | null = null;
+  const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked));
   let unwatch: (() => void) | null = null;
   let dragged: TreeNode | null = null;
 
@@ -33,6 +39,9 @@
   let openPath = $state<string | null>(null);
   let dirty = $state(false);
   let conflict = $state<Conflict>(null);
+  let blocked = $state(false);
+  let tags = $state.raw<string[]>([]);
+  let canTag = $state(false);
   let message = $state<string | null>(null);
   let question = $state.raw<Question | null>(null);
 
@@ -40,6 +49,25 @@
     openPath = session?.path ?? null;
     dirty = session?.dirty ?? false;
     conflict = session?.conflict ?? null;
+    tags = session?.tags ?? [];
+    canTag = session?.canTag ?? false;
+  }
+
+  let syncTimer: ReturnType<typeof setTimeout> | undefined;
+  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The note was edited: refresh the status soon and save after a quiet period. */
+  function changed() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(sync, 150);
+    clearTimeout(autosaveTimer);
+    // A conflict is shown by the banner; no message is needed here.
+    autosaveTimer = setTimeout(() => void run(async () => { await session?.save(); }), AUTOSAVE_MS);
+  }
+
+  function changeTags(next: string[]) {
+    session!.setTags(next);
+    sync();
+    changed();
   }
 
   // All file operations run one after another, so watcher events are handled only after the app's own
@@ -91,11 +119,8 @@
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     storage = next;
-    session = new NoteSession(next, {
-      load: (body) => { editor!.setContent(body); editor!.undoManager.clear(); },
-      getBody: () => editor!.getContent(),
-    });
-    editor!.setContent('');
+    session = new NoteSession(next, noteEditor);
+    noteEditor.load('');
     vaultRoot = next.root;
     selected = null;
     expanded.clear();
@@ -256,13 +281,14 @@
 
   function mountEditor(target: HTMLElement) {
     void (async () => {
-      editor = await createHugeRte(target.appendChild(document.createElement('div')), '100%');
-      editor.addShortcut('ctrl+s', t.save, save);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      editor.on('input change undo redo ExecCommand', () => {
-        clearTimeout(timer);
-        timer = setTimeout(sync, 150);
+      editor = await createHugeRte(target.appendChild(document.createElement('div')), {
+        height: '100%',
+        paste: (html) => noteEditor.paste(html),
+        checklistLabel: t.checklist,
       });
+      noteEditor.attach(editor);
+      editor.addShortcut('ctrl+s', t.save, save);
+      editor.on('input change undo redo ExecCommand AddUndo', changed);
       const remembered = await invoke<string | null>('settings_vault');
       if (remembered) {
         await run(() => openVault(remembered));
@@ -312,6 +338,15 @@
       <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
       <span class="status">{openPath ? `${openPath} — ${dirty ? t.unsaved : t.saved}` : ''}</span>
     </div>
+    {#if openPath && canTag}
+      {#key openPath}<TagBar {tags} change={changeTags} />{/key}
+    {/if}
+    {#if openPath && blocked}
+      <div class="banner" role="status">
+        <span>{t.remoteBlocked}</span>
+        <button type="button" onclick={() => noteEditor.allowRemote()}>{t.loadRemote}</button>
+      </div>
+    {/if}
     {#if conflict}
       <div class="banner" role="alert">
         <span>{conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>

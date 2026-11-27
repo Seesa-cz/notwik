@@ -13,16 +13,25 @@ import 'hugerte/skins/ui/oxide/skin.min.css';
 import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
+import { setupChecklist } from './checklist';
 
 const SVG_TAGS = 'svg,g,defs,linearGradient,radialGradient,stop,rect,circle,ellipse,line,polyline,polygon,path,text,tspan,use,symbol,title,desc,clipPath,mask,pattern,marker,image';
 
-export async function createHugeRte(target: HTMLElement, height: number | string = 700): Promise<Editor> {
+export interface EditorOptions {
+  height?: number | string;
+  /** Replaces the default paste filter (plain sanitizing). */
+  paste?: (html: string) => string;
+  checklistLabel?: string;
+}
+
+export async function createHugeRte(target: HTMLElement, options: EditorOptions = {}): Promise<Editor> {
+  const { height = 700, paste = sanitizeBody, checklistLabel = 'Checklist' } = options;
   const [editor] = await hugerte.init({
     target,
     height,
     menubar: false,
     plugins: 'table lists link image code',
-    toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist | table link image | code',
+    toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist checklist | table link image | code',
     skin: false,
     content_css: false,
     content_style: `${contentUiCss}\n${contentCss}`,
@@ -36,7 +45,8 @@ export async function createHugeRte(target: HTMLElement, height: number | string
     forced_root_block: 'p',
     paste_remove_styles_if_webkit: false,
     paste_webkit_styles: 'all',
-    paste_preprocess: (_editor: unknown, args: { content: string }) => { args.content = sanitizeBody(args.content); },
+    paste_preprocess: (_editor: unknown, args: { content: string }) => { args.content = paste(args.content); },
+    setup: (e: Editor) => setupChecklist(e, checklistLabel),
   });
   return editor;
 }

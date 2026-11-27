@@ -10,7 +10,8 @@
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build -w @notwik/app",
-    "tauri": "npm run tauri -w @notwik/app --"
+    "tauri": "npm run tauri -w @notwik/app --",
+    "test:e2e": "npm run test:e2e -w @notwik/app --"
   },
   "engines": {
     "node": ">=26"

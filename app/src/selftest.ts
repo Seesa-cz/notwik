@@ -16,8 +16,13 @@ export async function runSelfTest(target: HTMLElement, note: LoadedNote): Promis
   window.addEventListener('error', (ev) => { void fail(ev.error ?? ev.message); });
   window.addEventListener('unhandledrejection', (ev) => { void fail(ev.reason); });
 
+  const violations: string[] = [];
+  const record = (e: SecurityPolicyViolationEvent) => violations.push(`${e.violatedDirective} ${e.blockedURI}`);
+  document.addEventListener('securitypolicyviolation', record);
+
   const parts = splitNote(note.content);
-  const editor = await createHugeRte(target.appendChild(document.createElement('div')), 700);
+  const editor = await createHugeRte(target.appendChild(document.createElement('div')));
+  editor.getDoc().addEventListener('securitypolicyviolation', record);
   editor.setContent(sanitizeBody(parts.body));
   const out = note.selftestOut;
   const save = async () => {
@@ -36,8 +41,25 @@ export async function runSelfTest(target: HTMLElement, note: LoadedNote): Promis
 
   const storage = await storageSelfTest(`${out}.vault-${Date.now()}`);
 
-  const ok = headExact && roundTripDiff.length === 0 && editDiff.length > 0 && editDiff.every((l) => /EDITME|EDITED/.test(l))
+  // The app and the editor must work without violating the CSP, and the CSP must be in force in the editor.
+  const unexpected = violations.splice(0);
+  const doc = editor.getDoc();
+  const sheet = doc.createElement('link');
+  sheet.rel = 'stylesheet';
+  sheet.href = 'https://example.invalid/remote.css';
+  doc.head.appendChild(sheet);
+  const script = doc.createElement('script');
+  script.textContent = 'parent.__notwikInlineRan = true';
+  doc.body.appendChild(script);
+  await new Promise((r) => setTimeout(r, 500));
+  const csp = {
+    unexpected,
+    remoteStylesheetBlocked: violations.some((v) => v.startsWith('style-src') && v.includes('example.invalid')),
+    inlineScriptBlocked: !('__notwikInlineRan' in window),
+  };
+
+  const ok = csp.unexpected.length === 0 && csp.remoteStylesheetBlocked && csp.inlineScriptBlocked && headExact && roundTripDiff.length === 0 && editDiff.length > 0 && editDiff.every((l) => /EDITME|EDITED/.test(l))
     && storage.every((s) => s.ok);
-  const report = { ok, userAgent: navigator.userAgent, headExact, roundTripDiff, editDiff, storage };
+  const report = { ok, userAgent: navigator.userAgent, csp, headExact, roundTripDiff, editDiff, storage };
   await invoke('selftest_finish', { report: JSON.stringify(report, null, 2), ok });
 }

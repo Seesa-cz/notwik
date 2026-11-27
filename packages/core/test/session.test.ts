@@ -100,6 +100,20 @@ describe('NoteSession', () => {
     expect(session.path).toBe('n.html');
   });
 
+  it('saves a tag change without touching the rest of the head', async () => {
+    const { storage, session } = await setup();
+    const before = await storage.readText('n.html');
+    expect(session.tags).toEqual([]);
+    session.setTags(['a', 'b']);
+    expect(session.dirty).toBe(true);
+    await session.save();
+    expect(session.dirty).toBe(false);
+    const after = await storage.readText('n.html');
+    const head = (s: string) => s.slice(0, s.indexOf('<body>'));
+    expect(head(after).replace('  <meta name="keywords" content="a, b">\n', '')).toBe(head(before));
+    expect(session.tags).toEqual(['a', 'b']);
+  });
+
   it('follows a rename of a parent folder', async () => {
     const storage = new MemoryStorage({ 'd/n.html': doc('one') });
     const session = new NoteSession(storage, new FakeEditor());

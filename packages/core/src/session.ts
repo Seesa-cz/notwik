@@ -1,4 +1,5 @@
 // State of the open note: dirty tracking, save, and reaction to changes made outside the app (D16).
+import { readTags, setTags } from './meta';
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
 import type { Storage } from './storage';
@@ -15,7 +16,10 @@ export type Conflict = 'modified' | 'deleted' | null;
 
 interface OpenNote {
   path: string;
+  /** prefix may hold a pending tag change. */
   parts: NoteParts;
+  /** Head part as it is in the file. */
+  savedPrefix: string;
   /** File content as last read or written by the app. */
   disk: string;
   /** Editor body right after loading or saving; the editor re-serializes, so this is not `parts.body`. */
@@ -33,7 +37,23 @@ export class NoteSession {
   }
 
   get dirty(): boolean {
-    return this.note !== null && this.editor.getBody() !== this.note.baseline;
+    const note = this.note;
+    return note !== null && (note.parts.prefix !== note.savedPrefix || this.editor.getBody() !== note.baseline);
+  }
+
+  get tags(): string[] {
+    return this.note ? readTags(this.note.parts.prefix) : [];
+  }
+
+  /** A file without a <head> has no place for tags. */
+  get canTag(): boolean {
+    return /<\/head\s*>/i.test(this.note?.parts.prefix ?? '');
+  }
+
+  /** Changes the tags in memory; they are written by the next save. */
+  setTags(tags: string[]): void {
+    if (!this.note || !this.canTag) return;
+    this.note.parts = { ...this.note.parts, prefix: setTags(this.note.parts.prefix, tags) };
   }
 
   /** Opens another note, saving the current one first. Returns false when a conflict prevents leaving it. */
@@ -117,13 +137,17 @@ export class NoteSession {
     const path = remapPath(this.note.path, from, to);
     if (path === this.note.path) return;
     const content = await this.storage.readText(path);
-    this.note = { ...this.note, path, parts: splitNote(content), disk: content };
+    const parts = splitNote(content);
+    const savedPrefix = parts.prefix;
+    // Tags edited while the rename was running stay pending.
+    if (this.note.parts.prefix !== this.note.savedPrefix) parts.prefix = setTags(parts.prefix, this.tags);
+    this.note = { ...this.note, path, parts, savedPrefix, disk: content };
   }
 
   private show(path: string, content: string): void {
     const parts = splitNote(content);
     this.editor.load(sanitizeBody(parts.body));
-    this.note = { path, parts, disk: content, baseline: this.editor.getBody() };
+    this.note = { path, parts, savedPrefix: parts.prefix, disk: content, baseline: this.editor.getBody() };
     this.conflict = null;
   }
 
@@ -132,7 +156,9 @@ export class NoteSession {
     const parts = { ...this.note!.parts, body };
     const content = joinNote(parts);
     await this.storage.writeText(path, content);
-    this.note = { path, parts, disk: content, baseline: body };
+    // Tags may have changed while writing; keep them pending.
+    const prefix = this.note!.parts.prefix;
+    this.note = { path, parts: { ...parts, prefix }, savedPrefix: parts.prefix, disk: content, baseline: body };
     this.conflict = null;
   }
 

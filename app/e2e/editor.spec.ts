@@ -1,0 +1,115 @@
+// Editor round-trip criteria from spike T3 (spec T2 §5), checklist button and remote-content blocking (D11).
+import { expect, test, type Page } from '@playwright/test';
+import type {} from './harness';
+
+const PRESERVE = ['svg', 'style', '.card', 'details', 'notwik-unknown', 'p.head-styled', 'table', 'ul', 'img'];
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/e2e/harness.html');
+  await page.waitForFunction(() => !!window.harness);
+});
+
+const load = (page: Page, body: string) => page.evaluate((b) => window.harness!.note.load(b), body);
+const body = (page: Page) => page.evaluate(() => window.harness!.note.getBody());
+
+async function loadSample(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const h = window.harness!;
+    const original = h.sanitizeBody(h.splitNote(h.sample).body);
+    h.note.load(original);
+    return original;
+  });
+}
+
+test('load and save without edits is lossless and stable', async ({ page }) => {
+  const original = await loadSample(page);
+  const first = await body(page);
+  await load(page, first);
+  const second = await body(page);
+  const diffs = await page.evaluate(([a, b, c]) => [window.harness!.diffHtml(a, b), window.harness!.diffHtml(b, c)], [original, first, second]);
+  expect(diffs).toEqual([[], []]);
+});
+
+test('SVG and foreign HTML are preserved', async ({ page }) => {
+  const original = await loadSample(page);
+  const result = await page.evaluate(([a, b, selectors]) => {
+    const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+    const forms = (html: string, sel: string) =>
+      Array.from(parse(html).querySelectorAll(sel), (e) => window.harness!.canonical(e.outerHTML).join('\n'));
+    return (selectors as string[]).map((sel) => ({ sel, expected: forms(a as string, sel), found: forms(b as string, sel) }));
+  }, [original, await body(page), PRESERVE] as const);
+  for (const r of result) {
+    expect(r.expected.length, r.sel).toBeGreaterThan(0);
+    expect(r.found, r.sel).toEqual(r.expected);
+  }
+});
+
+test('typing changes only the edited paragraph', async ({ page }) => {
+  await loadSample(page);
+  const before = await body(page);
+  await page.evaluate(() => window.harness!.select('EDITME'));
+  await page.keyboard.type('EDITED');
+  const diff = await page.evaluate(([a, b]) => window.harness!.diffHtml(a, b), [before, await body(page)]);
+  expect(diff.length).toBeGreaterThan(0);
+  expect(diff.filter((l) => !/EDITME|EDITED/.test(l))).toEqual([]);
+});
+
+test('paste keeps formatting and removes active content', async ({ page }) => {
+  await loadSample(page);
+  await page.evaluate(() => window.harness!.paste(window.harness!.pasteFragment));
+  const out = await body(page);
+  // The canonical form normalizes color notation.
+  const normalized = (await page.evaluate((o) => window.harness!.canonical(o), out)).join('\n');
+  for (const good of ['Pasted report', 'rgb(192, 0, 0)', '<table']) expect(normalized).toContain(good);
+  expect(out).toMatch(/<(b|strong)>bold/);
+  for (const bad of ['<script', 'onclick', 'onerror', 'javascript:', '<iframe']) expect(out).not.toContain(bad);
+});
+
+test('checklist button creates items with checkboxes and removes them again', async ({ page }) => {
+  await load(page, '<p>first</p>');
+  await page.evaluate(() => window.harness!.select('first'));
+  const button = page.getByRole('button', { name: 'Checklist' });
+  await button.click();
+  expect(await body(page)).toMatch(/<ul>\s*<li><input type="checkbox">\s*first<\/li>\s*<\/ul>/);
+
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('second');
+  expect(await body(page)).toMatch(/<li><input type="checkbox">\s*second<\/li>/);
+
+  const box = page.frameLocator('iframe').locator('input[type=checkbox]').first();
+  await box.click();
+  expect((await body(page)).match(/<input[^>]*\schecked/g)).toHaveLength(1);
+  await box.click();
+  expect(await body(page)).not.toContain('checked');
+
+  await page.evaluate(() => window.harness!.select('second'));
+  await button.click();
+  expect((await body(page)).match(/<input/g)).toHaveLength(1);
+});
+
+test('remote content is not requested until allowed and the saved source is unchanged', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('https://remote.test/**', (route) => { requests.push(route.request().url()); return route.fulfill({ body: '' }); });
+  const source = '<p>x<img src="https://remote.test/a.png" alt="a"></p>'
+    + '<div style="background-image: url(\'https://remote.test/bg.png\'); height: 10px;">y</div>'
+    + '<style>.r { background: url(https://remote.test/css.png); }</style><p class="r">z</p>';
+  await load(page, source);
+  await page.evaluate(() => window.harness!.paste('<p><img src="https://remote.test/pasted.png"></p>'));
+  await page.waitForTimeout(500);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => window.harness!.note.blocked)).toBe(true);
+  const saved = await body(page);
+  expect(saved).not.toContain('notwik');
+  for (const url of ['a.png', 'bg.png', 'css.png', 'pasted.png']) expect(saved).toContain(`https://remote.test/${url}`);
+
+  await page.evaluate(() => window.harness!.note.allowRemote());
+  await expect.poll(() => requests.length).toBeGreaterThanOrEqual(4);
+  expect(await body(page)).toBe(saved);
+
+  // The next note is blocked again.
+  requests.length = 0;
+  await load(page, '<p><img src="https://remote.test/next.png"></p>');
+  await page.waitForTimeout(300);
+  expect(requests).toEqual([]);
+});

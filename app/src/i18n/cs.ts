@@ -31,6 +31,11 @@ export const t = {
   restore: 'Obnovit soubor',
   discard: 'Zahodit moje změny',
   conflictCopySuffix: (stamp: string) => `(konflikt ${stamp})`,
+  checklist: 'Zaškrtávací seznam',
+  addTag: 'Přidat štítek',
+  removeTag: (tag: string) => `Odebrat štítek ${tag}`,
+  remoteBlocked: 'Vzdálený obsah poznámky je blokovaný.',
+  loadRemote: 'Načíst vzdálený obsah',
   resolveFirst: 'Nejdřív vyřešte konflikt otevřené poznámky.',
 };
 
