@@ -1,0 +1,31 @@
+# Dev history lives in Mimir, local CLAUDE.md is local-only
+STATUS.md
+TASK.md
+PROGRESS.md
+DECISIONS.md
+CLAUDE.md
+
+# Secrets
+.env
+.env.*
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+*.log
+
+# Rust / Tauri
+target/
+src-tauri/gen/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Playwright / spike outputs
+test-results/
+playwright-report/
+spike/*/report/

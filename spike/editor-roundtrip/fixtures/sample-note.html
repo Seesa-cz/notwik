@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>Spike sample note</title>
+  <meta name="keywords" content="spike, editor, round-trip">
+  <meta name="generator" content="notwik">
+  <style>body { font-family: sans-serif; } .head-styled { color: #7030a0; }</style>
+</head>
+<body>
+<h1>Spike sample note</h1>
+<p>Plain paragraph with <strong>bold</strong>, <em>italic</em>, <u>underline</u>, <s>strike</s>, <code>code</code> and a <a href="Other%20note.html">link to other note</a>.</p>
+<p>EDITME paragraph that the test edits.</p>
+<p>Colors: <span style="color: #c00000">red text</span>, <span style="background-color: #ffff00">yellow background</span> and <span style="color: rgb(0, 112, 192); background-color: rgb(226, 239, 218)">both</span>.</p>
+<h2>Checklist</h2>
+<ul>
+  <li><input type="checkbox" checked> done item</li>
+  <li><input type="checkbox"> open item</li>
+</ul>
+<h2>Lists and quote</h2>
+<ol>
+  <li>one</li>
+  <li>two
+    <ul>
+      <li>nested</li>
+    </ul>
+  </li>
+</ol>
+<blockquote><p>Quoted text.</p></blockquote>
+<pre><code>const answer = 42;
+console.log(answer);</code></pre>
+<hr>
+<h2>Table</h2>
+<table>
+  <thead>
+    <tr><th>Name</th><th colspan="2">Values</th></tr>
+  </thead>
+  <tbody>
+    <tr><td style="background-color: #e2efda">green cell</td><td>1</td><td rowspan="2">merged</td></tr>
+    <tr><td><span style="color: #c00000">red in cell</span></td><td>2</td></tr>
+  </tbody>
+</table>
+<h2>Inline SVG</h2>
+<p>Before <svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60"><rect x="5" y="5" width="110" height="50" rx="8" fill="#4472c4"/><text x="60" y="36" text-anchor="middle" fill="#ffffff" font-size="16">SVG</text></svg> after.</p>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80"><defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#ed7d31"/><stop offset="1" stop-color="#ffc000"/></linearGradient></defs><g stroke="#333333"><circle cx="40" cy="40" r="30" fill="url(#g1)"/><path d="M90 70 L130 10 L170 70 Z" fill="none" stroke-width="3"/></g></svg>
+<h2>Foreign HTML</h2>
+<style>.card { border: 1px solid #888888; border-radius: 6px; padding: 8px; } .card .title { font-weight: bold; color: #7030a0; }</style>
+<div class="card"><div class="title">Card title</div><p>Card body with <span class="badge">badge</span>.</p></div>
+<details><summary>More</summary><p>Hidden text.</p></details>
+<notwik-unknown data-x="1">custom element content</notwik-unknown>
+<p class="head-styled" data-note="kept">Paragraph with class and data attribute.</p>
+<p>Image: <img src="sample-note.assets/pixel.png" alt="pixel" width="16" height="16"></p>
+</body>
+</html>
