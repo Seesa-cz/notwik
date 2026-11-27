@@ -7,6 +7,7 @@ notwik/
 ├── README.md                         # Project goals and note format
 ├── CODEBASE.md                       # This map
 ├── .gitignore                        # Ignore rules (dev history files, node_modules, Tauri build, test output)
+├── .nvmrc                            # Node 26 LTS for WSL/nvm
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri scripts
 ├── packages/
 │   └── core/                         # @notwik/core — reusable TS module, no Tauri imports (D1)
@@ -48,6 +49,7 @@ notwik/
 
 | Command (repo root) | Purpose |
 |---------------------|---------|
+| `nvm use` | Switch to Node 26 LTS from `.nvmrc` (engines: node >=26) |
 | `npm install` | Install all workspaces |
 | `npm run typecheck` | `tsc` in every workspace |
 | `npm test` | vitest in packages/core |

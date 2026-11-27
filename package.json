@@ -2,11 +2,17 @@
   "name": "notwik",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/core", "app"],
+  "workspaces": [
+    "packages/core",
+    "app"
+  ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build -w @notwik/app",
     "tauri": "npm run tauri -w @notwik/app --"
+  },
+  "engines": {
+    "node": ">=26"
   }
 }
