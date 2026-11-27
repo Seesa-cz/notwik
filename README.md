@@ -2,7 +2,7 @@
 
 Obsidian-inspired personal knowledge base that stores notes as **HTML** instead of Markdown.
 
-> Status: early development. Local vault with a file tree and editor; no OneDrive sync yet.
+> Status: early development. Local vault with a file tree, editor, links, images and search.
 
 ## Goals
 
@@ -13,7 +13,7 @@ Obsidian-inspired personal knowledge base that stores notes as **HTML** instead 
   - tables
   - inline SVG graphics
 - Links between notes, backlinks, and a graph of links / dependencies.
-- Storage on **OneDrive**, accessed directly through Microsoft Graph API.
+- The vault is a plain local folder; sync between devices is left to an external client (for example [Insync](https://www.insynchq.com/) for OneDrive, Google Drive or Dropbox).
 - Cross-platform: Windows and Linux first, Android later.
 
 ## Note format

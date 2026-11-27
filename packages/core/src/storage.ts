@@ -1,4 +1,4 @@
-// Storage abstraction over a vault: local file system now, OneDrive-backed cache later (D13).
+// Storage abstraction over a vault, implemented by the app on the local file system (D13).
 
 export interface StorageEntry {
   /** Vault-relative path with '/' separators. */

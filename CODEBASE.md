@@ -127,7 +127,7 @@ notwik/
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
 | `app/src/ui/TagBar.svelte` | Edit tags of the open note |
-| `packages/core/src/storage.ts` | `Storage` interface shared by local FS and later OneDrive cache |
+| `packages/core/src/storage.ts` | `Storage` interface of a vault (local FS implementation in the app) |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
 | `app/src-tauri/src/vault.rs` | Vault root state, `resolve` (no `..`, absolute, drive or symlink escape), atomic `write_text`, delete to OS trash, watcher → `vault-change` (access events ignored) |
 | `packages/core/src/tree.ts` | `buildTree` — folders and notes; hides dot entries and `.assets` |
