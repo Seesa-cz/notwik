@@ -1,0 +1,57 @@
+// Self-test of LocalFsStorage inside the native webview (run with NOTWIK_SELFTEST); exercises Tauri wiring on each OS.
+import { invoke } from '@tauri-apps/api/core';
+import { newNoteDocument, type StorageChange } from '@notwik/core';
+import { LocalFsStorage } from './storage/local-fs';
+
+export interface StepResult { step: string; ok: boolean; detail?: string }
+
+export async function storageSelfTest(root: string): Promise<StepResult[]> {
+  const results: StepResult[] = [];
+  const step = async (name: string, fn: () => Promise<boolean | string>) => {
+    try {
+      const r = await fn();
+      results.push(r === true ? { step: name, ok: true } : { step: name, ok: false, detail: String(r) });
+    } catch (e) {
+      results.push({ step: name, ok: false, detail: String(e) });
+    }
+  };
+  const expectError = async (fn: () => Promise<unknown>) => {
+    try { await fn(); return 'no error'; } catch { return true; }
+  };
+
+  const vault = await LocalFsStorage.open(root, true);
+  const doc = newNoteDocument('Self-test', ['selftest']);
+  const changes: StorageChange[] = [];
+  const unwatch = await vault.watch((c) => changes.push(c));
+
+  await step('write + read', async () => {
+    await vault.writeText('dir/Note.html', doc);
+    return (await vault.readText('dir/Note.html')) === doc || 'content differs';
+  });
+  await step('list', async () => {
+    const paths = (await vault.list()).map((e) => `${e.kind}:${e.path}`);
+    return JSON.stringify(paths) === JSON.stringify(['dir:dir', 'file:dir/Note.html']) || paths.join(', ');
+  });
+  await step('watch reports changes', async () => {
+    await vault.writeText('watched.html', doc);
+    for (let i = 0; i < 40 && !changes.some((c) => c.paths.includes('watched.html')); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return changes.some((c) => c.paths.includes('watched.html')) || `events: ${JSON.stringify(changes)}`;
+  });
+  await step('rename', async () => {
+    await vault.rename('dir/Note.html', 'sub/Renamed.html');
+    return (await vault.readText('sub/Renamed.html')) === doc || 'content differs';
+  });
+  await step('rename onto existing fails', () => expectError(() => vault.rename('watched.html', 'sub/Renamed.html')));
+  await step('remove folder', async () => {
+    await vault.remove('sub');
+    return !(await vault.list()).some((e) => e.path.startsWith('sub')) || 'sub still listed';
+  });
+  await step('Rust rejects path outside vault', () => expectError(() => invoke('vault_read', { path: '../outside.txt' })));
+  await step('Rust rejects absolute path', () => expectError(() => invoke('vault_read', { path: '/etc/hosts' })));
+  await step('cannot remove vault root', () => expectError(() => invoke('vault_remove', { path: '' })));
+
+  unwatch();
+  return results;
+}

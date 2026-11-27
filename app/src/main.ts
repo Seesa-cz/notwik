@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { diffHtml, joinNote, sanitizeBody, splitNote } from '@notwik/core';
 import { createHugeRte, selectTextIn } from './editor/hugerte-setup';
+import { storageSelfTest } from './selftest-storage';
 
 interface LoadedNote {
   path: string;
@@ -36,8 +37,11 @@ async function selfTest(out: string): Promise<void> {
   const back2 = splitNote(await save(out));
   const editDiff = diffHtml(back1.body, back2.body);
 
-  const ok = headExact && roundTripDiff.length === 0 && editDiff.length > 0 && editDiff.every((l) => /EDITME|EDITED/.test(l));
-  const report = { ok, userAgent: navigator.userAgent, headExact, roundTripDiff, editDiff };
+  const storage = await storageSelfTest(`${out}.vault-${Date.now()}`);
+
+  const ok = headExact && roundTripDiff.length === 0 && editDiff.length > 0 && editDiff.every((l) => /EDITME|EDITED/.test(l))
+    && storage.every((s) => s.ok);
+  const report = { ok, userAgent: navigator.userAgent, headExact, roundTripDiff, editDiff, storage };
   await invoke('selftest_finish', { report: JSON.stringify(report, null, 2), ok });
 }
 

@@ -2,3 +2,9 @@
 export { splitNote, joinNote, type NoteParts } from './note';
 export { sanitizeBody } from './sanitize';
 export { canonical, diffLines, diffHtml } from './normalize';
+export { NoteFormatError, decodeEntities, readTitle, setTitle, parseTags, readTags, setTags, newNoteDocument } from './meta';
+export {
+  NOTE_EXT, ASSETS_SUFFIX, MAX_ONEDRIVE_PATH, PathError, normalizeVaultPath, joinVaultPath, dirname, basename,
+  invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, isNotePath, assetsDirFor,
+} from './paths';
+export type { Storage, StorageEntry, StorageChange } from './storage';

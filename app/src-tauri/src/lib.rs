@@ -1,4 +1,6 @@
 // Tauri commands: load the note given on the command line, read/write files, finish self-test.
+mod vault;
+
 use std::{env, fs};
 
 #[derive(serde::Serialize)]
@@ -35,7 +37,22 @@ fn selftest_finish(app: tauri::AppHandle, report: String, ok: bool) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
-    .invoke_handler(tauri::generate_handler![load_note, read_note, write_note, selftest_finish])
+    .manage(vault::VaultState::default())
+    .invoke_handler(tauri::generate_handler![
+      load_note,
+      read_note,
+      write_note,
+      selftest_finish,
+      vault::vault_open,
+      vault::vault_list,
+      vault::vault_read,
+      vault::vault_write,
+      vault::vault_mkdir,
+      vault::vault_rename,
+      vault::vault_remove,
+      vault::vault_watch,
+      vault::vault_unwatch,
+    ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
 }

@@ -1,0 +1,94 @@
+// Vault-relative paths and OneDrive-safe file names (spec T2 §2, §3).
+
+export const NOTE_EXT = '.html';
+export const ASSETS_SUFFIX = '.assets';
+/** OneDrive limit for the full decoded path from the drive root. */
+export const MAX_ONEDRIVE_PATH = 400;
+
+const FORBIDDEN_CHARS = /["*:<>?/\\|\u0000-\u001f]/g;
+const HAS_FORBIDDEN_CHAR = /["*:<>?/\\|\u0000-\u001f]/;
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+const ONEDRIVE_RESERVED = /^(\.lock|desktop\.ini)$|^~\$|_vti_/i;
+
+export class PathError extends Error {}
+
+/** Normalizes a vault-relative path to 'a/b/c.html'; rejects absolute paths and '..'. */
+export function normalizeVaultPath(path: string): string {
+  const parts = path.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.');
+  if (/^([a-z]:|\/)/i.test(path.replace(/\\/g, '/'))) throw new PathError(`absolute path not allowed: ${path}`);
+  if (parts.some((p) => p === '..')) throw new PathError(`'..' not allowed: ${path}`);
+  return parts.join('/');
+}
+
+export function joinVaultPath(...parts: string[]): string {
+  return normalizeVaultPath(parts.join('/'));
+}
+
+export function dirname(path: string): string {
+  const p = normalizeVaultPath(path);
+  const i = p.lastIndexOf('/');
+  return i < 0 ? '' : p.slice(0, i);
+}
+
+export function basename(path: string): string {
+  const p = normalizeVaultPath(path);
+  return p.slice(p.lastIndexOf('/') + 1);
+}
+
+/** Reason why a single path segment is not a valid file or folder name, or null when valid. */
+export function invalidNameReason(name: string): string | null {
+  if (name === '') return 'empty name';
+  if (HAS_FORBIDDEN_CHAR.test(name)) return 'forbidden character';
+  if (/^\s|\s$/.test(name)) return 'leading or trailing space';
+  if (name.endsWith('.')) return 'trailing dot';
+  if (WINDOWS_RESERVED.test(name)) return 'reserved Windows name';
+  if (ONEDRIVE_RESERVED.test(name)) return 'reserved OneDrive name';
+  return null;
+}
+
+/** Reason why a vault path is invalid (any segment or total length incl. vault root), or null. */
+export function invalidPathReason(path: string, vaultRootOnDrive = ''): string | null {
+  let p: string;
+  try { p = normalizeVaultPath(path); } catch (e) { return (e as Error).message; }
+  for (const seg of p.split('/')) {
+    const r = invalidNameReason(seg);
+    if (r) return `${r}: ${seg}`;
+  }
+  const full = vaultRootOnDrive ? `${vaultRootOnDrive.replace(/\/+$/, '')}/${p}` : p;
+  if (full.length > MAX_ONEDRIVE_PATH) return `path longer than ${MAX_ONEDRIVE_PATH} characters`;
+  return null;
+}
+
+/** File name stem suggested from a note title; forbidden characters become '-'. */
+export function fileStemFromTitle(title: string): string {
+  let stem = title.replace(FORBIDDEN_CHARS, '-').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  if (stem === '') stem = 'Untitled';
+  if (WINDOWS_RESERVED.test(stem) || ONEDRIVE_RESERVED.test(stem)) stem = `${stem}-note`;
+  return stem.slice(0, 200).replace(/[. ]+$/, '');
+}
+
+export function noteFileName(title: string): string {
+  return fileStemFromTitle(title) + NOTE_EXT;
+}
+
+/** First free name 'Stem.html', 'Stem 2.html', … among existing names (case-insensitive like Windows/OneDrive). */
+export function uniqueName(name: string, existing: Iterable<string>): string {
+  const taken = new Set(Array.from(existing, (n) => n.toLowerCase()));
+  if (!taken.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  for (let i = 2; ; i++) {
+    const candidate = `${stem} ${i}${ext}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+export function isNotePath(path: string): boolean {
+  return /\.html?$/i.test(path);
+}
+
+/** '<dir>/Topic.html' → '<dir>/Topic.assets' (D2). */
+export function assetsDirFor(notePath: string): string {
+  return normalizeVaultPath(notePath).replace(/\.html?$/i, '') + ASSETS_SUFFIX;
+}
