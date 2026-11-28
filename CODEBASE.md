@@ -73,6 +73,8 @@ notwik/
 │   │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
 │   │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
 │   │   │   ├── FolderDialog.svelte   # Folder picker for "move to"
+│   │   │   ├── SettingsDialog.svelte # Application settings (autosave)
+│   │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
 │   │   │   ├── LinkDialog.svelte     # Note picker for inserting a link
 │   │   │   ├── SearchPanel.svelte    # Search box, tag filter, results
 │   │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
@@ -134,6 +136,8 @@ notwik/
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
 | `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
+| `app/src/ui/SettingsDialog.svelte` | Edit application settings |
+| `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu |
 | `app/src/ui/FolderDialog.svelte` | Choose a target folder |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |
@@ -154,7 +158,7 @@ notwik/
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search and tag filter |
-| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot |
+| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
@@ -170,7 +174,7 @@ notwik/
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries)`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
-| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)` |
+| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 

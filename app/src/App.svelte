@@ -24,11 +24,11 @@
   import LinksPanel from './ui/LinksPanel.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
+  import SettingsDialog, { type Autosave } from './ui/SettingsDialog.svelte';
   import TabBar, { type TabView } from './ui/TabBar.svelte';
+  import UnsavedDialog, { type UnsavedChoice, type UnsavedQuestion } from './ui/UnsavedDialog.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
-  /** Quiet time after the last change before the note is saved (D12). */
-  const AUTOSAVE_MS = 2000;
 
   interface Question { message: string; value?: string; confirmLabel: string; done: (result: string | null) => void }
 
@@ -95,6 +95,10 @@
     return query.trim() || tagFilter.length ? noteIndex.search(query, tagFilter) : null;
   });
   let question = $state.raw<Question | null>(null);
+  /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
+  let autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
+  let settingsOpen = $state(false);
+  let unsaved = $state.raw<UnsavedQuestion | null>(null);
   /** Running drag of a tree entry; target null = a drop here would do nothing. */
   let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
   let menu = $state.raw<{ x: number; y: number; items: MenuItem[] } | null>(null);
@@ -282,6 +286,7 @@
     }
     const current = leftTab();
     if (current && !newTab) {
+      if (!(await releaseCurrent())) return;
       if (!(await current.session.open(path))) {
         message = t.resolveFirst;
         return;
@@ -309,15 +314,8 @@
     await run(async () => {
       const tab = tabs.find((t) => t.id === id);
       if (!tab) return;
+      if (!(await leave([tab]))) return;
       clearTimeout(tab.autosave);
-      // Typing may continue while a write is in progress.
-      do {
-        if (!(await tab.session.save())) {
-          await activate(tab);
-          message = t.resolveFirst;
-          return;
-        }
-      } while (tab.session.dirty);
       const wasActive = tab.id === currentId;
       dropTab(tab);
       const next = currentTab();
@@ -355,14 +353,82 @@
     return true;
   }
 
+  function askUnsaved(which: Tab[], saveLabel: string, canDiscard: boolean): Promise<UnsavedChoice> {
+    return new Promise((resolve) => {
+      unsaved = {
+        files: which.map((tab) => tab.session.path!), saveLabel, canDiscard,
+        done: (choice) => { unsaved = null; resolve(choice); },
+      };
+    });
+  }
+
+  /**
+   * Asks before notes are closed or replaced. With autosave they are simply saved; without it the user
+   * chooses. Returns false when the action must not go on; 'discard' leaves the changes unwritten.
+   */
+  async function leave(which: Tab[]): Promise<'saved' | 'discard' | false> {
+    const dirty = which.filter((tab) => tab.session.dirty);
+    if (!autosave.enabled && dirty.length) {
+      const choice = await askUnsaved(dirty, dirty.length > 1 ? t.saveAll : t.saveNow, true);
+      if (choice === 'cancel') return false;
+      if (choice === 'discard') return 'discard';
+    }
+    do {
+      if (!(await saveTabs(which))) return false;
+      // Typing may continue while a write is in progress.
+    } while (which.some((tab) => tab.session.dirty));
+    return 'saved';
+  }
+
+  /** Before the left note is replaced by another one. */
+  async function releaseCurrent(): Promise<boolean> {
+    const current = leftTab();
+    if (!current || autosave.enabled) return true;
+    const result = await leave([current]);
+    if (result === false) {
+      // The tree already shows the entry that was clicked.
+      selectNote(current.session.path!);
+      return false;
+    }
+    if (result === 'discard') await current.session.discard();
+    return true;
+  }
+
+  /** Before an operation that works with the files: the notes have to be written first. */
+  async function savedFirst(which: Tab[] = tabs): Promise<boolean> {
+    const dirty = which.filter((tab) => tab.session.dirty);
+    if (!autosave.enabled && dirty.length && (await askUnsaved(dirty, t.saveAndContinue, false)) !== 'save') return false;
+    return saveTabs(which);
+  }
+
+  function scheduleSave(tab: Tab) {
+    clearTimeout(tab.autosave);
+    if (!autosave.enabled) return;
+    // A conflict is shown by the tab and the banner; no message is needed here.
+    tab.autosave = setTimeout(() => void run(async () => { if (autosave.enabled) await tab.session.save(); }), autosave.seconds * 1000);
+  }
+
+  async function applySettings(next: Autosave) {
+    settingsOpen = false;
+    try {
+      await invoke('settings_set_autosave', { ...next });
+    } catch (e) {
+      message = errorText(e);
+      return;
+    }
+    autosave = next;
+    for (const tab of tabs) {
+      if (tab.session.dirty) scheduleSave(tab);
+      else clearTimeout(tab.autosave);
+    }
+  }
+
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The note in a tab was edited: refresh the status soon and save it after a quiet period. */
+  /** The note in a tab was edited: refresh the status soon and, with autosave, save it after a quiet period. */
   function changed(tab: Tab) {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(sync, 150);
-    clearTimeout(tab.autosave);
-    // A conflict is shown by the tab and the banner; no message is needed here.
-    tab.autosave = setTimeout(() => void run(async () => { await tab.session.save(); }), AUTOSAVE_MS);
+    scheduleSave(tab);
   }
 
   // The panel passes the id of its own tab: a field may report its value while another tab is being shown.
@@ -465,7 +531,7 @@
   }
 
   async function openDocRoot(root: string) {
-    if (!(await saveTabs())) return;
+    if (!(await leave(tabs))) return;
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     keepStoredTabs = true;
@@ -505,6 +571,7 @@
     const title = await ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
     if (title === null) return;
     await run(async () => {
+      if (!(await releaseCurrent())) return;
       const path = await createNote(storage!, dir, title.trim() || t.untitled, defaultAuthor);
       await refresh();
       await openNote(path);
@@ -556,14 +623,14 @@
     const name = await ask({ message: t.newName, value: current, confirmLabel: t.rename });
     if (name === null || name === current) return;
     await run(async () => {
-      if (!(await saveTabs())) return;
+      if (!(await savedFirst())) return;
       await relocated(node, await renameEntry(storage!, node.path, node.kind, name));
     });
   }
 
   async function move(node: TreeNode, dir: string) {
     await run(async () => {
-      if (!(await saveTabs())) return;
+      if (!(await savedFirst())) return;
       const to = await moveEntry(storage!, node.path, dir);
       if (to !== node.path) await relocated(node, to);
     });
@@ -574,12 +641,14 @@
     if (!node) return;
     const inside = entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
     const hasAssets = node.kind === 'note' && entries.some((e) => e.path === assetsDirFor(node.path));
-    const text = node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets);
+    const lost = !autosave.enabled && tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);
+    const text = (node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets))
+      + (lost ? ` ${t.unsavedWillBeLost}` : '');
     if ((await ask({ message: text, confirmLabel: t.delete })) === null) return;
     await run(async () => {
       const affected = tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
-      // Saving first puts the latest content into the trash.
-      if (!(await saveTabs(affected))) return;
+      // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
+      if (autosave.enabled && !(await saveTabs(affected))) return;
       await removeEntry(storage!, node.path, node.kind);
       for (const tab of affected) dropTab(tab);
       await refresh();
@@ -615,7 +684,7 @@
         return;
       }
       // The copy takes what is in the file, so unsaved text goes there first.
-      if (!(await saveTabs(tabs.filter((tab) => tab.session.path === source)))) return;
+      if (!(await savedFirst(tabs.filter((tab) => tab.session.path === source)))) return;
       const path = await copyNote(storage!, source, dir);
       await refresh();
       selectNote(path);
@@ -814,7 +883,7 @@
   };
 
   function onKey(e: KeyboardEvent) {
-    if (question || linkChoice || folderChoice || menu || !(e.ctrlKey || e.metaKey)) return;
+    if (question || linkChoice || folderChoice || menu || settingsOpen || unsaved || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') focusSearch();
     else if (key === 's') save();
@@ -860,6 +929,7 @@
 
   async function start() {
     defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
+    autosave = await invoke<Autosave>('settings_autosave');
     const remembered = await invoke<string | null>('settings_doc_root');
     if (remembered) {
       await run(() => openDocRoot(remembered));
@@ -872,7 +942,7 @@
     void start().catch((e) => (message = errorText(e)));
     // Leaving unsaved text behind is not allowed; a conflict has to be resolved first.
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!(await run(() => saveTabs()))) event.preventDefault();
+      if (!(await run(() => leave(tabs)))) event.preventDefault();
     });
     return () => { void closing.then((off) => off()); unwatch?.(); };
   });
@@ -885,6 +955,7 @@
   <aside ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragOutside(); }}>
     <div class="bar">
       <button type="button" onclick={chooseDocRoot} disabled={!ready} title={docRoot ?? ''}>{t.chooseDocRoot}</button>
+      <button type="button" onclick={() => (settingsOpen = true)} disabled={!ready}>⚙ {t.settings}</button>
     </div>
     <div class="bar">
       <button type="button" onclick={newNote} disabled={!docRoot}>{t.newNote}</button>
@@ -978,6 +1049,12 @@
   <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
     {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {drag.target || t.docRootFolder}{:else}&nbsp;⃠{/if}
   </div>
+{/if}
+{#if settingsOpen}
+  <SettingsDialog {autosave} save={(next) => void applySettings(next)} cancel={() => (settingsOpen = false)} />
+{/if}
+{#if unsaved}
+  <UnsavedDialog {...unsaved} />
 {/if}
 {#if menu}
   <ContextMenu {...menu} close={() => (menu = null)} />

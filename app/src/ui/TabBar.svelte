@@ -48,7 +48,7 @@
   ondragover={(e) => { if (dragged !== null) { e.preventDefault(); insertAt = tabs.length; } }} ondrop={drop}>
   {#each tabs as tab, index (tab.id)}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="tab" class:active={tab.id === current} class:shown={tab.id === active || tab.id === side} class:conflict={tab.conflict}
+    <div class="tab" class:dirty={tab.dirty} class:active={tab.id === current} class:shown={tab.id === active || tab.id === side} class:conflict={tab.conflict}
       oncontextmenu={(e) => { e.preventDefault(); menu(tab.id, e.clientX, e.clientY); }}
       class:before={insertAt === index} class:after={insertAt === tabs.length && index === tabs.length - 1}
       draggable="true"
@@ -61,7 +61,7 @@
         {#if tab.conflict}<span aria-label={t.inConflict}>⚠</span>{/if}
         {#if tab.id === side}<span aria-label={t.shownRight}>◨</span>{/if}
         <span class="title">{tab.title}</span>
-        {#if tab.dirty}<span aria-label={t.unsaved}>●</span>{/if}
+        {#if tab.dirty}<span class="hidden">{t.unsaved}</span>{/if}
       </button>
       <button type="button" class="close" aria-label={t.closeTab(tab.title)} onclick={() => close(tab.id)}>×</button>
     </div>
@@ -78,6 +78,9 @@
   .tab.conflict { background: #fff3cd; }
   button { border: 0; background: none; font: inherit; cursor: pointer; }
   .name { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 4px 4px 4px 10px; }
-  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 2px solid transparent; }
+  .dirty .title { border-bottom-color: #d02020; }
+  /* Read by screen readers instead of the red line. */
+  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .close { padding: 2px 8px; color: #666; }
 </style>

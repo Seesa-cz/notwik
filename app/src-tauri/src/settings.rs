@@ -1,4 +1,4 @@
-// App settings kept in the OS app config folder: last opened DocRoot, default note author and open tabs.
+// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs and autosave.
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -11,6 +11,27 @@ struct Settings {
   /** Open notes per DocRoot. A missing field must not discard the rest of the file. */
   #[serde(default)]
   tabs: BTreeMap<String, Tabs>,
+  #[serde(default)]
+  autosave: Autosave,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
+pub struct Autosave {
+  enabled: bool,
+  /** Quiet time after the last change before a note is saved. */
+  seconds: u32,
+}
+
+impl Default for Autosave {
+  fn default() -> Self {
+    Autosave { enabled: true, seconds: 2 }
+  }
+}
+
+impl Autosave {
+  fn new(enabled: bool, seconds: u32) -> Self {
+    Autosave { enabled, seconds: seconds.clamp(1, 600) }
+  }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
@@ -81,8 +102,28 @@ pub fn settings_set_tabs(
   })
 }
 
+#[tauri::command]
+pub fn settings_autosave(app: AppHandle) -> Result<Autosave, String> {
+  // The file may have been edited by hand.
+  let stored = load(&app)?.autosave;
+  Ok(Autosave::new(stored.enabled, stored.seconds))
+}
+
+#[tauri::command]
+pub fn settings_set_autosave(app: AppHandle, enabled: bool, seconds: u32) -> Result<(), String> {
+  update(&app, |s| s.autosave = Autosave::new(enabled, seconds))
+}
+
 #[cfg(test)]
 mod tests {
+  #[test]
+  fn autosave_is_on_by_default_and_stays_in_range() {
+    let s: super::Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!((s.autosave.enabled, s.autosave.seconds), (true, 2));
+    assert_eq!(super::Autosave::new(false, 0).seconds, 1);
+    assert_eq!(super::Autosave::new(true, 9999).seconds, 600);
+  }
+
   #[test]
   fn older_settings_files_are_still_read() {
     let s: super::Settings = serde_json::from_str(r#"{"vault":"/x","author":"a"}"#).unwrap();
