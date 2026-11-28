@@ -7,21 +7,23 @@
     /** `newTab` = Ctrl or middle click. */
     select(node: TreeNode, newTab?: boolean): void;
     dragStart(node: TreeNode): void;
-    /** '' = DocRoot. */
+    dragEnd(): void;
+    /** Pointer over `node` while dragging; `targetDir` is the folder a drop would move into ('' = DocRoot). */
+    dragOver(e: DragEvent, targetDir: string, node: TreeNode | null): void;
     drop(targetDir: string): void;
     menu(node: TreeNode, x: number, y: number): void;
   }
 
-  let { nodes, depth = 0, selected, openPath, expanded, actions }: {
+  let { nodes, depth = 0, selected, openPath, expanded, dropTarget, actions }: {
     nodes: TreeNode[];
     depth?: number;
     selected: string | null;
     openPath: string | null;
     expanded: ReadonlySet<string>;
+    /** Folder highlighted as the target of the running drag. */
+    dropTarget: string | null;
     actions: TreeActions;
   } = $props();
-
-  let over = $state<string | null>(null);
 
   const label = (node: TreeNode) => (node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name);
   const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
@@ -35,7 +37,7 @@
         type="button"
         class:selected={selected === node.path}
         class:open={openPath === node.path}
-        class:over={over === node.path}
+        class:over={node.kind === 'dir' && dropTarget === node.path}
         style:padding-left="{8 + depth * 14}px"
         data-path={node.path}
         draggable="true"
@@ -43,15 +45,19 @@
         onclick={(e) => actions.select(node, e.ctrlKey || e.metaKey)}
         onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
         onauxclick={(e) => { if (e.button === 1 && node.kind === 'note') actions.select(node, true); }}
-        ondragstart={(e) => { e.dataTransfer?.setData('text/plain', node.path); actions.dragStart(node); }}
-        ondragover={(e) => { e.preventDefault(); e.stopPropagation(); over = node.path; }}
-        ondragleave={() => (over = null)}
-        ondrop={(e) => { e.preventDefault(); e.stopPropagation(); over = null; actions.drop(target); }}
+        ondragstart={(e) => {
+          e.dataTransfer?.setData('text/plain', node.path);
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+          actions.dragStart(node);
+        }}
+        ondragend={() => actions.dragEnd()}
+        ondragover={(e) => { e.stopPropagation(); actions.dragOver(e, target, node); }}
+        ondrop={(e) => { e.preventDefault(); e.stopPropagation(); actions.drop(target); }}
       >
         <span class="icon">{node.kind === 'dir' ? (expanded.has(node.path) ? '▾' : '▸') : ''}</span>{label(node)}
       </button>
       {#if node.kind === 'dir' && expanded.has(node.path)}
-        <Tree nodes={node.children} depth={depth + 1} {selected} {openPath} {expanded} {actions} />
+        <Tree nodes={node.children} depth={depth + 1} {selected} {openPath} {expanded} {dropTarget} {actions} />
       {/if}
     </li>
   {/each}
@@ -66,6 +72,6 @@
   button:hover { background: #eef1f4; }
   button.open { font-weight: 600; }
   button.selected { background: #dbe7f5; }
-  button.over { outline: 2px solid #3b7dd8; outline-offset: -2px; }
+  button.over { outline: 2px solid #3b7dd8; outline-offset: -2px; background: #cfe0f7; }
   .icon { display: inline-block; width: 14px; }
 </style>

@@ -38,7 +38,8 @@
   let storedTabs = '';
   let keepStoredTabs = false;
   let unwatch: (() => void) | null = null;
-  let dragged: TreeNode | null = null;
+  let springTimer: ReturnType<typeof setTimeout> | undefined;
+  let springPath: string | null = null;
   let noteIndex = new NoteIndex();
 
   let ready = $state(false);
@@ -76,6 +77,8 @@
     return query.trim() || tagFilter.length ? noteIndex.search(query, tagFilter) : null;
   });
   let question = $state.raw<Question | null>(null);
+  /** Running drag of a tree entry; target null = a drop here would do nothing. */
+  let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
   let menu = $state.raw<{ x: number; y: number; items: MenuItem[] } | null>(null);
   let folderChoice = $state.raw<{ folders: string[]; done: (folder: string | null) => void } | null>(null);
   /** Note remembered by "copy"; pasting works only inside the app. */
@@ -615,6 +618,29 @@
     });
   }
 
+  /** A collapsed folder opens when the pointer rests on it. */
+  function spring(node: TreeNode | null) {
+    const path = node?.kind === 'dir' && !expanded.has(node.path) ? node.path : null;
+    if (path === springPath) return;
+    clearTimeout(springTimer);
+    springPath = path;
+    if (path) springTimer = setTimeout(() => expanded.add(path), 700);
+  }
+
+  function endDrag() {
+    spring(null);
+    drag = null;
+  }
+
+  /** The label and the highlight disappear while the pointer is outside the tree. */
+  function dragOutside() {
+    if (!drag) return;
+    spring(null);
+    drag = { ...drag, target: null, visible: false };
+  }
+
+  const entryLabel = (node: TreeNode) => (node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name);
+
   const actions: TreeActions = {
     menu: openMenu,
     select(node, newTab) {
@@ -625,11 +651,24 @@
         void run(() => openNote(node.path, newTab));
       }
     },
-    dragStart(node) { dragged = node; },
+    dragStart(node) { drag = { node, x: 0, y: 0, target: null, visible: false }; },
+    dragEnd: endDrag,
+    dragOver(e, dir, node) {
+      if (!drag) return;
+      spring(node);
+      const source = drag.node.path;
+      const valid = dir !== dirname(source) && remapPath(dir, source, '\n') === dir;
+      drag = { node: drag.node, x: e.clientX, y: e.clientY, target: valid ? dir : null, visible: true };
+      // Without preventDefault the system shows the forbidden cursor and no drop happens.
+      if (!valid) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    },
     drop(dir) {
-      const node = dragged;
-      dragged = null;
-      if (node) void move(node, dir);
+      const node = drag?.node;
+      const valid = drag?.target === dir;
+      endDrag();
+      if (node && valid) void move(node, dir);
     },
   };
 
@@ -700,7 +739,8 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="app">
-  <aside>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <aside ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragOutside(); }}>
     <div class="bar">
       <button type="button" onclick={chooseDocRoot} disabled={!ready} title={docRoot ?? ''}>{t.chooseDocRoot}</button>
     </div>
@@ -721,10 +761,11 @@
       onkeydown={treeKey}
       onclick={(e) => { if (e.target === e.currentTarget) selected = null; }}
       oncontextmenu={(e) => { e.preventDefault(); if (docRoot) openMenu(null, e.clientX, e.clientY); }}
-      ondragover={(e) => e.preventDefault()}
+      class:over={drag?.target === ''}
+      ondragover={(e) => actions.dragOver(e, '', null)}
       ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
     >
-      <Tree nodes={tree} selected={selected?.path ?? null} {openPath} {expanded} {actions} />
+      <Tree nodes={tree} selected={selected?.path ?? null} {openPath} {expanded} dropTarget={drag?.target ?? null} {actions} />
       {#if docRoot && tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
     </div>
   </aside>
@@ -776,6 +817,11 @@
 {#if question}
   <Dialog {...question} />
 {/if}
+{#if drag?.visible}
+  <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
+    {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {drag.target || t.docRootFolder}{:else}&nbsp;⃠{/if}
+  </div>
+{/if}
 {#if menu}
   <ContextMenu {...menu} close={() => (menu = null)} />
 {/if}
@@ -793,6 +839,9 @@
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
   .tree { flex: 1; overflow: auto; }
   .tree.hidden { display: none; }
+  .tree.over { outline: 2px solid #3b7dd8; outline-offset: -2px; }
+  .drag-label { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: #24364f; color: #fff; font-size: 13px; white-space: nowrap; }
+  .drag-label.invalid { background: #8a2c2c; }
   .status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: #fff3cd; }
   .editor-area { flex: 1; position: relative; min-height: 0; }
