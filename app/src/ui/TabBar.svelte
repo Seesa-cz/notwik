@@ -5,9 +5,13 @@
 
   export interface TabView { id: number; path: string; title: string; dirty: boolean; conflict: Conflict }
 
-  let { tabs, active, activate, close, reorder }: {
+  let { tabs, active, side, current, activate, close, reorder, menu }: {
     tabs: TabView[];
+    /** Shown on the left (or alone) and on the right; `current` is the focused one of the two. */
     active: number | null;
+    side: number | null;
+    current: number | null;
+    menu: (id: number, x: number, y: number) => void;
     activate: (id: number) => void;
     close: (id: number) => void;
     /** Moves the tab `id` in front of the tab at `index`; the length of the list means the end. */
@@ -44,16 +48,18 @@
   ondragover={(e) => { if (dragged !== null) { e.preventDefault(); insertAt = tabs.length; } }} ondrop={drop}>
   {#each tabs as tab, index (tab.id)}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="tab" class:active={tab.id === active} class:conflict={tab.conflict}
+    <div class="tab" class:active={tab.id === current} class:shown={tab.id === active || tab.id === side} class:conflict={tab.conflict}
+      oncontextmenu={(e) => { e.preventDefault(); menu(tab.id, e.clientX, e.clientY); }}
       class:before={insertAt === index} class:after={insertAt === tabs.length && index === tabs.length - 1}
       draggable="true"
       ondragstart={(e) => { e.dataTransfer?.setData('text/plain', tab.path); dragged = tab.id; }}
       ondragend={end} ondragover={(e) => over(e, index)} ondrop={drop}>
-      <button type="button" role="tab" class="name" aria-selected={tab.id === active} title={tab.path}
+      <button type="button" role="tab" class="name" aria-selected={tab.id === current} title={tab.path}
         onclick={() => activate(tab.id)}
         onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
         onauxclick={(e) => { if (e.button === 1) close(tab.id); }}>
         {#if tab.conflict}<span aria-label={t.inConflict}>⚠</span>{/if}
+        {#if tab.id === side}<span aria-label={t.shownRight}>◨</span>{/if}
         <span class="title">{tab.title}</span>
         {#if tab.dirty}<span aria-label={t.unsaved}>●</span>{/if}
       </button>
@@ -65,6 +71,7 @@
 <style>
   .tabs { display: flex; overflow-x: auto; flex-shrink: 0; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid #d0d4d9; background: #f7f8fa; }
   .tab { display: flex; align-items: center; flex-shrink: 0; max-width: 220px; border: 1px solid #d0d4d9; border-bottom: 0; border-radius: 6px 6px 0 0; background: #eceef1; font-size: 13px; }
+  .tab.shown { background: #fff; }
   .tab.active { background: #fff; font-weight: 600; }
   .tab.before { box-shadow: -3px 0 0 #3b7dd8; }
   .tab.after { box-shadow: 3px 0 0 #3b7dd8; }

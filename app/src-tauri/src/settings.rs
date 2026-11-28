@@ -17,6 +17,8 @@ struct Settings {
 pub struct Tabs {
   tabs: Vec<String>,
   active: Option<String>,
+  /** Note shown on the right of the active one. */
+  side: Option<String>,
 }
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
@@ -67,9 +69,15 @@ pub fn settings_tabs(app: AppHandle, doc_root: String) -> Result<Tabs, String> {
 }
 
 #[tauri::command]
-pub fn settings_set_tabs(app: AppHandle, doc_root: String, tabs: Vec<String>, active: Option<String>) -> Result<(), String> {
+pub fn settings_set_tabs(
+  app: AppHandle,
+  doc_root: String,
+  tabs: Vec<String>,
+  active: Option<String>,
+  side: Option<String>,
+) -> Result<(), String> {
   update(&app, |s| {
-    s.tabs.insert(doc_root, Tabs { tabs, active });
+    s.tabs.insert(doc_root, Tabs { tabs, active, side });
   })
 }
 
@@ -79,5 +87,7 @@ mod tests {
   fn older_settings_files_are_still_read() {
     let s: super::Settings = serde_json::from_str(r#"{"vault":"/x","author":"a"}"#).unwrap();
     assert_eq!((s.doc_root.as_deref(), s.author.as_deref(), s.tabs.len()), (Some("/x"), Some("a"), 0));
+    let s: super::Settings = serde_json::from_str(r#"{"tabs":{"/x":{"tabs":["a.html"],"active":null}}}"#).unwrap();
+    assert_eq!((s.tabs["/x"].tabs.len(), s.tabs["/x"].side.as_deref()), (1, None));
   }
 }

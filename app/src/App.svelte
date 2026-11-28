@@ -14,6 +14,7 @@
   import { insertLink } from './editor/links';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { errorText, t } from './i18n/cs';
+  import { lockScroll } from './editor/scroll-lock';
   import { LocalFsStorage } from './storage/local-fs';
   import { Tab } from './tab';
   import ContextMenu, { type MenuItem } from './ui/ContextMenu.svelte';
@@ -49,7 +50,22 @@
   let selected = $state.raw<TreeNode | null>(null);
   const expanded = new SvelteSet<string>();
   let tabs = $state.raw<Tab[]>([]);
+  /** Tab shown on the left (or alone). */
   let activeId = $state<number | null>(null);
+  /** Tab shown on the right; while set, activeId is set too and differs. */
+  let sideId = $state<number | null>(null);
+  let focusRight = $state(false);
+  /** The tab the toolbar, properties and links belong to. */
+  let currentId = $derived(focusRight && sideId !== null ? sideId : activeId);
+  /** Share of the width taken by the left note, in percent. */
+  let split = $state(50);
+  let resizing = $state(false);
+  let areaWidth = $state(0);
+  let toolbarHeight = $state(0);
+  let locked = $state(false);
+  let unlockScroll: (() => void) | null = null;
+  /** The two notes the scroll lock was set for. */
+  let lockedPair = '';
   /** Editors stay in the order of creation: reordering tabs must not move (and so reload) their frames. */
   let mounted = $derived([...tabs].sort((a, b) => a.id - b.id));
   let tabViews = $state.raw<TabView[]>([]);
@@ -86,19 +102,23 @@
   /** Note remembered by "copy"; pasting works only inside the app. */
   let copied = $state<string | null>(null);
 
-  const activeTab = () => tabs.find((tab) => tab.id === activeId) ?? null;
+  const tabById = (id: number | null) => tabs.find((tab) => tab.id === id) ?? null;
+  const leftTab = () => tabById(activeId);
+  const currentTab = () => tabById(currentId);
+  const pair = () => `${activeId}:${leftTab()?.session.path}|${sideId}:${tabById(sideId)?.session.path}`;
   const fileTitle = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
 
   /** Copies the state of the tabs and of the active note into what the window shows. */
   function sync() {
-    const session = activeTab()?.session;
+    if (locked && pair() !== lockedPair) unlock();
+    const session = currentTab()?.session;
     tabViews = tabs.map(({ id, session: s }) => ({
       id, path: s.path ?? '', title: fileTitle(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
     }));
     openPath = session?.path ?? null;
     dirty = session?.dirty ?? false;
     conflict = session?.conflict ?? null;
-    blocked = activeTab()?.noteEditor.blocked ?? false;
+    blocked = currentTab()?.noteEditor.blocked ?? false;
     tags = session?.tags ?? [];
     canTag = session?.canTag ?? false;
     properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
@@ -111,7 +131,7 @@
   function storeTabs() {
     if (!storage || keepStoredTabs) return;
     const paths = tabs.flatMap((tab) => tab.session.path ?? []);
-    const state = { docRoot: storage.root, tabs: paths, active: activeTab()?.session.path ?? null };
+    const state = { docRoot: storage.root, tabs: paths, active: leftTab()?.session.path ?? null, side: tabById(sideId)?.session.path ?? null };
     const next = JSON.stringify(state);
     if (next === storedTabs) return;
     storedTabs = next;
@@ -124,8 +144,14 @@
     selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
   }
 
+  /** Shows the tab where it belongs: the right one on the right, any other on the left. */
   async function activate(tab: Tab, focus = false) {
-    activeId = tab.id;
+    if (tab.id === sideId) {
+      focusRight = true;
+    } else {
+      activeId = tab.id;
+      focusRight = false;
+    }
     if (tab.session.path) selectNote(tab.session.path);
     sync();
     storeTabs();
@@ -135,16 +161,109 @@
     tab.editor?.focus();
   }
 
+  /** The user went into one of the two shown notes. */
+  function focusPane(tab: Tab) {
+    const right = tab.id === sideId;
+    if (right === focusRight || (!right && tab.id !== activeId)) return;
+    focusRight = right;
+    if (tab.session.path) selectNote(tab.session.path);
+    sync();
+  }
+
+  /** The tab next to `tab` that is not shown on the right. */
+  function neighbour(tab: Tab): Tab | undefined {
+    const at = tabs.indexOf(tab);
+    return [...tabs.slice(at + 1), ...tabs.slice(0, at).reverse()].find((t) => t.id !== sideId);
+  }
+
+  async function openRight(tab: Tab) {
+    if (tabs.length < 2) return;
+    const left = tab.id === activeId ? (neighbour(tab)?.id ?? (sideId !== tab.id ? sideId : null)) : activeId;
+    if (left === null) return;
+    sideId = tab.id;
+    activeId = left;
+    await activate(tab, true);
+  }
+
+  function closeSide() {
+    sideId = null;
+    focusRight = false;
+    const left = leftTab();
+    if (left) void activate(left, true);
+  }
+
   /** Removes a tab without saving; the neighbour becomes active. */
   function dropTab(tab: Tab) {
-    const at = tabs.indexOf(tab);
-    if (at < 0) return;
+    if (!tabs.includes(tab)) return;
+    const next = neighbour(tab);
+    if (sideId === tab.id) {
+      sideId = null;
+      focusRight = false;
+    }
     tab.dispose();
     tabs = tabs.filter((t) => t !== tab);
     if (activeId !== tab.id) return;
-    const next = tabs[Math.min(at, tabs.length - 1)];
     activeId = null;
-    if (next) void activate(next);
+    if (next && next !== tab) {
+      void activate(next);
+    } else if (sideId !== null) {
+      // Only the right note is left: it takes the whole width.
+      const side = tabById(sideId)!;
+      sideId = null;
+      void activate(side);
+    }
+  }
+
+  function unlock() {
+    unlockScroll?.();
+    unlockScroll = null;
+    locked = false;
+  }
+
+  function toggleLock() {
+    if (locked) return unlock();
+    const left = leftTab()?.editor;
+    const right = tabById(sideId)?.editor;
+    if (!left || !right) return;
+    unlockScroll = lockScroll(left.getWin(), right.getWin());
+    lockedPair = pair();
+    locked = true;
+  }
+
+  function dragDivider(e: PointerEvent) {
+    if (!resizing) return;
+    const box = (e.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
+    split = Math.min(80, Math.max(20, ((e.clientX - box.left) / box.width) * 100));
+  }
+
+  /** Keeps the height reserved for the shared toolbar equal to the height of the focused editor's one. */
+  $effect(() => {
+    const id = currentId;
+    if (sideId === null || id === null) return;
+    const tab = tabById(id);
+    let observer: ResizeObserver | null = null;
+    let live = true;
+    void tab?.ready.then(() => {
+      const header = tab.editor!.getContainer().querySelector<HTMLElement>('.tox-editor-header');
+      if (!live || !header) return;
+      observer = new ResizeObserver(() => { if (header.offsetHeight) toolbarHeight = header.offsetHeight; });
+      observer.observe(header);
+    });
+    return () => { live = false; observer?.disconnect(); };
+  });
+
+  function openTabMenu(id: number, x: number, y: number) {
+    const tab = tabById(id);
+    if (!tab) return;
+    menu = {
+      x, y,
+      items: [
+        tab.id === sideId
+          ? { label: t.closeSide, run: closeSide }
+          : { label: t.openRight, run: () => void openRight(tab), disabled: tabs.length < 2 },
+        { label: t.closeThisTab, run: () => void closeTab(tab.id) },
+      ],
+    };
   }
 
   /** A session closes itself when its clean note disappears. */
@@ -161,17 +280,19 @@
       await activate(open);
       return;
     }
-    const current = activeTab();
+    const current = leftTab();
     if (current && !newTab) {
       if (!(await current.session.open(path))) {
         message = t.resolveFirst;
         return;
       }
+      focusRight = false;
     } else {
       const tab: Tab = new Tab(++lastTabId, storage!, docRootUrl, () => sync());
       tabs = [...tabs, tab];
       const previous = activeId;
       activeId = tab.id;
+      focusRight = false;
       try {
         await tab.ready;
         await tab.session.open(path);
@@ -197,9 +318,9 @@
           return;
         }
       } while (tab.session.dirty);
-      const wasActive = tab.id === activeId;
+      const wasActive = tab.id === currentId;
       dropTab(tab);
-      const next = activeTab();
+      const next = currentTab();
       if (wasActive && next) await activate(next, true);
     });
   }
@@ -218,7 +339,7 @@
 
   function cycleTab(step: 1 | -1) {
     if (tabs.length < 2) return;
-    const at = tabs.findIndex((tab) => tab.id === activeId);
+    const at = tabs.findIndex((tab) => tab.id === currentId);
     void activate(tabs[(at + step + tabs.length) % tabs.length], true);
   }
 
@@ -324,7 +445,7 @@
   }
 
   async function restoreTabs() {
-    const stored = await invoke<{ tabs: string[]; active: string | null }>('settings_tabs', { docRoot: storage!.root });
+    const stored = await invoke<{ tabs: string[]; active: string | null; side: string | null }>('settings_tabs', { docRoot: storage!.root });
     const present = new Set(entries.map((e) => e.path));
     for (const path of stored.tabs.filter((p) => present.has(p))) {
       try {
@@ -334,7 +455,13 @@
       }
     }
     const active = tabs.find((tab) => tab.session.path === stored.active) ?? tabs[0];
-    if (active) await activate(active);
+    if (!active) return;
+    await activate(active);
+    const side = tabs.find((tab) => tab !== active && tab.session.path === stored.side);
+    if (side) {
+      await openRight(side);
+      await activate(active, true);
+    }
   }
 
   async function openDocRoot(root: string) {
@@ -383,7 +510,7 @@
       await openNote(path);
       selectNote(path);
       await tick();
-      activeTab()?.editor?.focus();
+      leftTab()?.editor?.focus();
     });
   }
 
@@ -569,7 +696,7 @@
   function showNote(path: string, newTab = false) {
     void run(async () => {
       await openNote(path, newTab);
-      if (activeTab()?.session.path === path) selectNote(path);
+      if (currentTab()?.session.path === path) selectNote(path);
     });
   }
 
@@ -601,14 +728,14 @@
 
   function save() {
     void run(async () => {
-      const tab = activeTab();
+      const tab = currentTab();
       if (tab && (await saveTabs([tab]))) message = null;
     });
   }
 
   async function saveCopy() {
     await run(async () => {
-      const session = activeTab()!.session;
+      const session = currentTab()!.session;
       const path = session.path!;
       const dir = dirname(path);
       const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
@@ -626,7 +753,7 @@
 
   function resolve(how: 'discard' | 'overwrite') {
     void run(async () => {
-      await activeTab()?.session[how]();
+      await currentTab()?.session[how]();
       await refresh();
       message = null;
     });
@@ -691,7 +818,7 @@
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') focusSearch();
     else if (key === 's') save();
-    else if (key === 'w' && activeId !== null) void closeTab(activeId);
+    else if (key === 'w' && currentId !== null) void closeTab(currentId);
     else if (key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
     else return;
     e.preventDefault();
@@ -726,6 +853,7 @@
         if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab')) onKey(e);
       });
       editor.on('input change undo redo ExecCommand AddUndo', () => changed(tab));
+      editor.on('focus mousedown input', () => focusPane(tab));
       tab.attach(editor);
     })().catch((e) => (message = errorText(e)));
   }
@@ -785,14 +913,18 @@
   </aside>
   <main>
     {#if tabViews.length}
-      <TabBar tabs={tabViews} active={activeId} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
+      <TabBar tabs={tabViews} active={activeId} side={sideId} current={currentId} menu={openTabMenu} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
     {/if}
     <div class="bar">
       <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
       <span class="status">{openPath ? `${openPath} — ${dirty ? t.unsaved : t.saved}` : ''}</span>
+      {#if sideId !== null}
+        <button type="button" class="push" aria-pressed={locked} class:on={locked} onclick={toggleLock}>{locked ? '🔒' : '🔓'} {t.lockScroll}</button>
+        <button type="button" onclick={closeSide}>{t.closeSide}</button>
+      {/if}
     </div>
     {#if openPath && canTag}
-      {#each [{ id: activeId!, path: openPath }] as shown (`${shown.id}:${shown.path}`)}
+      {#each [{ id: currentId!, path: openPath }] as shown (`${shown.id}:${shown.path}`)}
         <PropertiesPanel bind:open={propertiesOpen} {properties} {tags} {statuses}
           changeTags={(next) => changeTags(shown.id, next)} change={(name, value) => changeProperty(shown.id, name, value)} {authorEntered} />
       {/each}
@@ -800,7 +932,7 @@
     {#if openPath && blocked}
       <div class="banner" role="status">
         <span>{t.remoteBlocked}</span>
-        <button type="button" onclick={() => activeTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
+        <button type="button" onclick={() => currentTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
       </div>
     {/if}
     {#if conflict}
@@ -817,11 +949,22 @@
         <button type="button" onclick={() => (message = null)}>{t.close}</button>
       </div>
     {/if}
-    <div class="editor-area">
+    <!-- While two notes are shown, the toolbar of the focused editor stretches over both of them. -->
+    <div class="editor-area" class:split={sideId !== null} bind:clientWidth={areaWidth}
+      style:--split="{split}%" style:--area="{areaWidth}px" style:--toolbar="{toolbarHeight}px" style:--right-start="{(areaWidth * split) / 100 + 3}px">
       <!-- Hidden editors stay in place: moving an editor frame in the page would reload it. -->
       {#each mounted as tab (tab.id)}
-        <div class="editor" class:hidden={tab.id !== activeId} use:mountEditor={tab}></div>
+        <div class="editor" class:hidden={tab.id !== activeId && tab.id !== sideId} class:right={tab.id === sideId}
+          class:focused={tab.id === currentId} use:mountEditor={tab}></div>
       {/each}
+      {#if sideId !== null}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="divider" class:resizing
+          onpointerdown={(e) => { resizing = true; e.currentTarget.setPointerCapture(e.pointerId); }}
+          onpointermove={dragDivider} onpointerup={() => (resizing = false)} onpointercancel={() => (resizing = false)}></div>
+        <!-- Editor frames would swallow the pointer while the divider is being dragged. -->
+        {#if resizing}<div class="shield"></div>{/if}
+      {/if}
       {#if !openPath}<p class="hint placeholder">{docRoot ? t.noNote : t.noDocRoot}</p>{/if}
     </div>
     {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} {orphans} open={showNote} />{/if}
@@ -861,6 +1004,21 @@
   .editor-area { flex: 1; position: relative; min-height: 0; }
   .editor { position: absolute; inset: 0; }
   .editor.hidden { visibility: hidden; }
+  .split .editor { right: auto; width: calc(var(--split) - 3px); }
+  .split .editor.right { left: var(--right-start); right: 0; width: auto; }
+  .split .editor.focused { z-index: 2; }
+  .split .editor :global(.tox-hugerte) { position: relative; overflow: visible !important; box-sizing: border-box; padding-top: var(--toolbar); }
+  .split .editor :global(.tox-editor-container) { position: static !important; }
+  .split .editor :global(.tox-editor-header) { display: none !important; }
+  .split .editor.focused :global(.tox-editor-header) { display: block !important; position: absolute !important; top: 0; left: 0; width: var(--area); }
+  .split .editor.right.focused :global(.tox-editor-header) { left: calc(-1 * var(--right-start) - 1px); }
+  .split .editor :global(.tox-edit-area__iframe) { border-top: 2px solid transparent; }
+  .split .editor.focused :global(.tox-edit-area__iframe) { border-top-color: #3b7dd8; }
+  .divider { position: absolute; top: var(--toolbar); bottom: 0; left: calc(var(--split) - 3px); width: 6px; z-index: 3; cursor: col-resize; background: #d0d4d9; touch-action: none; }
+  .divider:hover, .divider.resizing { background: #3b7dd8; }
+  .shield { position: absolute; inset: 0; z-index: 2; cursor: col-resize; }
+  .push { margin-left: auto; }
+  button.on { background: #dbe7f5; }
   .hint { color: #777; padding: 0 12px; }
   .placeholder { position: absolute; top: 0; left: 0; }
 </style>

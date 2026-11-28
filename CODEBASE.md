@@ -63,7 +63,8 @@ notwik/
 │   │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
 │   │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
 │   │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
-│   │   │   └── images.ts             # Paste/drop of image files
+│   │   │   ├── images.ts             # Paste/drop of image files
+│   │   │   └── scroll-lock.ts        # Locked scrolling of the two shown notes
 │   │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
 │   │   ├── ui/
 │   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
@@ -131,6 +132,7 @@ notwik/
 | `app/src/editor/placeholder.ts` | `placeholderCss`, `setupPlaceholder` |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
+| `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/ui/ContextMenu.svelte` | Context menu |
 | `app/src/ui/FolderDialog.svelte` | Choose a target folder |
@@ -168,7 +170,7 @@ notwik/
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries)`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
-| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active}`, `settings_set_tabs(docRoot, tabs, active)` |
+| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 
