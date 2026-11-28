@@ -50,6 +50,8 @@
   const expanded = new SvelteSet<string>();
   let tabs = $state.raw<Tab[]>([]);
   let activeId = $state<number | null>(null);
+  /** Editors stay in the order of creation: reordering tabs must not move (and so reload) their frames. */
+  let mounted = $derived([...tabs].sort((a, b) => a.id - b.id));
   let tabViews = $state.raw<TabView[]>([]);
   let openPath = $state<string | null>(null);
   let dirty = $state(false);
@@ -200,6 +202,18 @@
       const next = activeTab();
       if (wasActive && next) await activate(next, true);
     });
+  }
+
+  /** Moves the tab in front of the one now at `index`. */
+  function reorderTab(id: number, index: number) {
+    const from = tabs.findIndex((tab) => tab.id === id);
+    if (from < 0) return;
+    const next = [...tabs];
+    const [tab] = next.splice(from, 1);
+    next.splice(index > from ? index - 1 : index, 0, tab);
+    tabs = next;
+    sync();
+    storeTabs();
   }
 
   function cycleTab(step: 1 | -1) {
@@ -771,7 +785,7 @@
   </aside>
   <main>
     {#if tabViews.length}
-      <TabBar tabs={tabViews} active={activeId} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} />
+      <TabBar tabs={tabViews} active={activeId} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
     {/if}
     <div class="bar">
       <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
@@ -805,7 +819,7 @@
     {/if}
     <div class="editor-area">
       <!-- Hidden editors stay in place: moving an editor frame in the page would reload it. -->
-      {#each tabs as tab (tab.id)}
+      {#each mounted as tab (tab.id)}
         <div class="editor" class:hidden={tab.id !== activeId} use:mountEditor={tab}></div>
       {/each}
       {#if !openPath}<p class="hint placeholder">{docRoot ? t.noNote : t.noDocRoot}</p>{/if}

@@ -1,17 +1,54 @@
-<!-- Tabs of the open notes: click activates, the cross or the middle button closes. -->
+<!-- Tabs of the open notes: click activates, the cross or the middle button closes, dragging reorders. -->
 <script lang="ts">
   import type { Conflict } from '@notwik/core';
   import { t } from '../i18n/cs';
 
   export interface TabView { id: number; path: string; title: string; dirty: boolean; conflict: Conflict }
 
-  let { tabs, active, activate, close }:
-    { tabs: TabView[]; active: number | null; activate: (id: number) => void; close: (id: number) => void } = $props();
+  let { tabs, active, activate, close, reorder }: {
+    tabs: TabView[];
+    active: number | null;
+    activate: (id: number) => void;
+    close: (id: number) => void;
+    /** Moves the tab `id` in front of the tab at `index`; the length of the list means the end. */
+    reorder: (id: number, index: number) => void;
+  } = $props();
+
+  let dragged = $state<number | null>(null);
+  /** Position of the insertion line while dragging. */
+  let insertAt = $state<number | null>(null);
+
+  function over(e: DragEvent, index: number) {
+    if (dragged === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    insertAt = e.clientX < box.left + box.width / 2 ? index : index + 1;
+  }
+
+  function end() {
+    dragged = null;
+    insertAt = null;
+  }
+
+  function drop(e: DragEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dragged !== null && insertAt !== null) reorder(dragged, insertAt);
+    end();
+  }
 </script>
 
-<div class="tabs" role="tablist" aria-label={t.openNotes}>
-  {#each tabs as tab (tab.id)}
-    <div class="tab" class:active={tab.id === active} class:conflict={tab.conflict}>
+<!-- The strip itself takes drops behind the last tab. -->
+<div class="tabs" role="tablist" tabindex="-1" aria-label={t.openNotes}
+  ondragover={(e) => { if (dragged !== null) { e.preventDefault(); insertAt = tabs.length; } }} ondrop={drop}>
+  {#each tabs as tab, index (tab.id)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="tab" class:active={tab.id === active} class:conflict={tab.conflict}
+      class:before={insertAt === index} class:after={insertAt === tabs.length && index === tabs.length - 1}
+      draggable="true"
+      ondragstart={(e) => { e.dataTransfer?.setData('text/plain', tab.path); dragged = tab.id; }}
+      ondragend={end} ondragover={(e) => over(e, index)} ondrop={drop}>
       <button type="button" role="tab" class="name" aria-selected={tab.id === active} title={tab.path}
         onclick={() => activate(tab.id)}
         onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -29,6 +66,8 @@
   .tabs { display: flex; overflow-x: auto; flex-shrink: 0; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid #d0d4d9; background: #f7f8fa; }
   .tab { display: flex; align-items: center; flex-shrink: 0; max-width: 220px; border: 1px solid #d0d4d9; border-bottom: 0; border-radius: 6px 6px 0 0; background: #eceef1; font-size: 13px; }
   .tab.active { background: #fff; font-weight: 600; }
+  .tab.before { box-shadow: -3px 0 0 #3b7dd8; }
+  .tab.after { box-shadow: 3px 0 0 #3b7dd8; }
   .tab.conflict { background: #fff3cd; }
   button { border: 0; background: none; font: inherit; cursor: pointer; }
   .name { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 4px 4px 4px 10px; }
