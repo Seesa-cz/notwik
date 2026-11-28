@@ -45,6 +45,11 @@ export class MemoryStorage implements Storage {
     this.dirs.add(path);
   }
 
+  async copy(from: string, to: string): Promise<void> {
+    if (this.files.has(to)) throw new Error(`exists: ${to}`);
+    this.put(to, await this.readText(from));
+  }
+
   async rename(from: string, to: string): Promise<void> {
     const move = (p: string) => (p === from ? to : p.startsWith(`${from}/`) ? to + p.slice(from.length) : p);
     this.files = new Map([...this.files].map(([p, c]) => [move(p), c]));

@@ -143,6 +143,12 @@ pub fn write_new(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
   })
 }
 
+/// Copies a file; an existing target is never overwritten.
+pub fn copy_file(root: &Path, from: &str, to: &str) -> Result<(), String> {
+  let source = resolve(root, from)?;
+  write_new(root, to, &fs::read(source).map_err(|e| format!("{from}: {e}"))?)
+}
+
 /// Content and MIME type of an image inside the DocRoot; other files are not served to the webview.
 pub fn read_image(root: &Path, rel: &str) -> Result<(Vec<u8>, &'static str), String> {
   let path = resolve(root, rel)?;
@@ -256,6 +262,11 @@ pub fn doc_root_mkdir(state: State<DocRootState>, path: String) -> Result<(), St
 }
 
 #[tauri::command]
+pub fn doc_root_copy(state: State<DocRootState>, from: String, to: String) -> Result<(), String> {
+  copy_file(&current_root(&state)?, &from, &to)
+}
+
+#[tauri::command]
 pub fn doc_root_rename(state: State<DocRootState>, from: String, to: String) -> Result<(), String> {
   rename(&current_root(&state)?, &from, &to)
 }
@@ -313,6 +324,17 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let root = open_root(dir.path().to_str().unwrap(), false).unwrap();
     (dir, root)
+  }
+
+  #[test]
+  fn copies_files_inside_the_doc_root_without_overwriting() {
+    let (_d, root) = doc_root();
+    write_text(&root, "a.assets/p.png", "x").unwrap();
+    copy_file(&root, "a.assets/p.png", "b/c.assets/p.png").unwrap();
+    assert_eq!(read_text(&root, "b/c.assets/p.png").unwrap(), "x");
+    assert!(copy_file(&root, "a.assets/p.png", "b/c.assets/p.png").is_err());
+    assert!(copy_file(&root, "../outside", "d").is_err());
+    assert!(copy_file(&root, "a.assets/p.png", "../outside").is_err());
   }
 
   #[test]

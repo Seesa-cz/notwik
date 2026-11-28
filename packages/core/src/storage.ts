@@ -24,6 +24,8 @@ export interface Storage {
   /** Creates a new binary file (missing parent folders too); fails when it exists. */
   writeBinary(path: string, data: Uint8Array): Promise<void>;
   mkdir(path: string): Promise<void>;
+  /** Copies a file (missing parent folders too); fails when the target exists. */
+  copy(from: string, to: string): Promise<void>;
   /** Fails when the target exists. */
   rename(from: string, to: string): Promise<void>;
   /** Removes a file or a folder with its content. */

@@ -67,6 +67,7 @@ pub fn run() {
       doc_root::doc_root_write,
       doc_root::doc_root_write_binary,
       doc_root::doc_root_mkdir,
+      doc_root::doc_root_copy,
       doc_root::doc_root_rename,
       doc_root::doc_root_remove,
       doc_root::doc_root_watch,

@@ -7,7 +7,7 @@
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
+    NoteIndex, fold, addAsset, assetsDirFor, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -16,7 +16,9 @@
   import { errorText, t } from './i18n/cs';
   import { LocalFsStorage } from './storage/local-fs';
   import { Tab } from './tab';
+  import ContextMenu, { type MenuItem } from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
+  import FolderDialog from './ui/FolderDialog.svelte';
   import LinkDialog from './ui/LinkDialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
@@ -74,6 +76,10 @@
     return query.trim() || tagFilter.length ? noteIndex.search(query, tagFilter) : null;
   });
   let question = $state.raw<Question | null>(null);
+  let menu = $state.raw<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  let folderChoice = $state.raw<{ folders: string[]; done: (folder: string | null) => void } | null>(null);
+  /** Note remembered by "copy"; pasting works only inside the app. */
+  let copied = $state<string | null>(null);
 
   const activeTab = () => tabs.find((tab) => tab.id === activeId) ?? null;
   const fileTitle = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
@@ -436,6 +442,67 @@
     });
   }
 
+  /** Absolute path in the form of the operating system. */
+  function fsPath(path: string): string {
+    const root = docRoot!.replace(/^\\\\\?\\/, '');
+    return root.includes('\\') ? `${root}\\${path.replace(/\//g, '\\')}` : `${root}/${path}`;
+  }
+
+  function copyText(text: string) {
+    navigator.clipboard.writeText(text).catch(() => (message = t.clipboardFailed));
+  }
+
+  async function moveTo(node: TreeNode) {
+    const parent = dirname(node.path);
+    const folders = ['', ...entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
+      .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => s.startsWith('.') || s.endsWith('.assets')));
+    const folder = await new Promise<string | null>((resolve) => {
+      folderChoice = { folders, done: (choice) => { folderChoice = null; resolve(choice); } };
+    });
+    if (folder !== null) await move(node, folder);
+  }
+
+  async function paste(dir: string) {
+    const source = copied;
+    if (!source) return;
+    await run(async () => {
+      if (!entries.some((e) => e.path === source)) {
+        message = t.copiedMissing(source);
+        return;
+      }
+      // The copy takes what is in the file, so unsaved text goes there first.
+      if (!(await saveTabs(tabs.filter((tab) => tab.session.path === source)))) return;
+      const path = await copyNote(storage!, source, dir);
+      await refresh();
+      selectNote(path);
+    });
+  }
+
+  function openMenu(node: TreeNode | null, x: number, y: number) {
+    selected = node;
+    const dir = targetDir();
+    const create: MenuItem[] = [{ label: t.newNote, run: () => void newNote() }, { label: t.newFolder, run: () => void newFolder() }];
+    const pasteItem: MenuItem = { label: t.pasteNote, run: () => void paste(dir), disabled: !copied };
+    if (!node) {
+      menu = { x, y, items: [...create, pasteItem] };
+      return;
+    }
+    const shared: MenuItem[] = [
+      { label: t.rename, run: () => void rename() },
+      { label: t.copyPathFs, run: () => copyText(fsPath(node.path)) },
+      { label: t.copyPathDocRoot, run: () => copyText(node.path) },
+      { label: t.moveTo, run: () => void moveTo(node) },
+    ];
+    const last: MenuItem = { label: t.delete, run: () => void remove() };
+    menu = {
+      x, y,
+      items: node.kind === 'note'
+        ? [{ label: t.openInNewTab, run: () => showNote(node.path, true) }, ...shared,
+          { label: t.copyNote, run: () => (copied = node.path) }, pasteItem, last]
+        : [...create, ...shared, pasteItem, last],
+    };
+  }
+
   function pickNote(): Promise<IndexedNote | null> {
     return new Promise((resolve) => {
       linkChoice = { notes: noteIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
@@ -549,6 +616,7 @@
   }
 
   const actions: TreeActions = {
+    menu: openMenu,
     select(node, newTab) {
       selected = node;
       if (node.kind === 'dir') {
@@ -566,7 +634,7 @@
   };
 
   function onKey(e: KeyboardEvent) {
-    if (question || linkChoice || !(e.ctrlKey || e.metaKey)) return;
+    if (question || linkChoice || folderChoice || menu || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') focusSearch();
     else if (key === 's') save();
@@ -579,6 +647,12 @@
   function treeKey(e: KeyboardEvent) {
     if (e.key === 'F2') void rename();
     if (e.key === 'Delete') void remove();
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'c' && selected?.kind === 'note') copied = selected.path;
+    else if (key === 'v' && copied) void paste(targetDir());
+    else return;
+    e.preventDefault();
   }
 
   function mountEditor(target: HTMLElement, tab: Tab) {
@@ -646,6 +720,7 @@
       class:hidden={results !== null}
       onkeydown={treeKey}
       onclick={(e) => { if (e.target === e.currentTarget) selected = null; }}
+      oncontextmenu={(e) => { e.preventDefault(); if (docRoot) openMenu(null, e.clientX, e.clientY); }}
       ondragover={(e) => e.preventDefault()}
       ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
     >
@@ -700,6 +775,12 @@
 
 {#if question}
   <Dialog {...question} />
+{/if}
+{#if menu}
+  <ContextMenu {...menu} close={() => (menu = null)} />
+{/if}
+{#if folderChoice}
+  <FolderDialog {...folderChoice} />
 {/if}
 {#if linkChoice}
   <LinkDialog {...linkChoice} />

@@ -27,6 +27,10 @@ export class LocalFsStorage implements Storage {
     return invoke('doc_root_write_binary', data, { headers: { 'x-path': encodeURIComponent(normalizeDocRootPath(path)) } });
   }
 
+  copy(from: string, to: string): Promise<void> {
+    return invoke('doc_root_copy', { from: normalizeDocRootPath(from), to: normalizeDocRootPath(to) });
+  }
+
   mkdir(path: string): Promise<void> {
     return invoke('doc_root_mkdir', { path: normalizeDocRootPath(path) });
   }

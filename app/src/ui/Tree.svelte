@@ -9,6 +9,7 @@
     dragStart(node: TreeNode): void;
     /** '' = DocRoot. */
     drop(targetDir: string): void;
+    menu(node: TreeNode, x: number, y: number): void;
   }
 
   let { nodes, depth = 0, selected, openPath, expanded, actions }: {
@@ -38,6 +39,7 @@
         style:padding-left="{8 + depth * 14}px"
         data-path={node.path}
         draggable="true"
+        oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); actions.menu(node, e.clientX, e.clientY); }}
         onclick={(e) => actions.select(node, e.ctrlKey || e.metaKey)}
         onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
         onauxclick={(e) => { if (e.button === 1 && node.kind === 'note') actions.select(node, true); }}

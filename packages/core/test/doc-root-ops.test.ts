@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, createFolder, createNote, moveEntry, newNoteDocument, readTitle, remapPath, renameEntry, type TreeNode } from '../src';
+import { buildTree, createFolder, copyNote, createNote, moveEntry, newNoteDocument, readTitle, remapPath, renameEntry, type TreeNode } from '../src';
 import { MemoryStorage } from './memory-storage';
 
 const flat = (nodes: TreeNode[]): string[] => nodes.flatMap((n) => [`${n.kind}:${n.path}`, ...flat(n.children)]);
@@ -48,5 +48,35 @@ describe('DocRoot operations', () => {
     expect(await s.readText('sub/m.html')).toBe('3');
     expect(remapPath('a/b/c.html', 'a/b', 'x')).toBe('x/c.html');
     expect(remapPath('a/bc.html', 'a/b', 'x')).toBe('a/bc.html');
+  });
+});
+
+describe('copyNote', () => {
+  const head = '<head>\n  <meta name="author" content="a">\n  <meta name="created" content="2020-01-01">\n  <meta name="modified" content="2020-02-02">\n</head>';
+  const note = `<html>${head}<body><a href="other.html">o</a> <a href="n.html#x">self</a> <img src="n.assets/p.png"></body></html>`;
+
+  it('copies assets, keeps link targets and counts as newly created', async () => {
+    const s = new MemoryStorage({ 'd/n.html': note, 'd/other.html': 'x', 'd/n.assets/p.png': 'img', 'e/keep.html': 'k' });
+    const copy = await copyNote(s, 'd/n.html', 'e', new Date(2026, 0, 1));
+    expect(copy).toBe('e/n.html');
+    const text = await s.readText(copy);
+    expect(text).toContain('href="../d/other.html"');
+    expect(text).toContain('href="n.html#x"');
+    expect(text).toContain('src="n.assets/p.png"');
+    expect(await s.readText('e/n.assets/p.png')).toBe('img');
+    expect(text).toContain('<meta name="created" content="2026-01-01T');
+    expect(text).toContain('<meta name="modified" content="">');
+    expect(text).toContain('<meta name="author" content="a">');
+    expect(await s.readText('d/n.html')).toBe(note);
+  });
+
+  it('numbers a taken name and points to the new assets folder', async () => {
+    const s = new MemoryStorage({ 'n.html': note, 'n.assets/p.png': 'img' });
+    const copy = await copyNote(s, 'n.html', '');
+    expect(copy).not.toBe('n.html');
+    const dir = copy.replace(/\.html$/, '.assets');
+    expect(await s.readText(`${dir}/p.png`)).toBe('img');
+    expect(await s.readText(copy)).toContain(`src="${encodeURIComponent(dir)}/p.png"`);
+    expect(await s.readText(copy)).toContain(`href="${encodeURIComponent(copy)}#x"`);
   });
 });

@@ -1,5 +1,6 @@
 // User operations on notes and folders: create, rename, move; validation and collision checks.
-import { isoTimestamp, readTitle, setTitle, newNoteDocument } from './meta';
+import { rewriteLinks, type Moves } from './links';
+import { isoTimestamp, readTitle, setMeta, setTitle, newNoteDocument } from './meta';
 import { joinNote, splitNote } from './note';
 import {
   NOTE_EXT, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName, uniqueName,
@@ -54,6 +55,39 @@ export async function removeEntry(storage: Storage, path: string, kind: 'dir' | 
   const assets = kind === 'note' ? ownAssets(await storage.list(), path, null) : null;
   await storage.remove(path);
   if (assets) await storage.remove(assets);
+}
+
+/**
+ * Copies a note with its assets into `targetDir` ('' = DocRoot) under a free name. Relative links keep their
+ * targets, images point to the copied assets, and the copy counts as newly created. Returns its path.
+ */
+export async function copyNote(storage: Storage, path: string, targetDir: string, now = new Date()): Promise<string> {
+  const entries = await storage.list();
+  const taken = childNames(entries, targetDir);
+  const lower = new Set(taken.map((n) => n.toLowerCase()));
+  let name = uniqueName(basename(path), taken);
+  // The assets folder of the new name must be free too, or the copy would share it.
+  while (lower.has(basename(assetsDirFor(name)).toLowerCase())) {
+    taken.push(name);
+    name = uniqueName(basename(path), taken);
+  }
+  const target = joinDocRootPath(targetDir, name);
+  let content = await storage.readText(path);
+  const moves: Moves = [[path, target]];
+  const assets = assetsDirFor(path);
+  if (entries.some((e) => e.kind === 'dir' && e.path === assets)) {
+    moves.push([assets, assetsDirFor(target)]);
+    for (const e of entries) {
+      if (e.kind === 'file' && e.path.startsWith(`${assets}/`)) await storage.copy(e.path, assetsDirFor(target) + e.path.slice(assets.length));
+    }
+  }
+  content = rewriteLinks(content, path, target, moves);
+  const parts = splitNote(content);
+  if (/<\/head\s*>/i.test(parts.prefix)) {
+    content = joinNote({ ...parts, prefix: setMeta(setMeta(parts.prefix, 'created', isoTimestamp(now)), 'modified', '') });
+  }
+  await storage.writeText(target, content);
+  return target;
 }
 
 /** Creates a note titled `title` in `dir`; a taken file name gets a number. Returns the path. */
