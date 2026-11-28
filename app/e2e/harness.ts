@@ -7,7 +7,7 @@ import { insertLink } from '../src/editor/links';
 import { NoteEditor } from '../src/editor/note-editor';
 
 // Served by the test through request routing.
-const note = new NoteEditor(() => {}, 'https://vault.test/');
+const note = new NoteEditor(() => {}, 'https://docroot.test/');
 const stored: { name: string; type: string; size: number }[] = [];
 const reads: string[] = [];
 const followed: string[] = [];

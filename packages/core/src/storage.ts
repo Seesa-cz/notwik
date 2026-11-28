@@ -1,7 +1,7 @@
-// Storage abstraction over a vault, implemented by the app on the local file system (D13).
+// Storage abstraction over a DocRoot, implemented by the app on the local file system (D13).
 
 export interface StorageEntry {
-  /** Vault-relative path with '/' separators. */
+  /** DocRoot-relative path with '/' separators. */
   path: string;
   kind: 'file' | 'dir';
   size: number;
@@ -11,12 +11,12 @@ export interface StorageEntry {
 
 export interface StorageChange {
   kind: 'created' | 'modified' | 'removed' | 'renamed' | 'other';
-  /** Affected vault-relative paths (for 'renamed': [from, to] when known). */
+  /** Affected DocRoot-relative paths (for 'renamed': [from, to] when known). */
   paths: string[];
 }
 
 export interface Storage {
-  /** All entries below the vault root, recursively. */
+  /** All entries below the DocRoot, recursively. */
   list(): Promise<StorageEntry[]>;
   readText(path: string): Promise<string>;
   /** Writes atomically (temporary file + rename); creates missing parent folders. */

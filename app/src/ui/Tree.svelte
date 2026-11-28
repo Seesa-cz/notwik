@@ -6,7 +6,7 @@
   export interface TreeActions {
     select(node: TreeNode): void;
     dragStart(node: TreeNode): void;
-    /** '' = vault root. */
+    /** '' = DocRoot. */
     drop(targetDir: string): void;
   }
 

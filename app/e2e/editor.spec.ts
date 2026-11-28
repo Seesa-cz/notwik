@@ -167,28 +167,28 @@ test('blocked image shows a placeholder box and loads on click', async ({ page }
   await expect.poll(async () => (await images.nth(1).boundingBox())!.width).toBeLessThan(5);
 });
 
-test('relative images are shown through the vault URL and saved unchanged', async ({ page }) => {
+test('relative images are shown through the DocRoot URL and saved unchanged', async ({ page }) => {
   const requests: string[] = [];
-  await page.route('https://vault.test/**', (route) => {
+  await page.route('https://docroot.test/**', (route) => {
     requests.push(route.request().url());
     return route.fulfill({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>', contentType: 'image/svg+xml' });
   });
   const source = '<p><img src="My%20note.assets/a.png" alt=""><img src="../shared.png" alt=""></p>';
   await load(page, source, 'dir/sub/My note.html');
   await expect.poll(() => [...requests].sort()).toEqual(
-    ['https://vault.test/dir/shared.png', 'https://vault.test/dir/sub/My%20note.assets/a.png']);
+    ['https://docroot.test/dir/shared.png', 'https://docroot.test/dir/sub/My%20note.assets/a.png']);
   expect(await body(page)).toBe(source);
   expect(await page.evaluate(() => window.harness!.note.blocked)).toBe(false);
   // Moving the note keeps the saved sources and resolves them from the new folder.
   requests.length = 0;
   await page.evaluate(() => window.harness!.note.relocate('other/My note.html'));
   expect(await body(page)).toBe(source);
-  await expect.poll(() => requests).toContain('https://vault.test/other/My%20note.assets/a.png');
+  await expect.poll(() => requests).toContain('https://docroot.test/other/My%20note.assets/a.png');
 });
 
 for (const kind of ['paste', 'drop'] as const) {
   test(`${kind} of image files stores rasters as assets and inlines SVG`, async ({ page }) => {
-    await page.route('https://vault.test/**', (route) => route.fulfill({ body: '', contentType: 'image/png' }));
+    await page.route('https://docroot.test/**', (route) => route.fulfill({ body: '', contentType: 'image/png' }));
     await load(page, '<p>x</p>');
     await page.evaluate(() => window.harness!.select('x'));
     await page.evaluate((k) => window.harness!.sendFiles(k, [
@@ -199,14 +199,14 @@ for (const kind of ['paste', 'drop'] as const) {
     const out = await body(page);
     expect(out).toContain('<img src="n.assets/shot.png" alt="">');
     expect(out).toContain('<svg');
-    for (const bad of ['onload', '<?xml', 'blob:', 'data:', 'vault.test']) expect(out).not.toContain(bad);
+    for (const bad of ['onload', '<?xml', 'blob:', 'data:', 'docroot.test']) expect(out).not.toContain(bad);
     expect(await page.evaluate(() => window.harness!.stored)).toEqual([{ name: 'shot.png', type: 'image/png', size: 3 }]);
   });
 }
 
 test('dragging an image inside the note moves it without creating an asset', async ({ page }, info) => {
   test.skip(info.project.name === 'webkit', 'Playwright WebKit closes the page on a native drag; checked in WebKitGTK by hand');
-  await page.route('https://vault.test/**', (route) => route.fulfill({
+  await page.route('https://docroot.test/**', (route) => route.fulfill({
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40"/></svg>', contentType: 'image/svg+xml',
   }));
   await load(page, '<p><img src="a.png" alt=""></p><p>target paragraph</p>');
@@ -219,7 +219,7 @@ test('dragging an image inside the note moves it without creating an asset', asy
 
 // The shapes WebKitGTK delivers instead of files (captured from a real paste and file drop).
 test('pasted blob image and dropped file URI become assets', async ({ page }) => {
-  await page.route('https://vault.test/**', (route) => route.fulfill({ body: '', contentType: 'image/png' }));
+  await page.route('https://docroot.test/**', (route) => route.fulfill({ body: '', contentType: 'image/png' }));
   await load(page, '<p>x</p>');
   await page.evaluate(() => window.harness!.select('x'));
   await page.evaluate(() => {

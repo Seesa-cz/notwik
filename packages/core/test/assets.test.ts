@@ -7,9 +7,9 @@ import { MemoryStorage } from './memory-storage';
 
 const doc = (body: string) => newNoteDocument('T').replace('<p></p>', body);
 const data = new Uint8Array([1, 2, 3]);
-const ROOT = 'vault://localhost/';
+const ROOT = 'docroot://localhost/';
 
-const vault = () => new MemoryStorage({
+const docRoot = () => new MemoryStorage({
   'd/My note.html': doc('<img src="My%20note.assets/a.png"> <img src="../shared.png"> <img src="https://x.test/r.png">'),
   'd/My note.assets/a.png': 'a',
   'd/other.html': doc('<img src="My%20note.assets/a.png">'),
@@ -26,7 +26,7 @@ describe('assets', () => {
   });
 
   it('moves the folder with a renamed note and rewrites every reference', async () => {
-    const s = vault();
+    const s = docRoot();
     const to = await renameEntry(s, 'd/My note.html', 'note', 'New');
     await updateLinksAfterMove(s, 'd/My note.html', to);
     expect(s.files.has('d/New.assets/a.png')).toBe(true);
@@ -35,7 +35,7 @@ describe('assets', () => {
   });
 
   it('moves the folder with a moved note and fixes its other image paths', async () => {
-    const s = vault();
+    const s = docRoot();
     const to = await moveEntry(s, 'd/My note.html', '');
     await updateLinksAfterMove(s, 'd/My note.html', to);
     expect(s.files.has('My note.assets/a.png')).toBe(true);
@@ -44,14 +44,14 @@ describe('assets', () => {
   });
 
   it('refuses to rename over an existing assets folder before touching anything', async () => {
-    const s = vault();
+    const s = docRoot();
     s.put('d/New.assets/x.png', 'x');
     await expect(renameEntry(s, 'd/My note.html', 'note', 'New')).rejects.toMatchObject({ code: 'exists' });
     expect(s.files.has('d/My note.html')).toBe(true);
   });
 
   it('removes the folder with the note unless another note file shares it', async () => {
-    const s = vault();
+    const s = docRoot();
     s.put('d/My note.htm', doc(''));
     await removeEntry(s, 'd/My note.htm', 'note');
     expect(s.files.has('d/My note.assets/a.png')).toBe(true);
@@ -60,7 +60,7 @@ describe('assets', () => {
   });
 
   it('lists assets nothing references', async () => {
-    const s = vault();
+    const s = docRoot();
     s.put('d/My note.assets/unused.png', 'u');
     const index = new NoteIndex();
     await index.update(s, await s.list());

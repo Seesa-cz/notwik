@@ -2,7 +2,7 @@
 import { decodeEntities, parseAttrs } from './meta';
 import { assetsDirFor, dirname, isNotePath } from './paths';
 import type { Storage } from './storage';
-import { remapPath } from './vault-ops';
+import { remapPath } from './doc-root-ops';
 
 export interface AnchorHref {
   /** Attribute value with entities decoded. */
@@ -14,7 +14,7 @@ export interface AnchorHref {
 }
 
 export interface LinkTarget {
-  /** Vault-relative path of the linked file. */
+  /** DocRoot-relative path of the linked file. */
   path: string;
   /** '?…' and '#…' part of the href, as written. */
   suffix: string;
@@ -57,7 +57,7 @@ function decodeSegment(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
 }
 
-/** Target of a relative href written in the note `from`; null for external, in-page and outside-vault links. */
+/** Target of a relative href written in the note `from`; null for external, in-page and outside-DocRoot links. */
 export function resolveHref(from: string, href: string): LinkTarget | null {
   const value = href.trim();
   if (value === '' || value.startsWith('#') || value.startsWith('?') || value.startsWith('/') || isExternalHref(value)) return null;
@@ -118,7 +118,7 @@ export async function updateLinksAfterMove(storage: Storage, from: string, to: s
   const entries = await storage.list();
   const moves: Moves = [[from, to]];
   const has = (path: string) => entries.some((e) => e.path === path);
-  // The assets folder of a renamed note moves with it (see vault-ops).
+  // The assets folder of a renamed note moves with it (see doc-root-ops).
   if (isNotePath(from) && !has(assetsDirFor(from)) && has(assetsDirFor(to))) moves.push([assetsDirFor(from), assetsDirFor(to)]);
   const back: Moves = moves.map(([a, b]) => [b, a]);
   for (const entry of entries) {

@@ -1,10 +1,10 @@
-// Vault tree shown in the UI: folders and notes only, built from a flat Storage listing.
+// DocRoot tree shown in the UI: folders and notes only, built from a flat Storage listing.
 import { ASSETS_SUFFIX, isNotePath } from './paths';
 import type { StorageEntry } from './storage';
 
 export interface TreeNode {
   name: string;
-  /** Vault-relative path. */
+  /** DocRoot-relative path. */
   path: string;
   kind: 'dir' | 'note';
   children: TreeNode[];

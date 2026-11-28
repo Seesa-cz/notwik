@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   PathError, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, invalidPathReason, isNotePath,
-  joinVaultPath, noteFileName, normalizeVaultPath, uniqueName,
+  joinDocRootPath, noteFileName, normalizeDocRootPath, uniqueName,
 } from '../src/index';
 
-describe('vault paths', () => {
+describe('DocRoot paths', () => {
   it('normalizes separators and dots', () => {
-    expect(normalizeVaultPath('a\\b//./c.html')).toBe('a/b/c.html');
-    expect(joinVaultPath('a', 'b/', 'c.html')).toBe('a/b/c.html');
+    expect(normalizeDocRootPath('a\\b//./c.html')).toBe('a/b/c.html');
+    expect(joinDocRootPath('a', 'b/', 'c.html')).toBe('a/b/c.html');
     expect(dirname('a/b/c.html')).toBe('a/b');
     expect(dirname('c.html')).toBe('');
     expect(basename('a/b/c.html')).toBe('c.html');
   });
 
   it('rejects absolute paths and parent references', () => {
-    for (const p of ['/etc/passwd', 'C:\\x', 'c:/x', 'a/../../b']) expect(() => normalizeVaultPath(p)).toThrow(PathError);
+    for (const p of ['/etc/passwd', 'C:\\x', 'c:/x', 'a/../../b']) expect(() => normalizeDocRootPath(p)).toThrow(PathError);
   });
 });
 
@@ -33,7 +33,7 @@ describe('names', () => {
     expect(invalidPathReason('ok/also ok.html')).toBeNull();
     expect(invalidPathReason('bad|dir/x.html')).toBe('forbidden character: bad|dir');
     expect(invalidPathReason('../x.html')).toMatch(/not allowed/);
-    expect(invalidPathReason('x'.repeat(390) + '.html', 'Notes/vault')).toBe('path longer than 400 characters');
+    expect(invalidPathReason('x'.repeat(390) + '.html', 'Notes/DocRoot')).toBe('path longer than 400 characters');
   });
 
   it('builds file names from titles', () => {

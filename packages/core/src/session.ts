@@ -3,7 +3,7 @@ import { readTags, setTags } from './meta';
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
 import type { Storage } from './storage';
-import { remapPath } from './vault-ops';
+import { remapPath } from './doc-root-ops';
 
 export interface EditorPort {
   /** Replaces the content of the note at `path` and forgets the undo history. */
@@ -96,7 +96,7 @@ export class NoteSession {
     return true;
   }
 
-  /** Call after any change in the vault. Writes made by the app match `disk` and are ignored. */
+  /** Call after any change in the DocRoot. Writes made by the app match `disk` and are ignored. */
   async checkExternal(): Promise<void> {
     const note = this.note;
     if (!note) return;

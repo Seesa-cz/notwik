@@ -1,4 +1,4 @@
-// Vault-relative paths and OneDrive-safe file names (spec T2 §2, §3).
+// DocRoot-relative paths and OneDrive-safe file names (spec T2 §2, §3).
 
 export const NOTE_EXT = '.html';
 export const ASSETS_SUFFIX = '.assets';
@@ -12,27 +12,27 @@ const ONEDRIVE_RESERVED = /^(\.lock|desktop\.ini)$|^~\$|_vti_/i;
 
 export class PathError extends Error {}
 
-/** Normalizes a vault-relative path to 'a/b/c.html'; rejects absolute paths and '..'. */
-export function normalizeVaultPath(path: string): string {
+/** Normalizes a DocRoot-relative path to 'a/b/c.html'; rejects absolute paths and '..'. */
+export function normalizeDocRootPath(path: string): string {
   const parts = path.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.');
   if (/^([a-z]:|\/)/i.test(path.replace(/\\/g, '/'))) throw new PathError(`absolute path not allowed: ${path}`);
   if (parts.some((p) => p === '..')) throw new PathError(`'..' not allowed: ${path}`);
   return parts.join('/');
 }
 
-export function joinVaultPath(...parts: string[]): string {
-  // '' stands for the vault root and must not produce a leading slash.
-  return normalizeVaultPath(parts.filter((p) => p !== '').join('/'));
+export function joinDocRootPath(...parts: string[]): string {
+  // '' stands for the DocRoot and must not produce a leading slash.
+  return normalizeDocRootPath(parts.filter((p) => p !== '').join('/'));
 }
 
 export function dirname(path: string): string {
-  const p = normalizeVaultPath(path);
+  const p = normalizeDocRootPath(path);
   const i = p.lastIndexOf('/');
   return i < 0 ? '' : p.slice(0, i);
 }
 
 export function basename(path: string): string {
-  const p = normalizeVaultPath(path);
+  const p = normalizeDocRootPath(path);
   return p.slice(p.lastIndexOf('/') + 1);
 }
 
@@ -47,15 +47,15 @@ export function invalidNameReason(name: string): string | null {
   return null;
 }
 
-/** Reason why a vault path is invalid (any segment or total length incl. vault root), or null. */
-export function invalidPathReason(path: string, vaultRootOnDrive = ''): string | null {
+/** Reason why a DocRoot path is invalid (any segment or total length incl. DocRoot), or null. */
+export function invalidPathReason(path: string, docRootOnDrive = ''): string | null {
   let p: string;
-  try { p = normalizeVaultPath(path); } catch (e) { return (e as Error).message; }
+  try { p = normalizeDocRootPath(path); } catch (e) { return (e as Error).message; }
   for (const seg of p.split('/')) {
     const r = invalidNameReason(seg);
     if (r) return `${r}: ${seg}`;
   }
-  const full = vaultRootOnDrive ? `${vaultRootOnDrive.replace(/\/+$/, '')}/${p}` : p;
+  const full = docRootOnDrive ? `${docRootOnDrive.replace(/\/+$/, '')}/${p}` : p;
   if (full.length > MAX_ONEDRIVE_PATH) return `path longer than ${MAX_ONEDRIVE_PATH} characters`;
   return null;
 }
@@ -91,5 +91,5 @@ export function isNotePath(path: string): boolean {
 
 /** '<dir>/Topic.html' → '<dir>/Topic.assets' (D2). */
 export function assetsDirFor(notePath: string): string {
-  return normalizeVaultPath(notePath).replace(/\.html?$/i, '') + ASSETS_SUFFIX;
+  return normalizeDocRootPath(notePath).replace(/\.html?$/i, '') + ASSETS_SUFFIX;
 }

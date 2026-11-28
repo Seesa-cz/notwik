@@ -39,7 +39,7 @@ export async function runSelfTest(target: HTMLElement, note: LoadedNote): Promis
   const back2 = await save();
   const editDiff = diffHtml(back1.body, back2.body);
 
-  const storage = await storageSelfTest(`${out}.vault-${Date.now()}`);
+  const storage = await storageSelfTest(`${out}.docroot-${Date.now()}`);
 
   // The app and the editor must work without violating the CSP, and the CSP must be in force in the editor.
   const unexpected = violations.splice(0);

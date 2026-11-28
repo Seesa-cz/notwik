@@ -2,7 +2,7 @@
 
 Obsidian-inspired personal knowledge base that stores notes as **HTML** instead of Markdown.
 
-> Status: early development. Local vault with a file tree, editor, links, images and search.
+> Status: early development. Local DocRoot with a file tree, editor, links, images and search.
 
 ## Goals
 
@@ -13,13 +13,13 @@ Obsidian-inspired personal knowledge base that stores notes as **HTML** instead 
   - tables
   - inline SVG graphics
 - Links between notes, backlinks, and a graph of links / dependencies.
-- The vault is a plain local folder; sync between devices is left to an external client (for example [Insync](https://www.insynchq.com/) for OneDrive, Google Drive or Dropbox).
+- The DocRoot is a plain local folder; sync between devices is left to an external client (for example [Insync](https://www.insynchq.com/) for OneDrive, Google Drive or Dropbox).
 - Cross-platform: Windows and Linux first, Android later.
 
 ## Note format
 
 ```
-vault/
+DocRoot/
 ├── Topic.html            # one note = one UTF-8 HTML file, SVG inline
 ├── Topic.assets/         # raster images (jpg/png/webp) of Topic.html
 │   └── diagram-01.png
@@ -39,4 +39,4 @@ npm install
 npm run tauri -- dev
 ```
 
-In the app, choose a vault folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. See `CODEBASE.md` for build and test commands.
+In the app, choose a DocRoot folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. See `CODEBASE.md` for build and test commands.

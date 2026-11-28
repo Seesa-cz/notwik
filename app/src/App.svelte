@@ -1,4 +1,4 @@
-<!-- Main window: vault tree on the left, HugeRTE editor on the right. -->
+<!-- Main window: DocRoot tree on the left, HugeRTE editor on the right. -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -7,7 +7,7 @@
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import {
-    NoteIndex, NoteSession, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinVaultPath, moveEntry, remapPath, renameEntry,
+    NoteIndex, NoteSession, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -31,13 +31,13 @@
   let storage: LocalFsStorage | null = null;
   let session: NoteSession | null = null;
   let editor: Editor | null = null;
-  const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked), convertFileSrc('', 'vault'));
+  const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked), convertFileSrc('', 'docroot'));
   let unwatch: (() => void) | null = null;
   let dragged: TreeNode | null = null;
   let noteIndex = new NoteIndex();
 
   let ready = $state(false);
-  let vaultRoot = $state<string | null>(null);
+  let docRoot = $state<string | null>(null);
   let entries = $state.raw<StorageEntry[]>([]);
   let tree = $derived(buildTree(entries));
   let selected = $state.raw<TreeNode | null>(null);
@@ -130,13 +130,13 @@
   let indexTimer: ReturnType<typeof setTimeout> | undefined;
   function saveIndexLater() {
     clearTimeout(indexTimer);
-    const [vault, index] = [storage!.root, noteIndex];
+    const [root, index] = [storage!.root, noteIndex];
     // The cache only speeds up the next start; a failure is reported but changes nothing else.
-    indexTimer = setTimeout(() => void invoke('index_save', { vault, data: index.serialize() }).catch((e) => (message = errorText(e))), 2000);
+    indexTimer = setTimeout(() => void invoke('index_save', { docRoot: root, data: index.serialize() }).catch((e) => (message = errorText(e))), 2000);
   }
 
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
-  function onVaultChange() {
+  function onDocRootChange() {
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => void run(async () => {
       await refresh();
@@ -150,29 +150,29 @@
     return saved;
   }
 
-  async function openVault(root: string) {
+  async function openDocRoot(root: string) {
     if (session && !(await saveOpen())) return;
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     storage = next;
     noteIndex = new NoteIndex();
-    noteIndex.restore((await invoke<string | null>('index_load', { vault: next.root })) ?? '');
+    noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
     query = '';
     tagFilter = [];
     session = new NoteSession(next, noteEditor);
     noteEditor.load('', '');
-    vaultRoot = next.root;
+    docRoot = next.root;
     selected = null;
     expanded.clear();
     message = null;
     await refresh();
-    unwatch = await next.watch(onVaultChange);
-    await invoke('settings_set_vault', { path: next.root });
+    unwatch = await next.watch(onDocRootChange);
+    await invoke('settings_set_doc_root', { path: next.root });
   }
 
-  async function chooseVault() {
-    const root = await openFolderDialog({ directory: true, title: t.chooseVault });
-    if (typeof root === 'string') await run(() => openVault(root));
+  async function chooseDocRoot() {
+    const root = await openFolderDialog({ directory: true, title: t.chooseDocRoot });
+    if (typeof root === 'string') await run(() => openDocRoot(root));
   }
 
   const targetDir = () => (selected ? (selected.kind === 'dir' ? selected.path : dirname(selected.path)) : '');
@@ -358,7 +358,7 @@
       const two = (n: number) => String(n).padStart(2, '0');
       const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
       const taken = (await storage!.list()).filter((e) => dirname(e.path) === dir).map((e) => e.path.slice(e.path.lastIndexOf('/') + 1));
-      const copy = joinVaultPath(dir, uniqueName(`${stem} ${t.conflictCopySuffix(stamp)}.html`, taken));
+      const copy = joinDocRootPath(dir, uniqueName(`${stem} ${t.conflictCopySuffix(stamp)}.html`, taken));
       await session!.saveAs(copy);
       await refresh();
       reveal(copy);
@@ -421,10 +421,10 @@
       editor.addShortcut('ctrl+s', t.save, save);
       editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); focusSearch(); });
       editor.on('input change undo redo ExecCommand AddUndo', changed);
-      const remembered = await invoke<string | null>('settings_vault');
+      const remembered = await invoke<string | null>('settings_doc_root');
       if (remembered) {
-        await run(() => openVault(remembered));
-        if (!storage) message = `${t.vaultUnavailable(remembered)} (${message})`;
+        await run(() => openDocRoot(remembered));
+        if (!storage) message = `${t.docRootUnavailable(remembered)} (${message})`;
       }
       ready = true;
     })();
@@ -444,18 +444,18 @@
 <div class="app">
   <aside>
     <div class="bar">
-      <button type="button" onclick={chooseVault} disabled={!ready} title={vaultRoot ?? ''}>{t.chooseVault}</button>
+      <button type="button" onclick={chooseDocRoot} disabled={!ready} title={docRoot ?? ''}>{t.chooseDocRoot}</button>
     </div>
     <div class="bar">
-      <button type="button" onclick={newNote} disabled={!vaultRoot}>{t.newNote}</button>
-      <button type="button" onclick={newFolder} disabled={!vaultRoot}>{t.newFolder}</button>
+      <button type="button" onclick={newNote} disabled={!docRoot}>{t.newNote}</button>
+      <button type="button" onclick={newFolder} disabled={!docRoot}>{t.newFolder}</button>
       <button type="button" onclick={rename} disabled={!selected}>{t.rename}</button>
       <button type="button" onclick={remove} disabled={!selected}>{t.delete}</button>
     </div>
-    {#if vaultRoot}
+    {#if docRoot}
       <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} />
     {/if}
-    <!-- Clicking empty space selects the vault root; dropping there moves an entry to it. -->
+    <!-- Clicking empty space selects the DocRoot; dropping there moves an entry to it. -->
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div
       class="tree"
@@ -466,7 +466,7 @@
       ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
     >
       <Tree nodes={tree} selected={selected?.path ?? null} {openPath} {expanded} {actions} />
-      {#if vaultRoot && tree.length === 0}<p class="hint">{t.emptyVault}</p>{/if}
+      {#if docRoot && tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
     </div>
   </aside>
   <main>
@@ -499,7 +499,7 @@
     {/if}
     <div class="editor-area">
       <div class="editor" class:hidden={!openPath} use:mountEditor></div>
-      {#if !openPath}<p class="hint placeholder">{vaultRoot ? t.noNote : t.noVault}</p>{/if}
+      {#if !openPath}<p class="hint placeholder">{docRoot ? t.noNote : t.noDocRoot}</p>{/if}
     </div>
     {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} {orphans} open={showNote} />{/if}
   </main>

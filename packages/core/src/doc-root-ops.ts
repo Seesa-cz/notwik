@@ -2,15 +2,15 @@
 import { readTitle, setTitle, newNoteDocument } from './meta';
 import { joinNote, splitNote } from './note';
 import {
-  NOTE_EXT, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinVaultPath, noteFileName, uniqueName,
+  NOTE_EXT, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName, uniqueName,
 } from './paths';
 import type { Storage, StorageEntry } from './storage';
 import { isHiddenName } from './tree';
 
-export type VaultOpCode = 'invalid-name' | 'hidden-name' | 'exists' | 'into-itself';
+export type DocRootOpCode = 'invalid-name' | 'hidden-name' | 'exists' | 'into-itself';
 
-export class VaultOpError extends Error {
-  constructor(readonly code: VaultOpCode, readonly detail: string) {
+export class DocRootOpError extends Error {
+  constructor(readonly code: DocRootOpCode, readonly detail: string) {
     super(`${code}: ${detail}`);
   }
 }
@@ -21,14 +21,14 @@ function childNames(entries: StorageEntry[], dir: string): string[] {
 
 function assertName(name: string, kind: 'file' | 'dir'): void {
   const reason = invalidNameReason(name);
-  if (reason) throw new VaultOpError('invalid-name', reason);
-  if (isHiddenName(name, kind)) throw new VaultOpError('hidden-name', name);
+  if (reason) throw new DocRootOpError('invalid-name', reason);
+  if (isHiddenName(name, kind)) throw new DocRootOpError('hidden-name', name);
 }
 
 /** Case-insensitive like Windows and OneDrive; `self` is ignored so that case-only renames pass. */
 function assertFree(entries: StorageEntry[], target: string, self: string): void {
   const wanted = target.toLowerCase();
-  if (entries.some((e) => e.path !== self && e.path.toLowerCase() === wanted)) throw new VaultOpError('exists', target);
+  if (entries.some((e) => e.path !== self && e.path.toLowerCase() === wanted)) throw new DocRootOpError('exists', target);
 }
 
 /**
@@ -61,14 +61,14 @@ export async function createNote(storage: Storage, dir: string, title: string): 
   const clean = title.trim();
   // Leading dots would hide the file from the tree.
   const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
-  const path = joinVaultPath(dir, name);
+  const path = joinDocRootPath(dir, name);
   await storage.writeText(path, newNoteDocument(clean || fileStemFromTitle(clean)));
   return path;
 }
 
 export async function createFolder(storage: Storage, dir: string, name: string): Promise<string> {
   assertName(name, 'dir');
-  const path = joinVaultPath(dir, name);
+  const path = joinDocRootPath(dir, name);
   assertFree(await storage.list(), path, '');
   await storage.mkdir(path);
   return path;
@@ -82,7 +82,7 @@ export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 
   const oldName = basename(path);
   const ext = kind === 'note' ? (isNotePath(oldName) ? oldName.slice(oldName.lastIndexOf('.')) : NOTE_EXT) : '';
   assertName(newName, kind === 'note' ? 'file' : 'dir');
-  const target = joinVaultPath(dirname(path), newName + ext);
+  const target = joinDocRootPath(dirname(path), newName + ext);
   if (target === path) return path;
   const entries = await storage.list();
   assertFree(entries, target, path);
@@ -97,10 +97,10 @@ export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 
   return target;
 }
 
-/** Moves a note or folder into `targetDir` ('' = vault root). Returns the new path. */
+/** Moves a note or folder into `targetDir` ('' = DocRoot). Returns the new path. */
 export async function moveEntry(storage: Storage, path: string, targetDir: string): Promise<string> {
-  if (targetDir === path || targetDir.startsWith(`${path}/`)) throw new VaultOpError('into-itself', path);
-  const target = joinVaultPath(targetDir, basename(path));
+  if (targetDir === path || targetDir.startsWith(`${path}/`)) throw new DocRootOpError('into-itself', path);
+  const target = joinDocRootPath(targetDir, basename(path));
   if (target === path) return path;
   const entries = await storage.list();
   assertFree(entries, target, path);

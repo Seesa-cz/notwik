@@ -13,7 +13,7 @@ describe('hrefs', () => {
     expect(findAnchors(src).map((a) => a.href)).toEqual(['A%20b.html?x=1&y=2', 'u.html', 'v.html']);
   });
 
-  it('resolves relative links only inside the vault', () => {
+  it('resolves relative links only inside the DocRoot', () => {
     expect(resolveHref('a/b/n.html', '../Other%20note.html#sec')).toEqual({ path: 'a/Other note.html', suffix: '#sec' });
     expect(resolveHref('n.html', './x/y.html')).toEqual({ path: 'x/y.html', suffix: '' });
     for (const href of ['https://x/a.html', 'mailto:a@b.c', '//host/a', '#top', '/abs.html', '../out.html', '']) {

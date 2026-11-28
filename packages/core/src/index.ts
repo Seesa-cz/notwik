@@ -4,12 +4,12 @@ export { sanitizeBody } from './sanitize';
 export { canonical, diffLines, diffHtml } from './normalize';
 export { NoteFormatError, decodeEntities, readTitle, setTitle, parseTags, readTags, setTags, newNoteDocument } from './meta';
 export {
-  NOTE_EXT, ASSETS_SUFFIX, MAX_ONEDRIVE_PATH, PathError, normalizeVaultPath, joinVaultPath, dirname, basename,
+  NOTE_EXT, ASSETS_SUFFIX, MAX_ONEDRIVE_PATH, PathError, normalizeDocRootPath, joinDocRootPath, dirname, basename,
   invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, isNotePath, assetsDirFor,
 } from './paths';
 export type { Storage, StorageEntry, StorageChange } from './storage';
 export { buildTree, isHiddenName, type TreeNode } from './tree';
-export { VaultOpError, createNote, createFolder, renameEntry, moveEntry, removeEntry, remapPath, type VaultOpCode } from './vault-ops';
+export { DocRootOpError, createNote, createFolder, renameEntry, moveEntry, removeEntry, remapPath, type DocRootOpCode } from './doc-root-ops';
 export { BLOCKED_PREFIX, isRemoteUrl, blockRemote, restoreRemote } from './remote';
 export {
   findAnchors, findImages, isExternalHref, resolveHref, relativeHref, rewriteLinks, updateLinksAfterMove,

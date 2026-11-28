@@ -1,5 +1,5 @@
 // Editor side of the open note: remote content stays blocked until allowed for the current view (D11);
-// relative images are shown through the vault URL and saved unchanged.
+// relative images are shown through the DocRoot URL and saved unchanged.
 import { blockRemote, localizeImages, restoreRemote, sanitizeBody, unlocalizeImages, type EditorPort } from '@notwik/core';
 import type { Editor } from 'hugerte';
 
@@ -10,8 +10,8 @@ export class NoteEditor implements EditorPort {
   /** True while the shown note has remote content that is not loaded. */
   blocked = false;
 
-  /** `vaultUrl` serves the vault root to the webview and ends with '/'. */
-  constructor(private onBlockedChange: () => void, private vaultUrl: string) {}
+  /** `docRootUrl` serves the DocRoot to the webview and ends with '/'. */
+  constructor(private onBlockedChange: () => void, private docRootUrl: string) {}
 
   attach(editor: Editor): void {
     this.editor = editor;
@@ -56,19 +56,19 @@ export class NoteEditor implements EditorPort {
 
   /** Editor HTML → what belongs into the file. */
   private original(html: string): string {
-    return restoreRemote(unlocalizeImages(html, this.path, this.vaultUrl));
+    return restoreRemote(unlocalizeImages(html, this.path, this.docRootUrl));
   }
 
   /** File or inserted HTML → what the editor shows; applying it twice changes nothing. */
   private filter(html: string): string {
-    let out = unlocalizeImages(html, this.path, this.vaultUrl);
+    let out = unlocalizeImages(html, this.path, this.docRootUrl);
     if (!this.allowed) {
-      // Blocking comes first: the vault URL itself is http on Windows.
+      // Blocking comes first: the DocRoot URL itself is http on Windows.
       const result = blockRemote(out);
       if (result.blocked) this.setBlocked(true);
       out = result.html;
     }
-    return localizeImages(out, this.path, this.vaultUrl);
+    return localizeImages(out, this.path, this.docRootUrl);
   }
 
   private setBlocked(value: boolean): void {

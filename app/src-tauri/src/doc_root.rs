@@ -1,4 +1,4 @@
-// Local vault storage: path containment, atomic writes, recursive listing, change watching and image serving.
+// Local DocRoot storage: path containment, atomic writes, recursive listing, change watching and image serving.
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher, event::ModifyKind};
 use serde::Serialize;
 use std::{
@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 const TMP_SUFFIX: &str = ".notwik-tmp";
 
 #[derive(Default)]
-pub struct VaultState {
+pub struct DocRootState {
   root: Mutex<Option<PathBuf>>,
   watcher: Mutex<Option<RecommendedWatcher>>,
 }
@@ -36,7 +36,7 @@ fn err(e: impl std::fmt::Display) -> String {
   e.to_string()
 }
 
-/// Joins a vault-relative path onto the root; only plain name components are accepted.
+/// Joins a DocRoot-relative path onto the root; only plain name components are accepted.
 pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
   if rel.starts_with(['/', '\\']) {
     return Err(format!("absolute path not allowed: {rel}"));
@@ -49,14 +49,14 @@ pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
       _ => return Err(format!("invalid path component '{part}' in '{rel}'")),
     }
   }
-  // Symlinks must not lead outside the vault: check the nearest existing ancestor.
+  // Symlinks must not lead outside the DocRoot: check the nearest existing ancestor.
   let mut probe = out.as_path();
   while !probe.exists() {
-    probe = probe.parent().ok_or_else(|| format!("path outside vault: {rel}"))?;
+    probe = probe.parent().ok_or_else(|| format!("path outside DocRoot: {rel}"))?;
   }
   let canon = probe.canonicalize().map_err(err)?;
   if !canon.starts_with(root) {
-    return Err(format!("path outside vault: {rel}"));
+    return Err(format!("path outside DocRoot: {rel}"));
   }
   Ok(out)
 }
@@ -111,7 +111,7 @@ pub fn read_text(root: &Path, rel: &str) -> Result<String, String> {
 pub fn write_text(root: &Path, rel: &str, content: &str) -> Result<(), String> {
   let target = resolve(root, rel)?;
   if target == root {
-    return Err("cannot write the vault root".into());
+    return Err("cannot write the DocRoot".into());
   }
   if let Some(parent) = target.parent() {
     fs::create_dir_all(parent).map_err(err)?;
@@ -143,7 +143,7 @@ pub fn write_new(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
   })
 }
 
-/// Content and MIME type of an image inside the vault; other files are not served to the webview.
+/// Content and MIME type of an image inside the DocRoot; other files are not served to the webview.
 pub fn read_image(root: &Path, rel: &str) -> Result<(Vec<u8>, &'static str), String> {
   let path = resolve(root, rel)?;
   let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
@@ -157,13 +157,13 @@ pub fn read_image(root: &Path, rel: &str) -> Result<(Vec<u8>, &'static str), Str
   Ok((fs::read(path).map_err(|e| format!("{rel}: {e}"))?, mime))
 }
 
-/// Handler of the 'vault:' URL scheme: '<root>/<percent-encoded vault path>'.
-pub fn serve(state: &VaultState, url_path: &str) -> tauri::http::Response<Vec<u8>> {
+/// Handler of the 'docroot:' URL scheme: '<root>/<percent-encoded DocRoot path>'.
+pub fn serve(state: &DocRootState, url_path: &str) -> tauri::http::Response<Vec<u8>> {
   let image = percent_encoding::percent_decode_str(url_path.trim_start_matches('/'))
     .decode_utf8()
     .map_err(err)
     .and_then(|rel| {
-      let root = state.root.lock().map_err(err)?.clone().ok_or("no vault open")?;
+      let root = state.root.lock().map_err(err)?.clone().ok_or("no DocRoot open")?;
       read_image(&root, &rel)
     });
   let response = tauri::http::Response::builder().header("Cache-Control", "no-store");
@@ -174,9 +174,9 @@ pub fn serve(state: &VaultState, url_path: &str) -> tauri::http::Response<Vec<u8
   .expect("static response headers")
 }
 
-/// Body = file content, header 'x-path' = percent-encoded vault path.
+/// Body = file content, header 'x-path' = percent-encoded DocRoot path.
 #[tauri::command]
-pub fn vault_write_binary(state: State<VaultState>, request: tauri::ipc::Request) -> Result<(), String> {
+pub fn doc_root_write_binary(state: State<DocRootState>, request: tauri::ipc::Request) -> Result<(), String> {
   let header = request.headers().get("x-path").ok_or("missing x-path")?.to_str().map_err(err)?;
   let path = percent_encoding::percent_decode_str(header).decode_utf8().map_err(err)?.into_owned();
   let data = match request.body() {
@@ -208,11 +208,11 @@ pub fn rename(root: &Path, from: &str, to: &str) -> Result<(), String> {
   fs::rename(&src, &dst).map_err(|e| format!("{from} → {to}: {e}"))
 }
 
-/// Resolves an existing entry that may be deleted (anything inside the vault, never the root).
+/// Resolves an existing entry that may be deleted (anything inside the DocRoot, never the root).
 pub fn removable(root: &Path, rel: &str) -> Result<PathBuf, String> {
   let target = resolve(root, rel)?;
   if target == root {
-    return Err("cannot remove the vault root".into());
+    return Err("cannot remove the DocRoot".into());
   }
   fs::symlink_metadata(&target).map_err(|e| format!("{rel}: {e}"))?;
   Ok(target)
@@ -223,12 +223,12 @@ pub fn remove(root: &Path, rel: &str) -> Result<(), String> {
   trash::delete(removable(root, rel)?).map_err(|e| format!("{rel}: {e}"))
 }
 
-fn current_root(state: &State<VaultState>) -> Result<PathBuf, String> {
-  state.root.lock().map_err(err)?.clone().ok_or_else(|| "no vault open".to_string())
+fn current_root(state: &State<DocRootState>) -> Result<PathBuf, String> {
+  state.root.lock().map_err(err)?.clone().ok_or_else(|| "no DocRoot open".to_string())
 }
 
 #[tauri::command]
-pub fn vault_open(state: State<VaultState>, root: String, create: bool) -> Result<String, String> {
+pub fn doc_root_open(state: State<DocRootState>, root: String, create: bool) -> Result<String, String> {
   let canon = open_root(&root, create)?;
   *state.watcher.lock().map_err(err)? = None;
   *state.root.lock().map_err(err)? = Some(canon.clone());
@@ -236,38 +236,38 @@ pub fn vault_open(state: State<VaultState>, root: String, create: bool) -> Resul
 }
 
 #[tauri::command]
-pub fn vault_list(state: State<VaultState>) -> Result<Vec<Entry>, String> {
+pub fn doc_root_list(state: State<DocRootState>) -> Result<Vec<Entry>, String> {
   list_all(&current_root(&state)?)
 }
 
 #[tauri::command]
-pub fn vault_read(state: State<VaultState>, path: String) -> Result<String, String> {
+pub fn doc_root_read(state: State<DocRootState>, path: String) -> Result<String, String> {
   read_text(&current_root(&state)?, &path)
 }
 
 #[tauri::command]
-pub fn vault_write(state: State<VaultState>, path: String, content: String) -> Result<(), String> {
+pub fn doc_root_write(state: State<DocRootState>, path: String, content: String) -> Result<(), String> {
   write_text(&current_root(&state)?, &path, &content)
 }
 
 #[tauri::command]
-pub fn vault_mkdir(state: State<VaultState>, path: String) -> Result<(), String> {
+pub fn doc_root_mkdir(state: State<DocRootState>, path: String) -> Result<(), String> {
   mkdir(&current_root(&state)?, &path)
 }
 
 #[tauri::command]
-pub fn vault_rename(state: State<VaultState>, from: String, to: String) -> Result<(), String> {
+pub fn doc_root_rename(state: State<DocRootState>, from: String, to: String) -> Result<(), String> {
   rename(&current_root(&state)?, &from, &to)
 }
 
 #[tauri::command]
-pub fn vault_remove(state: State<VaultState>, path: String) -> Result<(), String> {
+pub fn doc_root_remove(state: State<DocRootState>, path: String) -> Result<(), String> {
   remove(&current_root(&state)?, &path)
 }
 
-/// Starts watching the open vault; changes are emitted as "vault-change" events.
+/// Starts watching the open DocRoot; changes are emitted as "doc-root-change" events.
 #[tauri::command]
-pub fn vault_watch(app: AppHandle, state: State<VaultState>) -> Result<(), String> {
+pub fn doc_root_watch(app: AppHandle, state: State<DocRootState>) -> Result<(), String> {
   let root = current_root(&state)?;
   let event_root = root.clone();
   let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
@@ -290,7 +290,7 @@ pub fn vault_watch(app: AppHandle, state: State<VaultState>) -> Result<(), Strin
       .filter_map(|p| to_rel(&event_root, p))
       .collect();
     if !paths.is_empty() {
-      let _ = app.emit("vault-change", Change { kind, paths });
+      let _ = app.emit("doc-root-change", Change { kind, paths });
     }
   })
   .map_err(err)?;
@@ -300,7 +300,7 @@ pub fn vault_watch(app: AppHandle, state: State<VaultState>) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub fn vault_unwatch(state: State<VaultState>) -> Result<(), String> {
+pub fn doc_root_unwatch(state: State<DocRootState>) -> Result<(), String> {
   *state.watcher.lock().map_err(err)? = None;
   Ok(())
 }
@@ -309,15 +309,15 @@ pub fn vault_unwatch(state: State<VaultState>) -> Result<(), String> {
 mod tests {
   use super::*;
 
-  fn vault() -> (tempfile::TempDir, PathBuf) {
+  fn doc_root() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let root = open_root(dir.path().to_str().unwrap(), false).unwrap();
     (dir, root)
   }
 
   #[test]
-  fn rejects_paths_outside_the_vault() {
-    let (_d, root) = vault();
+  fn rejects_paths_outside_the_doc_root() {
+    let (_d, root) = doc_root();
     for bad in ["../x", "a/../../x", "/etc/passwd", "C:/x", "a/C:x"] {
       assert!(resolve(&root, bad).is_err(), "{bad}");
     }
@@ -327,7 +327,7 @@ mod tests {
   #[cfg(unix)]
   #[test]
   fn rejects_symlink_escape() {
-    let (_d, root) = vault();
+    let (_d, root) = doc_root();
     let outside = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink(outside.path(), root.join("link")).unwrap();
     assert!(resolve(&root, "link/secret.txt").is_err());
@@ -335,7 +335,7 @@ mod tests {
 
   #[test]
   fn binary_files_are_created_once_and_only_images_are_served() {
-    let (_d, root) = vault();
+    let (_d, root) = doc_root();
     write_new(&root, "n.assets/a.PNG", &[1, 2]).unwrap();
     assert!(write_new(&root, "n.assets/a.PNG", &[3]).is_err());
     assert_eq!(read_image(&root, "n.assets/a.PNG").unwrap(), (vec![1, 2], "image/png"));
@@ -347,7 +347,7 @@ mod tests {
 
   #[test]
   fn write_read_list_rename_remove() {
-    let (_d, root) = vault();
+    let (_d, root) = doc_root();
     write_text(&root, "dir/Note.html", "<p>x</p>").unwrap();
     assert_eq!(read_text(&root, "dir/Note.html").unwrap(), "<p>x</p>");
     write_text(&root, "dir/Note.html", "<p>y</p>").unwrap();

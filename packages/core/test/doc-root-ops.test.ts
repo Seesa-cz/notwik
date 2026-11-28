@@ -13,7 +13,7 @@ describe('buildTree', () => {
   });
 });
 
-describe('vault operations', () => {
+describe('DocRoot operations', () => {
   it('creates notes with a free file name and the given title', async () => {
     const s = new MemoryStorage({ 'd/Plan.html': 'x' });
     const path = await createNote(s, 'd', 'plan');

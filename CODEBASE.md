@@ -20,10 +20,10 @@ notwik/
 │       │   ├── sanitize.ts           # DOMPurify config (spec T2 §6)
 │       │   ├── normalize.ts          # Canonical DOM form + line diff for loss detection
 │       │   ├── meta.ts               # <title> / <meta name=keywords> read+write in head, new note skeleton
-│       │   ├── paths.ts              # Vault-relative paths, OneDrive/Windows name rules, unique names, assets dir
+│       │   ├── paths.ts              # DocRoot-relative paths, OneDrive/Windows name rules, unique names, assets dir
 │       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch)
 │       │   ├── tree.ts               # Folder/note tree from a flat listing
-│       │   ├── vault-ops.ts          # Create/rename/move notes and folders with validation
+│       │   ├── doc-root-ops.ts       # Create/rename/move notes and folders with validation
 │       │   ├── session.ts            # Open note state: dirty, tags, save, external changes and conflicts
 │       │   ├── remote.ts             # Block / restore remote resource URLs
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
@@ -37,7 +37,7 @@ notwik/
 │           ├── paths.test.ts         # path normalization, name validation, file names from titles
 │           ├── sanitize.test.ts      # active content removed, foreign HTML/SVG kept
 │           ├── normalize.test.ts     # canonicalization and diff
-│           ├── vault-ops.test.ts     # tree and create/rename/move
+│           ├── doc-root-ops.test.ts  # tree and create/rename/move
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           ├── links.test.ts         # href resolving, rewriting, index
@@ -72,7 +72,7 @@ notwik/
 │   │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
 │   │   │   └── Dialog.svelte         # Prompt / confirmation modal
 │   │   └── storage/
-│   │       └── local-fs.ts           # LocalFsStorage: Storage over vault_* Tauri commands + vault-change events
+│   │       └── local-fs.ts           # LocalFsStorage: Storage over doc_root_* Tauri commands + doc-root-change events
 │   └── src-tauri/
 │       ├── Cargo.toml                # Crate notwik (lib notwik_lib)
 │       ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD), CSP
@@ -81,10 +81,10 @@ notwik/
 │       └── src/
 │           ├── main.rs               # Binary entry
 │           ├── lib.rs                # Plugin and command registration; self-test commands
-│           ├── settings.rs           # Remembered vault in the app config dir
+│           ├── settings.rs           # Remembered DocRoot in the app config dir
 │           ├── index_cache.rs        # Search index cache in the app cache dir
 │           ├── dropped.rs            # Reads a dropped image file (images only)
-│           └── vault.rs              # vault_* commands and 'vault:' image scheme: containment, atomic write, watcher; tests
+│           └── doc_root.rs           # doc_root_* commands and 'docroot:' image scheme: containment, atomic write, watcher; tests
 └── spike/
     └── editor-roundtrip/             # T3 spike: TipTap vs HugeRTE (reference until V1, D13); own package.json, not a workspace
 ```
@@ -97,12 +97,12 @@ notwik/
 | `npm install` | Install all workspaces |
 | `npm run typecheck` | `tsc` in every workspace, `svelte-check` in app (TypeScript 6) |
 | `npm test` | vitest in packages/core |
-| `cd app/src-tauri && cargo test` | Rust unit tests (vault path containment, file ops) |
+| `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
-| `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.vault-<ts>`; prints JSON, exit 0 = pass |
+| `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
 | `cd spike/editor-roundtrip && npm test` | Spike browser round-trip tests (Chromium + WebKit) |
 
 ## Module Responsibilities
@@ -127,11 +127,11 @@ notwik/
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
 | `app/src/ui/TagBar.svelte` | Edit tags of the open note |
-| `packages/core/src/storage.ts` | `Storage` interface of a vault (local FS implementation in the app) |
+| `packages/core/src/storage.ts` | `Storage` interface of a DocRoot (local FS implementation in the app) |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
-| `app/src-tauri/src/vault.rs` | Vault root state, `resolve` (no `..`, absolute, drive or symlink escape), atomic `write_text`, delete to OS trash, watcher → `vault-change` (access events ignored) |
+| `app/src-tauri/src/doc_root.rs` | DocRoot state, `resolve` (no `..`, absolute, drive or symlink escape), atomic `write_text`, delete to OS trash, watcher → `doc-root-change` (access events ignored) |
 | `packages/core/src/tree.ts` | `buildTree` — folders and notes; hides dot entries and `.assets` |
-| `packages/core/src/vault-ops.ts` | `createNote`, `createFolder`, `renameEntry`, `moveEntry`, `remapPath` |
+| `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `renameEntry`, `moveEntry`, `remapPath` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently |
 | `app/src/main.ts` | Chooses UI or self-test |
 | `app/src/App.svelte` | UI state; autosave; serializes file operations and watcher events |
@@ -140,9 +140,9 @@ notwik/
 | `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop |
 | `app/src/ui/Dialog.svelte` | Modal prompt and confirmation |
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
-| `app/src-tauri/src/index_cache.rs` | `index-<hash of vault>.json` in the app cache dir |
+| `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search and tag filter |
-| `app/src-tauri/src/settings.rs` | `settings.json` with the last vault |
+| `app/src-tauri/src/settings.rs` | `settings.json` with the last DocRoot |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
@@ -153,22 +153,22 @@ notwik/
 | `@notwik/core` | `splitNote(src): NoteParts`, `joinNote(parts): string`, `sanitizeBody(html): string`, `canonical(html): string[]`, `diffLines(a, b): string[]`, `diffHtml(a, b): string[]` |
 | `NoteParts` | `{ prefix: string; body: string; suffix: string }` |
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?)` |
-| `@notwik/core` paths | `normalizeVaultPath`, `joinVaultPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, vaultRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `isNotePath`, `assetsDirFor` |
+| `@notwik/core` paths | `normalizeDocRootPath`, `joinDocRootPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, docRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `isNotePath`, `assetsDirFor` |
 | `Storage` | `list()`, `readText(p)`, `writeText(p, s)`, `writeBinary(p, bytes)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries)`, `serialize`, `restore`, `search(query, tags)`, `tags`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
-| Index cache commands | `index_load(vault) -> string or null`, `index_save(vault, data)` |
-| Settings commands | `settings_vault() -> path or null`, `settings_set_vault(path)` |
+| Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
+| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
-| Vault commands | `vault_open(root, create) -> canonical root`, `vault_list() -> Entry[]`, `vault_read(path)`, `vault_write(path, content)`, `vault_write_binary(raw body, header x-path)`, `vault_mkdir(path)`, `vault_rename(from, to)`, `vault_remove(path)`, `vault_watch()`, `vault_unwatch()`; event `vault-change {kind, paths}`; URL scheme `vault://localhost/<encoded path>` (images only) |
+| DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 
 ## How to Add X
 
 | Task | Steps |
 |------|-------|
 | Core function | Add to `packages/core/src/<module>.ts`, export from `src/index.ts`, test in `test/<module>.test.ts` |
-| Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `vault.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
-| Storage backend | Implement `Storage` from `@notwik/core`; vault-relative '/' paths, validate with `normalizeVaultPath` |
+| Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
+| Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
 | UI text | Add to `app/src/i18n/cs.ts`; never inline in components |
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |
 | Windows build | Clone repo to a Windows-local folder, `npm ci`, `npm run tauri -- build --debug --no-bundle` (do not share node_modules with WSL) |

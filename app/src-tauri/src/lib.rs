@@ -2,7 +2,7 @@
 mod dropped;
 mod index_cache;
 mod settings;
-mod vault;
+mod doc_root;
 
 use std::{env, fs};
 use tauri::Manager;
@@ -45,8 +45,8 @@ pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
-    .manage(vault::VaultState::default())
-    .register_uri_scheme_protocol("vault", |ctx, request| vault::serve(&ctx.app_handle().state(), request.uri().path()))
+    .manage(doc_root::DocRootState::default())
+    .register_uri_scheme_protocol("docroot", |ctx, request| doc_root::serve(&ctx.app_handle().state(), request.uri().path()))
     .invoke_handler(tauri::generate_handler![
       load_note,
       read_note,
@@ -55,18 +55,18 @@ pub fn run() {
       dropped::read_dropped_image,
       index_cache::index_load,
       index_cache::index_save,
-      settings::settings_vault,
-      settings::settings_set_vault,
-      vault::vault_open,
-      vault::vault_list,
-      vault::vault_read,
-      vault::vault_write,
-      vault::vault_write_binary,
-      vault::vault_mkdir,
-      vault::vault_rename,
-      vault::vault_remove,
-      vault::vault_watch,
-      vault::vault_unwatch,
+      settings::settings_doc_root,
+      settings::settings_set_doc_root,
+      doc_root::doc_root_open,
+      doc_root::doc_root_list,
+      doc_root::doc_root_read,
+      doc_root::doc_root_write,
+      doc_root::doc_root_write_binary,
+      doc_root::doc_root_mkdir,
+      doc_root::doc_root_rename,
+      doc_root::doc_root_remove,
+      doc_root::doc_root_watch,
+      doc_root::doc_root_unwatch,
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

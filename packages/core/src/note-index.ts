@@ -12,7 +12,7 @@ const CACHE_VERSION = 1;
 interface Indexed extends SearchDocument {
   stamp: string;
   links: { href: string; target: string }[];
-  /** Vault paths of referenced images. */
+  /** DocRoot paths of referenced images. */
   images: string[];
 }
 

@@ -1,11 +1,11 @@
 // Czech UI strings (D15). All user-visible text lives here.
-import { LinkUpdateError, VaultOpError } from '@notwik/core';
+import { LinkUpdateError, DocRootOpError } from '@notwik/core';
 
 export const t = {
-  chooseVault: 'Vybrat vault…',
-  noVault: 'Vyberte složku, ve které budou poznámky.',
+  chooseDocRoot: 'Vybrat DocRoot…',
+  noDocRoot: 'Vyberte složku, ve které budou poznámky.',
   noNote: 'Vyberte poznámku ve stromu nebo vytvořte novou.',
-  vaultUnavailable: (path: string) => `Poslední vault nelze otevřít: ${path}`,
+  docRootUnavailable: (path: string) => `Poslední DocRoot nelze otevřít: ${path}`,
   newNote: 'Nová poznámka',
   newFolder: 'Nová složka',
   rename: 'Přejmenovat',
@@ -16,7 +16,7 @@ export const t = {
   ok: 'OK',
   cancel: 'Zrušit',
   close: 'Zavřít',
-  emptyVault: 'Vault je prázdný.',
+  emptyDocRoot: 'DocRoot je prázdný.',
   noteTitle: 'Název poznámky',
   folderName: 'Název složky',
   newName: 'Nový název',
@@ -62,7 +62,7 @@ const NAME_REASONS: Record<string, string> = {
 
 export function errorText(e: unknown): string {
   if (e instanceof LinkUpdateError) return `Odkazy se nepodařilo upravit v: ${e.paths.join(', ')}`;
-  if (e instanceof VaultOpError) {
+  if (e instanceof DocRootOpError) {
     switch (e.code) {
       case 'invalid-name': return NAME_REASONS[e.detail] ?? e.detail;
       case 'hidden-name': return 'Název nesmí začínat tečkou; složka nesmí končit na „.assets“.';

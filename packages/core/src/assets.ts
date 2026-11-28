@@ -1,25 +1,25 @@
 // Raster images of a note in '<note>.assets/' (D2) and their display URLs inside the editor.
 import { relativeHref, resolveHref } from './links';
-import { assetsDirFor, dirname, fileStemFromTitle, joinVaultPath, basename, uniqueName } from './paths';
+import { assetsDirFor, dirname, fileStemFromTitle, joinDocRootPath, basename, uniqueName } from './paths';
 import type { Storage } from './storage';
 
 const EXT_BY_TYPE: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 export const isRasterType = (mime: string): boolean => mime in EXT_BY_TYPE;
 
-/** Stores an image under a free name in the note's assets folder. Returns the vault path. */
+/** Stores an image under a free name in the note's assets folder. Returns the DocRoot path. */
 export async function addAsset(storage: Storage, notePath: string, fileName: string, mime: string, data: Uint8Array): Promise<string> {
   const ext = EXT_BY_TYPE[mime];
   if (!ext) throw new Error(`unsupported image type: ${mime}`);
   const dir = assetsDirFor(notePath);
   const stem = fileStemFromTitle(fileName.replace(/\.[^.]*$/, '').replace(/^\.+/, '') || 'image');
   const taken = (await storage.list()).filter((e) => dirname(e.path) === dir).map((e) => basename(e.path));
-  const path = joinVaultPath(dir, uniqueName(`${stem}.${ext}`, taken));
+  const path = joinDocRootPath(dir, uniqueName(`${stem}.${ext}`, taken));
   await storage.writeBinary(path, data);
   return path;
 }
 
-/** `root` is the webview URL serving the vault root, ending with '/'. */
+/** `root` is the webview URL serving the DocRoot, ending with '/'. */
 function noteBase(notePath: string, root: string): string {
   return root + dirname(notePath).split('/').filter(Boolean).map((s) => `${encodeURIComponent(s)}/`).join('');
 }
