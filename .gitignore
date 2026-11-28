@@ -29,3 +29,6 @@ Thumbs.db
 test-results/
 playwright-report/
 spike/*/report/
+
+# Local test notes
+__vault/
