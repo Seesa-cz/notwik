@@ -1,26 +1,27 @@
 <!-- Main window: DocRoot tree on the left, HugeRTE editor on the right. -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import {
-    NoteIndex, NoteSession, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
+    NoteIndex, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
-  import { NoteEditor } from './editor/note-editor';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { errorText, t } from './i18n/cs';
   import { LocalFsStorage } from './storage/local-fs';
+  import { Tab } from './tab';
   import Dialog from './ui/Dialog.svelte';
   import LinkDialog from './ui/LinkDialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
+  import TabBar, { type TabView } from './ui/TabBar.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
   /** Quiet time after the last change before the note is saved (D12). */
@@ -29,9 +30,11 @@
   interface Question { message: string; value?: string; confirmLabel: string; done: (result: string | null) => void }
 
   let storage: LocalFsStorage | null = null;
-  let session: NoteSession | null = null;
-  let editor: Editor | null = null;
-  const noteEditor = new NoteEditor(() => (blocked = noteEditor.blocked), convertFileSrc('', 'docroot'));
+  const docRootUrl = convertFileSrc('', 'docroot');
+  let lastTabId = 0;
+  /** Tabs state as last written to the settings; nothing is written while tabs are being restored or closed. */
+  let storedTabs = '';
+  let keepStoredTabs = false;
   let unwatch: (() => void) | null = null;
   let dragged: TreeNode | null = null;
   let noteIndex = new NoteIndex();
@@ -42,6 +45,9 @@
   let tree = $derived(buildTree(entries));
   let selected = $state.raw<TreeNode | null>(null);
   const expanded = new SvelteSet<string>();
+  let tabs = $state.raw<Tab[]>([]);
+  let activeId = $state<number | null>(null);
+  let tabViews = $state.raw<TabView[]>([]);
   let openPath = $state<string | null>(null);
   let dirty = $state(false);
   let conflict = $state<Conflict>(null);
@@ -69,10 +75,19 @@
   });
   let question = $state.raw<Question | null>(null);
 
+  const activeTab = () => tabs.find((tab) => tab.id === activeId) ?? null;
+  const fileTitle = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
+
+  /** Copies the state of the tabs and of the active note into what the window shows. */
   function sync() {
+    const session = activeTab()?.session;
+    tabViews = tabs.map(({ id, session: s }) => ({
+      id, path: s.path ?? '', title: fileTitle(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
+    }));
     openPath = session?.path ?? null;
     dirty = session?.dirty ?? false;
     conflict = session?.conflict ?? null;
+    blocked = activeTab()?.noteEditor.blocked ?? false;
     tags = session?.tags ?? [];
     canTag = session?.canTag ?? false;
     properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
@@ -81,27 +96,146 @@
     orphans = openPath ? noteIndex.orphans(openPath) : [];
   }
 
+  /** Remembers the open notes of this DocRoot for the next start. */
+  function storeTabs() {
+    if (!storage || keepStoredTabs) return;
+    const paths = tabs.flatMap((tab) => tab.session.path ?? []);
+    const state = { docRoot: storage.root, tabs: paths, active: activeTab()?.session.path ?? null };
+    const next = JSON.stringify(state);
+    if (next === storedTabs) return;
+    storedTabs = next;
+    void invoke('settings_set_tabs', state).catch((e) => (message = errorText(e)));
+  }
+
+  /** The tree selection follows the shown note, so that rename and delete act on it. */
+  function selectNote(path: string) {
+    reveal(path);
+    selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
+  }
+
+  async function activate(tab: Tab, focus = false) {
+    activeId = tab.id;
+    if (tab.session.path) selectNote(tab.session.path);
+    sync();
+    storeTabs();
+    if (!focus) return;
+    // A hidden editor cannot take the focus.
+    await tick();
+    tab.editor?.focus();
+  }
+
+  /** Removes a tab without saving; the neighbour becomes active. */
+  function dropTab(tab: Tab) {
+    const at = tabs.indexOf(tab);
+    if (at < 0) return;
+    tab.dispose();
+    tabs = tabs.filter((t) => t !== tab);
+    if (activeId !== tab.id) return;
+    const next = tabs[Math.min(at, tabs.length - 1)];
+    activeId = null;
+    if (next) void activate(next);
+  }
+
+  /** A session closes itself when its clean note disappears. */
+  function dropClosed() {
+    for (const tab of tabs) {
+      if (!tab.session.path) dropTab(tab);
+    }
+  }
+
+  /** Opens a note: an already open one is only activated; otherwise in the active or in a new tab. */
+  async function openNote(path: string, newTab = false) {
+    const open = tabs.find((tab) => tab.session.path === path);
+    if (open) {
+      await activate(open);
+      return;
+    }
+    const current = activeTab();
+    if (current && !newTab) {
+      if (!(await current.session.open(path))) {
+        message = t.resolveFirst;
+        return;
+      }
+    } else {
+      const tab: Tab = new Tab(++lastTabId, storage!, docRootUrl, () => sync());
+      tabs = [...tabs, tab];
+      const previous = activeId;
+      activeId = tab.id;
+      try {
+        await tab.ready;
+        await tab.session.open(path);
+      } catch (e) {
+        activeId = previous;
+        dropTab(tab);
+        throw e;
+      }
+    }
+    message = null;
+  }
+
+  async function closeTab(id: number) {
+    await run(async () => {
+      const tab = tabs.find((t) => t.id === id);
+      if (!tab) return;
+      clearTimeout(tab.autosave);
+      // Typing may continue while a write is in progress.
+      do {
+        if (!(await tab.session.save())) {
+          await activate(tab);
+          message = t.resolveFirst;
+          return;
+        }
+      } while (tab.session.dirty);
+      const wasActive = tab.id === activeId;
+      dropTab(tab);
+      const next = activeTab();
+      if (wasActive && next) await activate(next, true);
+    });
+  }
+
+  function cycleTab(step: 1 | -1) {
+    if (tabs.length < 2) return;
+    const at = tabs.findIndex((tab) => tab.id === activeId);
+    void activate(tabs[(at + step + tabs.length) % tabs.length], true);
+  }
+
+  /** Saves every tab; the first one that cannot be saved is shown. */
+  async function saveTabs(which: Tab[] = tabs): Promise<boolean> {
+    for (const tab of which) {
+      if (!(await tab.session.save())) {
+        await activate(tab);
+        message = t.resolveFirst;
+        return false;
+      }
+    }
+    return true;
+  }
+
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
-  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The note was edited: refresh the status soon and save after a quiet period. */
-  function changed() {
+  /** The note in a tab was edited: refresh the status soon and save it after a quiet period. */
+  function changed(tab: Tab) {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(sync, 150);
-    clearTimeout(autosaveTimer);
-    // A conflict is shown by the banner; no message is needed here.
-    autosaveTimer = setTimeout(() => void run(async () => { await session?.save(); }), AUTOSAVE_MS);
+    clearTimeout(tab.autosave);
+    // A conflict is shown by the tab and the banner; no message is needed here.
+    tab.autosave = setTimeout(() => void run(async () => { await tab.session.save(); }), AUTOSAVE_MS);
   }
 
-  function changeTags(next: string[]) {
-    session!.setTags(next);
+  // The panel passes the id of its own tab: a field may report its value while another tab is being shown.
+  function changeTags(id: number, next: string[]) {
+    const tab = tabs.find((t) => t.id === id);
+    if (!tab) return;
+    tab.session.setTags(next);
     sync();
-    changed();
+    changed(tab);
   }
 
-  function changeProperty(name: 'author' | 'status', value: string) {
-    session!.setProperty(name, value);
+  function changeProperty(id: number, name: 'author' | 'status', value: string) {
+    const tab = tabs.find((t) => t.id === id);
+    if (!tab) return;
+    tab.session.setProperty(name, value);
     sync();
-    changed();
+    changed(tab);
   }
 
   /** The author field was left or confirmed. */
@@ -122,7 +256,9 @@
         message = errorText(e);
         return undefined;
       } finally {
+        dropClosed();
         sync();
+        storeTabs();
       }
     });
     chain = next;
@@ -160,27 +296,35 @@
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => void run(async () => {
       await refresh();
-      await session!.checkExternal();
+      for (const tab of tabs) await tab.session.checkExternal();
     }), 200);
   }
 
-  async function saveOpen(): Promise<boolean> {
-    const saved = await session!.save();
-    if (!saved) message = t.resolveFirst;
-    return saved;
+  async function restoreTabs() {
+    const stored = await invoke<{ tabs: string[]; active: string | null }>('settings_tabs', { docRoot: storage!.root });
+    const present = new Set(entries.map((e) => e.path));
+    for (const path of stored.tabs.filter((p) => present.has(p))) {
+      try {
+        await openNote(path, true);
+      } catch (e) {
+        message = errorText(e);
+      }
+    }
+    const active = tabs.find((tab) => tab.session.path === stored.active) ?? tabs[0];
+    if (active) await activate(active);
   }
 
   async function openDocRoot(root: string) {
-    if (session && !(await saveOpen())) return;
+    if (!(await saveTabs())) return;
     const next = await LocalFsStorage.open(root);
     unwatch?.();
+    keepStoredTabs = true;
+    for (const tab of [...tabs]) dropTab(tab);
     storage = next;
     noteIndex = new NoteIndex();
     noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
     query = '';
     tagFilter = [];
-    session = new NoteSession(next, noteEditor);
-    noteEditor.load('', '');
     docRoot = next.root;
     selected = null;
     expanded.clear();
@@ -188,6 +332,11 @@
     await refresh();
     unwatch = await next.watch(onDocRootChange);
     await invoke('settings_set_doc_root', { path: next.root });
+    try {
+      await restoreTabs();
+    } finally {
+      keepStoredTabs = false;
+    }
   }
 
   async function chooseDocRoot() {
@@ -201,23 +350,17 @@
     for (let dir = dirname(path); dir; dir = dirname(dir)) expanded.add(dir);
   }
 
-  async function openNote(path: string) {
-    if (!(await session!.open(path))) message = t.resolveFirst;
-    else message = null;
-  }
-
   async function newNote() {
     const dir = targetDir();
     const title = await ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
     if (title === null) return;
     await run(async () => {
-      if (!(await saveOpen())) return;
       const path = await createNote(storage!, dir, title.trim() || t.untitled, defaultAuthor);
       await refresh();
-      reveal(path);
-      selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
       await openNote(path);
-      editor!.focus();
+      selectNote(path);
+      await tick();
+      activeTab()?.editor?.focus();
     });
   }
 
@@ -241,9 +384,11 @@
     } catch (e) {
       linkError = e;
     }
-    await session!.renamed(node.path, to);
-    // The open note may link to the moved one.
-    await session!.checkExternal();
+    for (const tab of tabs) {
+      await tab.session.renamed(node.path, to);
+      // An open note may link to the moved one.
+      await tab.session.checkExternal();
+    }
     if (linkError) message = errorText(linkError);
     for (const dir of [...expanded]) {
       const next = remapPath(dir, node.path, to);
@@ -261,14 +406,14 @@
     const name = await ask({ message: t.newName, value: current, confirmLabel: t.rename });
     if (name === null || name === current) return;
     await run(async () => {
-      if (!(await saveOpen())) return;
+      if (!(await saveTabs())) return;
       await relocated(node, await renameEntry(storage!, node.path, node.kind, name));
     });
   }
 
   async function move(node: TreeNode, dir: string) {
     await run(async () => {
-      if (!(await saveOpen())) return;
+      if (!(await saveTabs())) return;
       const to = await moveEntry(storage!, node.path, dir);
       if (to !== node.path) await relocated(node, to);
     });
@@ -282,11 +427,11 @@
     const text = node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets);
     if ((await ask({ message: text, confirmLabel: t.delete })) === null) return;
     await run(async () => {
-      const affectsOpen = session!.path !== null && remapPath(session!.path, node.path, '') !== session!.path;
+      const affected = tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
       // Saving first puts the latest content into the trash.
-      if (affectsOpen && !(await saveOpen())) return;
+      if (!(await saveTabs(affected))) return;
       await removeEntry(storage!, node.path, node.kind);
-      if (affectsOpen) session!.close();
+      for (const tab of affected) dropTab(tab);
       await refresh();
     });
   }
@@ -297,22 +442,23 @@
     });
   }
 
-  async function insertNoteLink() {
-    const from = openPath;
+  async function insertNoteLink(tab: Tab) {
+    const from = tab.session.path;
     if (!from) return;
-    const bookmark = editor!.selection.getBookmark(2, true);
+    const editor = tab.editor!;
+    const bookmark = editor.selection.getBookmark(2, true);
     const note = await pickNote();
-    // The open note may have changed while the dialog was up.
-    if (session!.path !== from) return;
-    editor!.focus();
-    editor!.selection.moveToBookmark(bookmark);
+    // The note may have been closed or replaced while the dialog was up.
+    if (!tabs.includes(tab) || tab.session.path !== from) return;
+    editor.focus();
+    editor.selection.moveToBookmark(bookmark);
     if (!note) return;
-    insertLink(editor!, relativeHref(from, note.path), note.title);
-    changed();
+    insertLink(editor, relativeHref(from, note.path), note.title);
+    changed(tab);
   }
 
-  async function saveImage(file: File): Promise<string | null> {
-    const note = openPath;
+  async function saveImage(tab: Tab, file: File): Promise<string | null> {
+    const note = tab.session.path;
     if (!note) return null;
     const src = await run(async () => {
       const asset = await addAsset(storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
@@ -320,7 +466,7 @@
       return relativeHref(note, asset);
     });
     // Another note may have been opened while the file was being written.
-    return src !== undefined && session!.path === note ? src : null;
+    return src !== undefined && tabs.includes(tab) && tab.session.path === note ? src : null;
   }
 
   async function readImageFile(uri: string): Promise<File | null> {
@@ -336,27 +482,31 @@
     }
   }
 
-  function showNote(path: string) {
-    reveal(path);
-    selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
-    void run(() => openNote(path));
+  function showNote(path: string, newTab = false) {
+    void run(async () => {
+      await openNote(path, newTab);
+      if (activeTab()?.session.path === path) selectNote(path);
+    });
   }
 
-  function followLink(href: string) {
+  /** Links in the text are followed with Ctrl+click, which opens a new tab. */
+  function followLink(tab: Tab, href: string) {
     if (href.startsWith('#')) {
       const id = href.slice(1);
-      (editor!.getDoc().getElementById(id) ?? editor!.getDoc().getElementsByName(id)[0])?.scrollIntoView();
+      const doc = tab.editor!.getDoc();
+      (doc.getElementById(id) ?? doc.getElementsByName(id)[0])?.scrollIntoView();
       return;
     }
     if (/^(https?|mailto):/i.test(href)) {
       void openUrl(href).catch((e) => (message = errorText(e)));
       return;
     }
-    const target = openPath ? resolveHref(openPath, href) : null;
+    const from = tab.session.path;
+    const target = from ? resolveHref(from, href) : null;
     if (!target) message = t.linkUnsupported(href);
     else if (!entries.some((e) => e.path === target.path)) message = t.linkMissing(target.path);
     else if (!isNotePath(target.path)) message = t.linkNotNote(target.path);
-    else showNote(target.path);
+    else showNote(target.path, true);
   }
 
   function focusSearch() {
@@ -366,12 +516,16 @@
   }
 
   function save() {
-    void run(async () => { if (await saveOpen()) message = null; });
+    void run(async () => {
+      const tab = activeTab();
+      if (tab && (await saveTabs([tab]))) message = null;
+    });
   }
 
   async function saveCopy() {
     await run(async () => {
-      const path = session!.path!;
+      const session = activeTab()!.session;
+      const path = session.path!;
       const dir = dirname(path);
       const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
       const d = new Date();
@@ -379,7 +533,7 @@
       const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
       const taken = (await storage!.list()).filter((e) => dirname(e.path) === dir).map((e) => e.path.slice(e.path.lastIndexOf('/') + 1));
       const copy = joinDocRootPath(dir, uniqueName(`${stem} ${t.conflictCopySuffix(stamp)}.html`, taken));
-      await session!.saveAs(copy);
+      await session.saveAs(copy);
       await refresh();
       reveal(copy);
       message = null;
@@ -388,19 +542,19 @@
 
   function resolve(how: 'discard' | 'overwrite') {
     void run(async () => {
-      await session![how]();
+      await activeTab()?.session[how]();
       await refresh();
       message = null;
     });
   }
 
   const actions: TreeActions = {
-    select(node) {
+    select(node, newTab) {
       selected = node;
       if (node.kind === 'dir') {
         if (!expanded.delete(node.path)) expanded.add(node.path);
       } else {
-        void run(() => openNote(node.path));
+        void run(() => openNote(node.path, newTab));
       }
     },
     dragStart(node) { dragged = node; },
@@ -412,14 +566,14 @@
   };
 
   function onKey(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-      e.preventDefault();
-      focusSearch();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-      e.preventDefault();
-      if (session) save();
-    }
+    if (question || linkChoice || !(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (e.shiftKey && key === 'f') focusSearch();
+    else if (key === 's') save();
+    else if (key === 'w' && activeId !== null) void closeTab(activeId);
+    else if (key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
+    else return;
+    e.preventDefault();
   }
 
   function treeKey(e: KeyboardEvent) {
@@ -427,34 +581,43 @@
     if (e.key === 'Delete') void remove();
   }
 
-  function mountEditor(target: HTMLElement) {
+  function mountEditor(target: HTMLElement, tab: Tab) {
     void (async () => {
-      editor = await createHugeRte(target.appendChild(document.createElement('div')), {
+      const editor = await createHugeRte(target.appendChild(document.createElement('div')), {
         height: '100%',
-        paste: (html) => noteEditor.paste(html),
+        paste: (html) => tab.noteEditor.paste(html),
         checklistLabel: t.checklist,
-        placeholder: { label: t.loadRemote, load: () => noteEditor.allowRemote() },
-        images: { save: saveImage, read: readImageFile },
-        links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(), follow: followLink },
+        placeholder: { label: t.loadRemote, load: () => tab.noteEditor.allowRemote() },
+        images: { save: (file) => saveImage(tab, file), read: readImageFile },
+        links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(tab), follow: (href) => followLink(tab, href) },
       });
-      noteEditor.attach(editor);
       editor.addShortcut('ctrl+s', t.save, save);
       editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); focusSearch(); });
-      editor.on('input change undo redo ExecCommand AddUndo', changed);
-      defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
-      const remembered = await invoke<string | null>('settings_doc_root');
-      if (remembered) {
-        await run(() => openDocRoot(remembered));
-        if (!storage) message = `${t.docRootUnavailable(remembered)} (${message})`;
-      }
-      ready = true;
-    })();
+      // Keys pressed in the editor frame do not reach the window.
+      editor.on('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab')) onKey(e);
+      });
+      editor.on('input change undo redo ExecCommand AddUndo', () => changed(tab));
+      tab.attach(editor);
+    })().catch((e) => (message = errorText(e)));
+  }
+
+  async function start() {
+    defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
+    const remembered = await invoke<string | null>('settings_doc_root');
+    if (remembered) {
+      await run(() => openDocRoot(remembered));
+      if (!storage) message = `${t.docRootUnavailable(remembered)} (${message})`;
+    }
+    ready = true;
   }
 
   onMount(() => {
+    void start().catch((e) => (message = errorText(e)));
     // Leaving unsaved text behind is not allowed; a conflict has to be resolved first.
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
-      if (session && !(await run(saveOpen))) event.preventDefault();
+      if (!(await run(() => saveTabs()))) event.preventDefault();
     });
     return () => { void closing.then((off) => off()); unwatch?.(); };
   });
@@ -491,19 +654,23 @@
     </div>
   </aside>
   <main>
+    {#if tabViews.length}
+      <TabBar tabs={tabViews} active={activeId} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} />
+    {/if}
     <div class="bar">
       <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
       <span class="status">{openPath ? `${openPath} — ${dirty ? t.unsaved : t.saved}` : ''}</span>
     </div>
     {#if openPath && canTag}
-      {#key openPath}
-        <PropertiesPanel bind:open={propertiesOpen} {properties} {tags} {statuses} {changeTags} change={changeProperty} {authorEntered} />
-      {/key}
+      {#each [{ id: activeId!, path: openPath }] as shown (`${shown.id}:${shown.path}`)}
+        <PropertiesPanel bind:open={propertiesOpen} {properties} {tags} {statuses}
+          changeTags={(next) => changeTags(shown.id, next)} change={(name, value) => changeProperty(shown.id, name, value)} {authorEntered} />
+      {/each}
     {/if}
     {#if openPath && blocked}
       <div class="banner" role="status">
         <span>{t.remoteBlocked}</span>
-        <button type="button" onclick={() => noteEditor.allowRemote()}>{t.loadRemote}</button>
+        <button type="button" onclick={() => activeTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
       </div>
     {/if}
     {#if conflict}
@@ -521,7 +688,10 @@
       </div>
     {/if}
     <div class="editor-area">
-      <div class="editor" class:hidden={!openPath} use:mountEditor></div>
+      <!-- Hidden editors stay in place: moving an editor frame in the page would reload it. -->
+      {#each tabs as tab (tab.id)}
+        <div class="editor" class:hidden={tab.id !== activeId} use:mountEditor={tab}></div>
+      {/each}
       {#if !openPath}<p class="hint placeholder">{docRoot ? t.noNote : t.noDocRoot}</p>{/if}
     </div>
     {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} {orphans} open={showNote} />{/if}

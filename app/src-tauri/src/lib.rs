@@ -59,6 +59,8 @@ pub fn run() {
       settings::settings_set_doc_root,
       settings::settings_author,
       settings::settings_set_author,
+      settings::settings_tabs,
+      settings::settings_set_tabs,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,

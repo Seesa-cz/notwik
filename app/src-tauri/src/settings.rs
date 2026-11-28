@@ -1,5 +1,5 @@
-// App settings kept in the OS app config folder: last opened DocRoot and default note author.
-use std::{fs, path::PathBuf};
+// App settings kept in the OS app config folder: last opened DocRoot, default note author and open tabs.
+use std::{collections::BTreeMap, fs, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
@@ -8,6 +8,15 @@ struct Settings {
   #[serde(alias = "vault")]
   doc_root: Option<String>,
   author: Option<String>,
+  /** Open notes per DocRoot. A missing field must not discard the rest of the file. */
+  #[serde(default)]
+  tabs: BTreeMap<String, Tabs>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
+pub struct Tabs {
+  tabs: Vec<String>,
+  active: Option<String>,
 }
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
@@ -50,4 +59,25 @@ pub fn settings_author(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn settings_set_author(app: AppHandle, author: String) -> Result<(), String> {
   update(&app, |s| s.author = Some(author))
+}
+
+#[tauri::command]
+pub fn settings_tabs(app: AppHandle, doc_root: String) -> Result<Tabs, String> {
+  Ok(load(&app)?.tabs.remove(&doc_root).unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn settings_set_tabs(app: AppHandle, doc_root: String, tabs: Vec<String>, active: Option<String>) -> Result<(), String> {
+  update(&app, |s| {
+    s.tabs.insert(doc_root, Tabs { tabs, active });
+  })
+}
+
+#[cfg(test)]
+mod tests {
+  #[test]
+  fn older_settings_files_are_still_read() {
+    let s: super::Settings = serde_json::from_str(r#"{"vault":"/x","author":"a"}"#).unwrap();
+    assert_eq!((s.doc_root.as_deref(), s.author.as_deref(), s.tabs.len()), (Some("/x"), Some("a"), 0));
+  }
 }

@@ -9,7 +9,8 @@
     tags: { tag: string; count: number }[];
     results: SearchHit[] | null;
     openPath: string | null;
-    open: (path: string) => void;
+    /** `newTab` = Ctrl or middle click, Ctrl+Enter. */
+    open: (path: string, newTab?: boolean) => void;
   } = $props();
 
   const isSelected = (tag: string) => selected.some((s) => fold(s) === fold(tag));
@@ -22,7 +23,7 @@
       query = '';
       selected = [];
     } else if (e.key === 'Enter' && results?.length) {
-      open(results[0].path);
+      open(results[0].path, e.ctrlKey || e.metaKey);
     }
   }
 </script>
@@ -41,7 +42,10 @@
   <ul class="results">
     {#each results as hit (hit.path)}
       <li>
-        <button type="button" class:open={openPath === hit.path} title={hit.path} onclick={() => open(hit.path)}>
+        <button type="button" class:open={openPath === hit.path} title={hit.path}
+          onclick={(e) => open(hit.path, e.ctrlKey || e.metaKey)}
+          onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
+          onauxclick={(e) => { if (e.button === 1) open(hit.path, true); }}>
           <strong>{hit.title}</strong>
           <small>{hit.path}</small>
           <span>{hit.snippet}</span>

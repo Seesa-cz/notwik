@@ -4,14 +4,16 @@
   import { t } from '../i18n/cs';
 
   let { backlinks, broken, orphans, open }:
-    { backlinks: IndexedNote[]; broken: string[]; orphans: string[]; open: (path: string) => void } = $props();
+    { backlinks: IndexedNote[]; broken: string[]; orphans: string[]; open: (path: string, newTab?: boolean) => void } = $props();
 </script>
 
 <section>
   <div class="backlinks">
     <strong>{t.backlinks(backlinks.length)}</strong>
     {#each backlinks as note (note.path)}
-      <button type="button" title={note.path} onclick={() => open(note.path)}>{note.title}</button>
+      <button type="button" title={note.path} onclick={(e) => open(note.path, e.ctrlKey || e.metaKey)}
+        onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
+        onauxclick={(e) => { if (e.button === 1) open(note.path, true); }}>{note.title}</button>
     {/each}
   </div>
   {#if broken.length}

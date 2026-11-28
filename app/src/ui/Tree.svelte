@@ -4,7 +4,8 @@
   import Tree from './Tree.svelte';
 
   export interface TreeActions {
-    select(node: TreeNode): void;
+    /** `newTab` = Ctrl or middle click. */
+    select(node: TreeNode, newTab?: boolean): void;
     dragStart(node: TreeNode): void;
     /** '' = DocRoot. */
     drop(targetDir: string): void;
@@ -37,7 +38,9 @@
         style:padding-left="{8 + depth * 14}px"
         data-path={node.path}
         draggable="true"
-        onclick={() => actions.select(node)}
+        onclick={(e) => actions.select(node, e.ctrlKey || e.metaKey)}
+        onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
+        onauxclick={(e) => { if (e.button === 1 && node.kind === 'note') actions.select(node, true); }}
         ondragstart={(e) => { e.dataTransfer?.setData('text/plain', node.path); actions.dragStart(node); }}
         ondragover={(e) => { e.preventDefault(); e.stopPropagation(); over = node.path; }}
         ondragleave={() => (over = null)}
