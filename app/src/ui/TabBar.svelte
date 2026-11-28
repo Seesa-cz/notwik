@@ -22,6 +22,23 @@
   /** Position of the insertion line while dragging. */
   let insertAt = $state<number | null>(null);
 
+  let strip = $state<HTMLElement>();
+  let overflowing = $state(false);
+
+  // WebKitGTK does not add the height of an `auto` scrollbar to the strip when the tabs stop fitting, so a
+  // classic scrollbar covered half of them until the next relayout. The strip switches to `scroll` instead.
+  const measure = () => { if (strip) overflowing = strip.scrollWidth > strip.clientWidth; };
+  $effect(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip!);
+    return () => observer.disconnect();
+  });
+  // Opening, closing or renaming a tab changes the width of the content, not of the strip.
+  $effect(() => {
+    void [tabs, side, current];
+    measure();
+  });
+
   function over(e: DragEvent, index: number) {
     if (dragged === null) return;
     e.preventDefault();
@@ -44,7 +61,7 @@
 </script>
 
 <!-- The strip itself takes drops behind the last tab. -->
-<div class="tabs" role="tablist" tabindex="-1" aria-label={t.openNotes}
+<div bind:this={strip} class="tabs" class:overflowing role="tablist" tabindex="-1" aria-label={t.openNotes}
   ondragover={(e) => { if (dragged !== null) { e.preventDefault(); insertAt = tabs.length; } }} ondrop={drop}>
   {#each tabs as tab, index (tab.id)}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -69,7 +86,8 @@
 </div>
 
 <style>
-  .tabs { display: flex; overflow-x: auto; flex-shrink: 0; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid #d0d4d9; background: #f7f8fa; }
+  .tabs { display: flex; overflow: hidden; flex-shrink: 0; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid #d0d4d9; background: #f7f8fa; }
+  .tabs.overflowing { overflow-x: scroll; }
   .tab { display: flex; align-items: center; flex-shrink: 0; max-width: 220px; border: 1px solid #d0d4d9; border-bottom: 0; border-radius: 6px 6px 0 0; background: #eceef1; font-size: 13px; }
   .tab.shown { background: #fff; }
   .tab.active { background: #fff; font-weight: 600; }
