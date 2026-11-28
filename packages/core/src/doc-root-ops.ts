@@ -1,5 +1,5 @@
 // User operations on notes and folders: create, rename, move; validation and collision checks.
-import { readTitle, setTitle, newNoteDocument } from './meta';
+import { isoTimestamp, readTitle, setTitle, newNoteDocument } from './meta';
 import { joinNote, splitNote } from './note';
 import {
   NOTE_EXT, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName, uniqueName,
@@ -57,12 +57,12 @@ export async function removeEntry(storage: Storage, path: string, kind: 'dir' | 
 }
 
 /** Creates a note titled `title` in `dir`; a taken file name gets a number. Returns the path. */
-export async function createNote(storage: Storage, dir: string, title: string): Promise<string> {
+export async function createNote(storage: Storage, dir: string, title: string, author = '', now = new Date()): Promise<string> {
   const clean = title.trim();
   // Leading dots would hide the file from the tree.
   const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
   const path = joinDocRootPath(dir, name);
-  await storage.writeText(path, newNoteDocument(clean || fileStemFromTitle(clean)));
+  await storage.writeText(path, newNoteDocument(clean || fileStemFromTitle(clean), [], 'cs', { author, created: isoTimestamp(now) }));
   return path;
 }
 

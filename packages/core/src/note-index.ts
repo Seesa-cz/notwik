@@ -1,16 +1,17 @@
 // In-memory index of all notes: links, backlinks, assets, search data; can be saved to and restored from a cache.
 import { findAnchors, findImages, resolveHref } from './links';
-import { readTags, readTitle } from './meta';
+import { readMeta, readTags, readTitle } from './meta';
 import { splitNote } from './note';
 import { assetsDirFor, isNotePath } from './paths';
 import { bodyText, fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
 import type { Storage, StorageEntry } from './storage';
 
 /** Raise when the shape of Indexed or the way it is computed changes, so that old caches are dropped. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 interface Indexed extends SearchDocument {
   stamp: string;
+  status: string;
   links: { href: string; target: string }[];
   /** DocRoot paths of referenced images. */
   images: string[];
@@ -55,7 +56,7 @@ export class NoteIndex {
       const data = JSON.parse(cache) as { version: number; notes: Indexed[] };
       if (data.version !== CACHE_VERSION) return;
       const valid = data.notes.every((n) => typeof n.path === 'string' && typeof n.text === 'string' && Array.isArray(n.links)
-        && Array.isArray(n.images) && Array.isArray(n.tags));
+        && Array.isArray(n.images) && Array.isArray(n.tags) && typeof n.status === 'string');
       if (valid) this.index = new Map(data.notes.map((n) => [n.path, n]));
     } catch {
       // A damaged cache is rebuilt from the notes.
@@ -82,6 +83,11 @@ export class NoteIndex {
       }
     }
     return [...all.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
+  }
+
+  /** Status values used by any note, sorted. */
+  statuses(): string[] {
+    return [...new Set([...this.index.values()].map((n) => n.status).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'cs'));
   }
 
   /** Notes linking to `path`, sorted by path. */
@@ -117,6 +123,7 @@ export class NoteIndex {
       stamp,
       title: readTitle(parts.prefix) || name,
       tags: readTags(parts.prefix),
+      status: readMeta(parts.prefix, 'status').trim(),
       text: bodyText(parts.body),
       links,
       images: findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []),

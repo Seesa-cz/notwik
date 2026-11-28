@@ -1,4 +1,4 @@
-<!-- Tags of the open note: chips with removal and an input (Enter or comma adds). -->
+<!-- Tags of the open note (part of PropertiesPanel): chips with removal and an input (Enter or comma adds). -->
 <script lang="ts">
   import { parseTags } from '@notwik/core';
   import { t } from '../i18n/cs';
@@ -29,7 +29,7 @@
 </div>
 
 <style>
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 8px 6px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: 10px; background: #e4e9f0; font-size: 13px; }
   .tag button { border: 0; background: none; cursor: pointer; padding: 0 2px; }
   input { border: 0; border-bottom: 1px solid #ccc; font: inherit; font-size: 13px; width: 140px; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NoteSession, newNoteDocument, type EditorPort } from '../src';
+import { NoteSession, isoTimestamp, newNoteDocument, type EditorPort } from '../src';
 import { MemoryStorage } from './memory-storage';
 
 // Re-serializes like a real editor (adds a newline) so that the baseline differs from the file body.
@@ -112,7 +112,7 @@ describe('NoteSession', () => {
     expect(session.dirty).toBe(false);
     const after = await storage.readText('n.html');
     const head = (s: string) => s.slice(0, s.indexOf('<body>'));
-    expect(head(after).replace('  <meta name="keywords" content="a, b">\n', '')).toBe(head(before));
+    expect(head(after).replace('  <meta name="keywords" content="a, b">\n', '').replace(/  <meta name="modified"[^\n]*\n/, '')).toBe(head(before));
     expect(session.tags).toEqual(['a', 'b']);
   });
 
@@ -139,5 +139,58 @@ describe('NoteSession', () => {
     await storage.rename('d', 'e');
     await session.renamed('d', 'e');
     expect(session.path).toBe('e/n.html');
+  });
+});
+
+describe('NoteSession properties', () => {
+  const clock = () => new Date(2026, 10, 28, 19, 5, 0);
+  const stamp = isoTimestamp(clock());
+
+  async function open(content = doc('one')) {
+    const storage = new MemoryStorage({ 'n.html': content });
+    const editor = new FakeEditor();
+    const session = new NoteSession(storage, editor, clock);
+    await session.open('n.html');
+    return { storage, editor, session };
+  }
+
+  it('saves author and status together with the time of the change', async () => {
+    const { storage, session } = await open();
+    session.setProperty('author', 'A "B"');
+    session.setProperty('status', 'active');
+    expect(session.dirty).toBe(true);
+    await session.save();
+    expect(session.dirty).toBe(false);
+    expect(session.properties).toEqual({ author: 'A "B"', status: 'active', created: '', modified: stamp });
+    expect(await storage.readText('n.html')).toContain('<meta name="author" content="A &quot;B&quot;">');
+  });
+
+  it('stamps a body change but not opening, an unchanged save or an empty value', async () => {
+    const { storage, editor, session } = await open();
+    session.setProperty('author', '');
+    await session.save();
+    expect(storage.writes).toBe(0);
+    editor.body = '<p>two</p>';
+    await session.save();
+    expect(await storage.readText('n.html')).toContain(`<meta name="modified" content="${stamp}">`);
+  });
+
+  it('keeps a property changed while writing pending', async () => {
+    const { storage, session } = await open();
+    const write = storage.writeText.bind(storage);
+    storage.writeText = async (path, content) => { session.setProperty('status', 'later'); await write(path, content); };
+    session.setProperty('author', 'me');
+    await session.save();
+    expect(session.dirty).toBe(true);
+    expect(session.properties).toMatchObject({ author: 'me', status: 'later', modified: stamp });
+  });
+
+  it('keeps pending properties across a rename without changing the date', async () => {
+    const { storage, session } = await open();
+    session.setProperty('status', 'draft');
+    await storage.rename('n.html', 'm.html');
+    await session.renamed('n.html', 'm.html');
+    expect(session.properties).toMatchObject({ status: 'draft', modified: '' });
+    expect(session.dirty).toBe(true);
   });
 });

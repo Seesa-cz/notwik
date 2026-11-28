@@ -75,3 +75,17 @@ describe('search', () => {
     }
   });
 });
+
+describe('statuses', () => {
+  it('lists each used status once, also from a restored cache', async () => {
+    const s = storage();
+    for (const [path, status] of [['a.html', 'seed'], ['b.html', 'active'], ['sub/c.html', 'seed']]) {
+      s.put(path, newNoteDocument(path, [], 'cs', { status }));
+    }
+    const index = await indexed(s);
+    expect(index.statuses()).toEqual(['active', 'seed']);
+    const restored = new NoteIndex();
+    restored.restore(index.serialize());
+    expect(restored.statuses()).toEqual(['active', 'seed']);
+  });
+});

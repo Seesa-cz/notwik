@@ -19,7 +19,7 @@ notwik/
 │       │   ├── note.ts               # Byte-exact split of note file into head prefix / body / suffix
 │       │   ├── sanitize.ts           # DOMPurify config (spec T2 §6)
 │       │   ├── normalize.ts          # Canonical DOM form + line diff for loss detection
-│       │   ├── meta.ts               # <title> / <meta name=keywords> read+write in head, new note skeleton
+│       │   ├── meta.ts               # <title>, tags and property <meta> read+write in head, new note skeleton
 │       │   ├── paths.ts              # DocRoot-relative paths, OneDrive/Windows name rules, unique names, assets dir
 │       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch)
 │       │   ├── tree.ts               # Folder/note tree from a flat listing
@@ -66,7 +66,8 @@ notwik/
 │   │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
 │   │   ├── ui/
 │   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
-│   │   │   ├── TagBar.svelte         # Tag chips and input
+│   │   │   ├── PropertiesPanel.svelte  # Collapsible note properties: author, status, tags, dates
+│   │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
 │   │   │   ├── LinkDialog.svelte     # Note picker for inserting a link
 │   │   │   ├── SearchPanel.svelte    # Search box, tag filter, results
 │   │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
@@ -81,7 +82,7 @@ notwik/
 │       └── src/
 │           ├── main.rs               # Binary entry
 │           ├── lib.rs                # Plugin and command registration; self-test commands
-│           ├── settings.rs           # Remembered DocRoot in the app config dir
+│           ├── settings.rs           # Remembered DocRoot and default author in the app config dir
 │           ├── index_cache.rs        # Search index cache in the app cache dir
 │           ├── dropped.rs            # Reads a dropped image file (images only)
 │           └── doc_root.rs           # doc_root_* commands and 'docroot:' image scheme: containment, atomic write, watcher; tests
@@ -112,7 +113,7 @@ notwik/
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
 | `packages/core/src/sanitize.ts` | `sanitizeBody` — strip scripts, handlers, iframes; keep style/class/data-*/SVG/custom elements |
 | `packages/core/src/normalize.ts` | `canonical`, `diffLines`, `diffHtml` — attribute order, CSS and boolean-attr normalization |
-| `packages/core/src/meta.ts` | Title and tags in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |
+| `packages/core/src/meta.ts` | Title, tags and properties (author, status, created, modified) in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |
 | `packages/core/src/paths.ts` | Path normalization/validation, `fileStemFromTitle`, `uniqueName`, `assetsDirFor` |
 | `packages/core/src/remote.ts` | `blockRemote` prefixes loading URLs, `restoreRemote` strips the prefix textually |
 | `packages/core/src/links.ts` | `findAnchors`, `resolveHref`, `relativeHref`, `rewriteLinks`, `updateLinksAfterMove` |
@@ -126,7 +127,8 @@ notwik/
 | `app/src/editor/placeholder.ts` | `placeholderCss`, `setupPlaceholder` |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
-| `app/src/ui/TagBar.svelte` | Edit tags of the open note |
+| `app/src/ui/PropertiesPanel.svelte` | Show and edit properties of the open note |
+| `app/src/ui/TagBar.svelte` | Edit tags inside the properties panel |
 | `packages/core/src/storage.ts` | `Storage` interface of a DocRoot (local FS implementation in the app) |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
 | `app/src-tauri/src/doc_root.rs` | DocRoot state, `resolve` (no `..`, absolute, drive or symlink escape), atomic `write_text`, delete to OS trash, watcher → `doc-root-change` (access events ignored) |
@@ -142,7 +144,7 @@ notwik/
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search and tag filter |
-| `app/src-tauri/src/settings.rs` | `settings.json` with the last DocRoot |
+| `app/src-tauri/src/settings.rs` | `settings.json` with the last DocRoot and the default note author |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
@@ -152,13 +154,13 @@ notwik/
 |--------|-----------|
 | `@notwik/core` | `splitNote(src): NoteParts`, `joinNote(parts): string`, `sanitizeBody(html): string`, `canonical(html): string[]`, `diffLines(a, b): string[]`, `diffHtml(a, b): string[]` |
 | `NoteParts` | `{ prefix: string; body: string; suffix: string }` |
-| `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?)` |
+| `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?, properties?)`, `readMeta(prefix, name)`, `setMeta(prefix, name, value)`, `readProperties(prefix)`, `isoTimestamp(date)` |
 | `@notwik/core` paths | `normalizeDocRootPath`, `joinDocRootPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, docRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `isNotePath`, `assetsDirFor` |
 | `Storage` | `list()`, `readText(p)`, `writeText(p, s)`, `writeBinary(p, bytes)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
-| `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries)`, `serialize`, `restore`, `search(query, tags)`, `tags`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
+| `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries)`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
-| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)` |
+| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 

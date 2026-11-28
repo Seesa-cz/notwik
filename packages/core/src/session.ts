@@ -1,5 +1,5 @@
 // State of the open note: dirty tracking, save, and reaction to changes made outside the app (D16).
-import { readTags, setTags } from './meta';
+import { isoTimestamp, readProperties, readTags, setMeta, setTags, type NoteProperties } from './meta';
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
 import type { Storage } from './storage';
@@ -18,7 +18,7 @@ export type Conflict = 'modified' | 'deleted' | null;
 
 interface OpenNote {
   path: string;
-  /** prefix may hold a pending tag change. */
+  /** prefix may hold pending tag and property changes. */
   parts: NoteParts;
   /** Head part as it is in the file. */
   savedPrefix: string;
@@ -28,11 +28,25 @@ interface OpenNote {
   baseline: string;
 }
 
+const hasHead = (prefix: string) => /<\/head\s*>/i.test(prefix);
+
+/** Applies the user-editable metadata of `from` to `onto`; equal values keep their bytes. */
+function carryMeta(from: string, onto: string): string {
+  let out = onto;
+  const tags = readTags(from);
+  if (tags.join() !== readTags(out).join()) out = setTags(out, tags);
+  for (const name of ['author', 'status'] as const) {
+    const value = readProperties(from)[name];
+    if (value !== readProperties(out)[name]) out = setMeta(out, name, value);
+  }
+  return out;
+}
+
 export class NoteSession {
   private note: OpenNote | null = null;
   conflict: Conflict = null;
 
-  constructor(private storage: Storage, private editor: EditorPort) {}
+  constructor(private storage: Storage, private editor: EditorPort, private now: () => Date = () => new Date()) {}
 
   get path(): string | null {
     return this.note?.path ?? null;
@@ -47,15 +61,25 @@ export class NoteSession {
     return this.note ? readTags(this.note.parts.prefix) : [];
   }
 
-  /** A file without a <head> has no place for tags. */
+  get properties(): NoteProperties {
+    return readProperties(this.note?.parts.prefix ?? '');
+  }
+
+  /** A file without a <head> has no place for tags and properties. */
   get canTag(): boolean {
-    return /<\/head\s*>/i.test(this.note?.parts.prefix ?? '');
+    return hasHead(this.note?.parts.prefix ?? '');
   }
 
   /** Changes the tags in memory; they are written by the next save. */
   setTags(tags: string[]): void {
     if (!this.note || !this.canTag) return;
     this.note.parts = { ...this.note.parts, prefix: setTags(this.note.parts.prefix, tags) };
+  }
+
+  /** Changes a property in memory; it is written by the next save. The dates are set by the app only. */
+  setProperty(name: 'author' | 'status', value: string): void {
+    if (!this.note || !this.canTag || value === this.properties[name]) return;
+    this.note.parts = { ...this.note.parts, prefix: setMeta(this.note.parts.prefix, name, value) };
   }
 
   /** Opens another note, saving the current one first. Returns false when a conflict prevents leaving it. */
@@ -150,8 +174,8 @@ export class NoteSession {
       return;
     }
     const savedPrefix = parts.prefix;
-    // Tags edited while the rename was running stay pending.
-    if (this.note.parts.prefix !== this.note.savedPrefix) parts.prefix = setTags(parts.prefix, this.tags);
+    // Metadata edited while the rename was running stays pending.
+    if (this.note.parts.prefix !== this.note.savedPrefix) parts.prefix = carryMeta(this.note.parts.prefix, parts.prefix);
     this.note = { ...this.note, path, parts, savedPrefix, disk: content };
   }
 
@@ -164,12 +188,15 @@ export class NoteSession {
 
   private async write(path: string): Promise<void> {
     const body = this.editor.getBody();
-    const parts = { ...this.note!.parts, body };
+    const before = this.note!.parts.prefix;
+    const stamped = this.dirty && hasHead(before) ? setMeta(before, 'modified', isoTimestamp(this.now())) : before;
+    const parts = { ...this.note!.parts, prefix: stamped, body };
     const content = joinNote(parts);
     await this.storage.writeText(path, content);
     if (path !== this.note!.path) this.editor.relocate(path);
-    // Tags may have changed while writing; keep them pending.
-    const prefix = this.note!.parts.prefix;
+    // Metadata may have changed while writing; keep it pending.
+    const current = this.note!.parts.prefix;
+    const prefix = current === before ? stamped : carryMeta(current, stamped);
     this.note = { path, parts: { ...parts, prefix }, savedPrefix: parts.prefix, disk: content, baseline: body };
     this.conflict = null;
   }

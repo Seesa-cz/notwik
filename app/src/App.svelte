@@ -8,7 +8,7 @@
   import type { Editor } from 'hugerte';
   import {
     NoteIndex, NoteSession, fold, addAsset, assetsDirFor, buildTree, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
-    uniqueName, type Conflict, type StorageEntry, type TreeNode,
+    uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
@@ -19,8 +19,8 @@
   import Dialog from './ui/Dialog.svelte';
   import LinkDialog from './ui/LinkDialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
+  import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
-  import TagBar from './ui/TagBar.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
   /** Quiet time after the last change before the note is saved (D12). */
@@ -48,6 +48,11 @@
   let blocked = $state(false);
   let tags = $state.raw<string[]>([]);
   let canTag = $state(false);
+  let properties = $state.raw<NoteProperties>({ author: '', status: '', created: '', modified: '' });
+  let statuses = $state.raw<string[]>([]);
+  let propertiesOpen = $state(true);
+  /** Author of new notes; remembered from the first author the user fills in. */
+  let defaultAuthor = '';
   let backlinks = $state.raw<IndexedNote[]>([]);
   let brokenLinks = $state.raw<string[]>([]);
   let orphans = $state.raw<string[]>([]);
@@ -70,6 +75,7 @@
     conflict = session?.conflict ?? null;
     tags = session?.tags ?? [];
     canTag = session?.canTag ?? false;
+    properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
     backlinks = openPath ? noteIndex.backlinks(openPath) : [];
     brokenLinks = openPath ? noteIndex.broken(openPath) : [];
     orphans = openPath ? noteIndex.orphans(openPath) : [];
@@ -90,6 +96,19 @@
     session!.setTags(next);
     sync();
     changed();
+  }
+
+  function changeProperty(name: 'author' | 'status', value: string) {
+    session!.setProperty(name, value);
+    sync();
+    changed();
+  }
+
+  /** The author field was left or confirmed. */
+  function authorEntered(value: string) {
+    if (defaultAuthor || !value) return;
+    defaultAuthor = value;
+    void invoke('settings_set_author', { author: value }).catch((e) => (message = errorText(e)));
   }
 
   // All file operations run one after another, so watcher events are handled only after the app's own
@@ -120,6 +139,7 @@
     entries = storage ? await storage.list() : [];
     if (storage && (await noteIndex.update(storage, entries))) saveIndexLater();
     allTags = noteIndex.tags();
+    statuses = noteIndex.statuses();
     // A selected tag that no note has any more could not be unselected.
     const kept = tagFilter.filter((tag) => allTags.some((a) => fold(a.tag) === fold(tag)));
     if (kept.length !== tagFilter.length) tagFilter = kept;
@@ -192,7 +212,7 @@
     if (title === null) return;
     await run(async () => {
       if (!(await saveOpen())) return;
-      const path = await createNote(storage!, dir, title.trim() || t.untitled);
+      const path = await createNote(storage!, dir, title.trim() || t.untitled, defaultAuthor);
       await refresh();
       reveal(path);
       selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
@@ -421,6 +441,7 @@
       editor.addShortcut('ctrl+s', t.save, save);
       editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); focusSearch(); });
       editor.on('input change undo redo ExecCommand AddUndo', changed);
+      defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
       const remembered = await invoke<string | null>('settings_doc_root');
       if (remembered) {
         await run(() => openDocRoot(remembered));
@@ -475,7 +496,9 @@
       <span class="status">{openPath ? `${openPath} — ${dirty ? t.unsaved : t.saved}` : ''}</span>
     </div>
     {#if openPath && canTag}
-      {#key openPath}<TagBar {tags} change={changeTags} />{/key}
+      {#key openPath}
+        <PropertiesPanel bind:open={propertiesOpen} {properties} {tags} {statuses} {changeTags} change={changeProperty} {authorEntered} />
+      {/key}
     {/if}
     {#if openPath && blocked}
       <div class="banner" role="status">

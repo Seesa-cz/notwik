@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NoteFormatError, joinNote, newNoteDocument, readTags, readTitle, setTags, setTitle, splitNote } from '../src/index';
+import { NoteFormatError, isoTimestamp, joinNote, newNoteDocument, readProperties, setMeta, readTags, readTitle, setTags, setTitle, splitNote } from '../src/index';
 import sample from './fixtures/sample-note.html?raw';
 
 const { prefix } = splitNote(sample);
@@ -65,5 +65,22 @@ describe('newNoteDocument', () => {
     expect(readTags(parts.prefix)).toEqual(['work', 'notwik']);
     expect(doc).toContain('<meta name="generator" content="notwik">');
     expect(parts.body).toContain('<h1>Plán &lt;V1&gt;</h1>');
+  });
+});
+
+describe('properties', () => {
+  it('reads and writes meta elements without touching others', () => {
+    const head = '<head>\n  <meta name="Author" content="X">\n</head>';
+    expect(readProperties(head)).toEqual({ author: 'X', status: '', created: '', modified: '' });
+    expect(setMeta(head, 'status', 'active')).toBe('<head>\n  <meta name="Author" content="X">\n  <meta name="status" content="active">\n</head>');
+    expect(setMeta(head, 'author', '')).toBe('<head>\n  <meta name="Author" content="">\n</head>');
+  });
+
+  it('puts author and creation time into a new note', () => {
+    const created = isoTimestamp(new Date(2026, 0, 5, 7, 8, 9));
+    expect(created).toMatch(/^2026-01-05T07:08:09[+-]\d\d:\d\d$/);
+    const doc = newNoteDocument('N', [], 'cs', { author: 'me', created });
+    expect(readProperties(splitNote(doc).prefix)).toEqual({ author: 'me', status: '', created, modified: '' });
+    expect(newNoteDocument('N', [], 'cs', { author: '' })).not.toContain('name="author"');
   });
 });
