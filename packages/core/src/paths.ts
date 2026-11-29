@@ -93,3 +93,9 @@ export function isNotePath(path: string): boolean {
 export function assetsDirFor(notePath: string): string {
   return normalizeDocRootPath(notePath).replace(/\.html?$/i, '') + ASSETS_SUFFIX;
 }
+
+/** New location of `path` after `from` was renamed to `to` (also for entries inside a renamed folder). */
+export function remapPath(path: string, from: string, to: string): string {
+  if (path === from) return to;
+  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+}

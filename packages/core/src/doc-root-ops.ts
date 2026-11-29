@@ -163,9 +163,3 @@ export async function moveEntry(storage: Storage, path: string, targetDir: strin
   else await storage.rename(path, target);
   return target;
 }
-
-/** New location of `path` after `from` was renamed to `to` (also for entries inside a renamed folder). */
-export function remapPath(path: string, from: string, to: string): string {
-  if (path === from) return to;
-  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
-}

@@ -2,8 +2,8 @@
 import { isoTimestamp, readProperties, readTags, setMeta, setTags, type NoteProperties } from './meta';
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
+import { remapPath } from './paths';
 import type { Storage } from './storage';
-import { remapPath } from './doc-root-ops';
 
 export interface EditorPort {
   /** Replaces the content of the note at `path` and forgets the undo history. */

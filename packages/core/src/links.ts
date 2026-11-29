@@ -1,8 +1,7 @@
 // Links between notes (D3, spec T2 §4): find and rewrite <a href> in raw note text, resolve relative paths.
 import { decodeEntities, parseAttrs } from './meta';
-import { assetsDirFor, dirname, isNotePath } from './paths';
+import { assetsDirFor, dirname, isNotePath, remapPath } from './paths';
 import type { Storage } from './storage';
-import { remapPath } from './doc-root-ops';
 
 export interface AnchorHref {
   /** Attribute value with entities decoded. */
