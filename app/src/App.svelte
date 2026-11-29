@@ -27,17 +27,18 @@
   import { lockScroll } from './editor/scroll-lock';
   import { LocalFsStorage } from './storage/local-fs';
   import { Tab } from './tab';
-  import ContextMenu, { type MenuItem } from './ui/ContextMenu.svelte';
+  import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
   import PickerDialog from './ui/PickerDialog.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
-  import Navigation, { type NavigationState } from './ui/Navigation.svelte';
-  import SettingsDialog, { type Autosave } from './ui/SettingsDialog.svelte';
-  import TagDialog, { type TagSort } from './ui/TagDialog.svelte';
-  import TabBar, { type TabView } from './ui/TabBar.svelte';
-  import UnsavedDialog, { type UnsavedChoice, type UnsavedQuestion } from './ui/UnsavedDialog.svelte';
+  import Navigation from './ui/Navigation.svelte';
+  import SettingsDialog from './ui/SettingsDialog.svelte';
+  import TagDialog from './ui/TagDialog.svelte';
+  import TabBar from './ui/TabBar.svelte';
+  import UnsavedDialog from './ui/UnsavedDialog.svelte';
+  import type { Autosave, MenuItem, NavigationState, TabView, TagSort, UnsavedChoice, UnsavedQuestion } from './ui/types';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
   interface Question { message: string; value?: string; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }

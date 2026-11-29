@@ -1,9 +1,6 @@
 <!-- Choice of the tags to filter by, across the whole window; nothing changes until Apply. -->
-<script lang="ts" module>
-  export type TagSort = 'name' | 'count';
-</script>
-
 <script lang="ts">
+  import type { TagSort } from './types';
   import { fold } from '@notwik/core';
   import ArrowDownAZ from '@lucide/svelte/icons/arrow-down-a-z';
   import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';

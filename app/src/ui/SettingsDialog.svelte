@@ -1,9 +1,6 @@
 <!-- Application settings, one group per area; changes apply with OK. -->
-<script lang="ts" module>
-  export interface Autosave { enabled: boolean; seconds: number }
-</script>
-
 <script lang="ts">
+  import type { Autosave } from './types';
   import { t } from '../i18n/cs';
 
   let { autosave, save, cancel }: { autosave: Autosave; save: (next: Autosave) => void; cancel: () => void } = $props();

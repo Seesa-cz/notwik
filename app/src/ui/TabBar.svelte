@@ -1,9 +1,7 @@
 <!-- Tabs of the open notes: click activates, the cross or the middle button closes, dragging reorders. -->
 <script lang="ts">
-  import type { Conflict } from '@notwik/core';
   import { t } from '../i18n/cs';
-
-  export interface TabView { id: number; path: string; title: string; dirty: boolean; conflict: Conflict }
+  import type { TabView } from './types';
 
   let { tabs, active, side, current, activate, close, reorder, menu }: {
     tabs: TabView[];

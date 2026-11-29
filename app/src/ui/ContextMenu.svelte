@@ -1,9 +1,6 @@
 <!-- Menu at the pointer; closes on choice, Escape or a click elsewhere. -->
-<script lang="ts" module>
-  export interface MenuItem { label: string; run: () => void; disabled?: boolean }
-</script>
-
 <script lang="ts">
+  import type { MenuItem } from './types';
   let { x, y, items, close }: { x: number; y: number; items: MenuItem[]; close: () => void } = $props();
 
   /** Keeps the menu inside the window and focuses the first usable item. */

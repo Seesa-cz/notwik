@@ -1,10 +1,6 @@
 <!-- Warning about unsaved notes: save, throw the changes away (when offered) or cancel. -->
-<script lang="ts" module>
-  export type UnsavedChoice = 'save' | 'discard' | 'cancel';
-  export interface UnsavedQuestion { files: string[]; saveLabel: string; canDiscard: boolean; done: (choice: UnsavedChoice) => void }
-</script>
-
 <script lang="ts">
+  import type { UnsavedChoice, UnsavedQuestion } from './types';
   import { t } from '../i18n/cs';
 
   let { files, saveLabel, canDiscard, done }: UnsavedQuestion = $props();

@@ -1,9 +1,6 @@
 <!-- Left panel: App menu and toggle on top; resizable by its right edge, collapsible to a narrow rail. -->
-<script lang="ts" module>
-  export interface NavigationState { width: number; collapsed: boolean }
-</script>
-
 <script lang="ts">
+  import type { NavigationState } from './types';
   import type { Snippet } from 'svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
