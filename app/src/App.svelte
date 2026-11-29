@@ -14,8 +14,11 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, imageTypeOfName, basename, buildTree, childNames, copyNote, removeEntry, isHiddenName, isNotePath, relativeHref, resolveHref, searchNotes, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
-    uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
+    addAsset, assetsDirFor, basename, buildTree, childNames, copyNote, createFolder, createNote, dirname, fold,
+    imageTypeOfName, isHiddenName, isNotePath, isoTimestamp, joinDocRootPath, moveEntry, NoteIndex, noteStem,
+    relativeHref, remapPath, removeEntry, renameEntry, renameProblem, resolveHref, searchNotes, uniqueName,
+    updateLinksAfterMove, type Conflict, type IndexedNote, type NoteProperties, type SearchHit, type StorageEntry,
+    type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
@@ -36,7 +39,6 @@
   import TabBar, { type TabView } from './ui/TabBar.svelte';
   import UnsavedDialog, { type UnsavedChoice, type UnsavedQuestion } from './ui/UnsavedDialog.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
-
 
   interface Question { message: string; value?: string; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
 
