@@ -1,4 +1,5 @@
-<!-- Main window: DocRoot tree on the left, HugeRTE editor on the right. -->
+<!-- Main window: navigation (search, tree), tabs with one or two notes side by side, properties, links panel, dialogs;
+     owns the app state and runs all file operations through one queue (D16). -->
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
