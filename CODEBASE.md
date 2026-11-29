@@ -47,59 +47,57 @@ notwik/
 │           ├── search.test.ts        # body text, ranking, tag filter, index cache
 │           ├── assets.test.ts        # assets: names, move/remove with note, orphans, URL localizing
 │           └── memory-storage.ts     # In-memory Storage for tests
-├── app/                              # @notwik/app — Tauri 2 desktop app
-│   ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
-│   ├── tsconfig.json                 # Strict TS, noEmit
-│   ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await)
-│   ├── index.html                    # App page: mount point
-│   ├── playwright.config.ts          # Editor tests in Chromium and WebKit (dev server :5181)
-│   ├── e2e/                          # harness.html + harness.ts (editor without Tauri), editor.spec.ts
-│   ├── src/
-│   │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
-│   │   ├── App.svelte                # Main window: tree, tabs, toolbar, editors, conflict banner
-│   │   ├── tab.ts                    # One open tab: editor, note session, autosave timer
-│   │   ├── selftest.ts               # Editor round-trip self-test
-│   │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
-│   │   ├── editor/
-│   │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
-│   │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
-│   │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
-│   │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
-│   │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
-│   │   │   ├── images.ts             # Paste/drop of image files
-│   │   │   └── scroll-lock.ts        # Locked scrolling of the two shown notes
-│   │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
-│   │   ├── ui/
-│   │   │   ├── Navigation.svelte # Left panel: App menu, toggle, resize and collapse
-│   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
-│   │   │   ├── TabBar.svelte         # Tabs of the open notes
-│   │   │   ├── PropertiesPanel.svelte  # Collapsible note properties: author, status, tags, dates
-│   │   │   ├── TagDialog.svelte  # Tag filter: narrow, sort, check in columns, apply
-│   │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
-│   │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
-│   │   │   ├── FolderDialog.svelte   # Folder picker for "move to"
-│   │   │   ├── SettingsDialog.svelte # Application settings (autosave)
-│   │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
-│   │   │   ├── LinkDialog.svelte     # Note picker for inserting a link
-│   │   │   ├── SearchPanel.svelte    # Search box, tag filter, results
-│   │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
-│   │   │   └── Dialog.svelte         # Prompt / confirmation modal
-│   │   └── storage/
-│   │       └── local-fs.ts           # LocalFsStorage: Storage over doc_root_* Tauri commands + doc-root-change events
-│   └── src-tauri/
-│       ├── Cargo.toml                # Crate notwik (lib notwik_lib)
-│       ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD), CSP
-│       ├── capabilities/default.json # Core defaults, window destroy, folder dialog, opener (http/https/mailto)
-│       ├── icons/                    # Generated default icons
-│       └── src/
-│           ├── main.rs               # Binary entry
-│           ├── lib.rs                # Plugin and command registration; self-test commands
-│           ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel and tag order in the app config dir
-│           ├── index_cache.rs        # Search index cache in the app cache dir
-│           ├── dropped.rs            # Reads a dropped image file (images only)
-│           └── doc_root.rs           # doc_root_* commands and 'docroot:' image scheme: containment, atomic write, watcher; tests
-└── spike/
-    └── editor-roundtrip/             # T3 spike: TipTap vs HugeRTE (reference until V1, D13); own package.json, not a workspace
+└── app/                              # @notwik/app — Tauri 2 desktop app
+    ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
+    ├── tsconfig.json                 # Strict TS, noEmit
+    ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await)
+    ├── index.html                    # App page: mount point
+    ├── playwright.config.ts          # Editor tests in Chromium and WebKit (dev server :5181)
+    ├── e2e/                          # harness.html + harness.ts (editor without Tauri), editor.spec.ts
+    ├── src/
+    │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
+    │   ├── App.svelte                # Main window: tree, tabs, toolbar, editors, conflict banner
+    │   ├── tab.ts                    # One open tab: editor, note session, autosave timer
+    │   ├── selftest.ts               # Editor round-trip self-test
+    │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
+    │   ├── editor/
+    │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
+    │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
+    │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
+    │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
+    │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
+    │   │   ├── images.ts             # Paste/drop of image files
+    │   │   └── scroll-lock.ts        # Locked scrolling of the two shown notes
+    │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
+    │   ├── ui/
+    │   │   ├── Navigation.svelte # Left panel: App menu, toggle, resize and collapse
+    │   │   ├── Tree.svelte           # Recursive tree with drag & drop
+    │   │   ├── TabBar.svelte         # Tabs of the open notes
+    │   │   ├── PropertiesPanel.svelte  # Collapsible note properties: author, status, tags, dates
+    │   │   ├── TagDialog.svelte  # Tag filter: narrow, sort, check in columns, apply
+    │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
+    │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
+    │   │   ├── FolderDialog.svelte   # Folder picker for "move to"
+    │   │   ├── SettingsDialog.svelte # Application settings (autosave)
+    │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
+    │   │   ├── LinkDialog.svelte     # Note picker for inserting a link
+    │   │   ├── SearchPanel.svelte    # Search box, tag filter, results
+    │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
+    │   │   └── Dialog.svelte         # Prompt / confirmation modal
+    │   └── storage/
+    │       └── local-fs.ts           # LocalFsStorage: Storage over doc_root_* Tauri commands + doc-root-change events
+    └── src-tauri/
+        ├── Cargo.toml                # Crate notwik (lib notwik_lib)
+        ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD), CSP
+        ├── capabilities/default.json # Core defaults, window destroy, folder dialog, opener (http/https/mailto)
+        ├── icons/                    # Generated default icons
+        └── src/
+            ├── main.rs               # Binary entry
+            ├── lib.rs                # Plugin and command registration; self-test commands
+            ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel and tag order in the app config dir
+            ├── index_cache.rs        # Search index cache in the app cache dir
+            ├── dropped.rs            # Reads a dropped image file (images only)
+            └── doc_root.rs           # doc_root_* commands and 'docroot:' image scheme: containment, atomic write, watcher; tests
 ```
 
 ## Entry Points
@@ -116,7 +114,6 @@ notwik/
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
 | `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
-| `cd spike/editor-roundtrip && npm test` | Spike browser round-trip tests (Chromium + WebKit) |
 
 ## Module Responsibilities
 

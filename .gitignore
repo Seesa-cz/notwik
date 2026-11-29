@@ -25,10 +25,9 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Playwright / spike outputs
+# Playwright outputs
 test-results/
 playwright-report/
-spike/*/report/
 
 # Local test notes
 __vault/
