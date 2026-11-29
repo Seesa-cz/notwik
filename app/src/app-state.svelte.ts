@@ -1,0 +1,123 @@
+// Reactive state of the main window, shared by the modules that act on it; App.svelte creates one instance.
+import { SvelteSet } from 'svelte/reactivity';
+import {
+  basename, buildTree, dirname, NoteIndex, noteStem, type Conflict, type IndexedNote, type NoteProperties,
+  type SearchHit, type StorageEntry, type TreeNode,
+} from '@notwik/core';
+import { lockScroll } from './editor/scroll-lock';
+import { errorText } from './i18n/cs';
+import type { LocalFsStorage } from './storage/local-fs';
+import type { Tab } from './tab';
+import type { Autosave, TabView } from './ui/types';
+
+export class AppState {
+  storage: LocalFsStorage | null = null;
+  noteIndex = new NoteIndex();
+  /** Author of new notes; remembered from the first author the user fills in. */
+  defaultAuthor = '';
+
+  docRoot = $state<string | null>(null);
+  entries = $state.raw<StorageEntry[]>([]);
+  tree = $derived(buildTree(this.entries));
+  selected = $state.raw<TreeNode | null>(null);
+  readonly expanded = new SvelteSet<string>();
+  tabs = $state.raw<Tab[]>([]);
+  /** Tab shown on the left (or alone). */
+  activeId = $state<number | null>(null);
+  /** Tab shown on the right; while set, activeId is set too and differs. */
+  sideId = $state<number | null>(null);
+  focusRight = $state(false);
+  /** The tab the toolbar, properties and links belong to. */
+  currentId = $derived(this.focusRight && this.sideId !== null ? this.sideId : this.activeId);
+  locked = $state(false);
+  private unlockScroll: (() => void) | null = null;
+  /** The two notes the scroll lock was set for. */
+  private lockedPair = '';
+  /** Editors stay in the order of creation: reordering tabs must not move (and so reload) their frames. */
+  mounted = $derived([...this.tabs].sort((a, b) => a.id - b.id));
+  tabViews = $state.raw<TabView[]>([]);
+  openPath = $state<string | null>(null);
+  dirty = $state(false);
+  conflict = $state<Conflict>(null);
+  blocked = $state(false);
+  tags = $state.raw<string[]>([]);
+  canTag = $state(false);
+  properties = $state.raw<NoteProperties>({ author: '', status: '', created: '', modified: '' });
+  statuses = $state.raw<string[]>([]);
+  message = $state<string | null>(null);
+  query = $state('');
+  tagFilter = $state.raw<string[]>([]);
+  allTags = $state.raw<{ tag: string; count: number }[]>([]);
+  /** Bumped when the index changes, so that the results are recomputed. */
+  indexVersion = $state(0);
+  results = $derived.by<SearchHit[] | null>(() => {
+    void this.indexVersion;
+    return this.query.trim() || this.tagFilter.length ? this.noteIndex.search(this.query, this.tagFilter) : null;
+  });
+  // Each of these walks the whole index, so they follow the shown note and the index, not every edit.
+  backlinks = $derived.by<IndexedNote[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.backlinks(this.openPath) : []; });
+  brokenLinks = $derived.by<string[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.broken(this.openPath) : []; });
+  orphans = $derived.by<string[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.orphans(this.openPath) : []; });
+  /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
+  autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
+
+  tabById = (id: number | null) => this.tabs.find((tab) => tab.id === id) ?? null;
+  leftTab = () => this.tabById(this.activeId);
+  currentTab = () => this.tabById(this.currentId);
+  private pair = () => `${this.activeId}:${this.leftTab()?.session.path}|${this.sideId}:${this.tabById(this.sideId)?.session.path}`;
+
+  /** Shows an error in the message banner. */
+  report = (e: unknown) => { this.message = errorText(e); };
+
+  /** Copies the state of the tabs and of the active note into what the window shows. */
+  sync = () => {
+    if (this.locked && this.pair() !== this.lockedPair) this.unlock();
+    const session = this.currentTab()?.session;
+    this.tabViews = this.tabs.map(({ id, session: s }) => ({
+      id, path: s.path ?? '', title: noteStem(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
+    }));
+    this.openPath = session?.path ?? null;
+    this.dirty = session?.dirty ?? false;
+    this.conflict = session?.conflict ?? null;
+    this.blocked = this.currentTab()?.noteEditor.blocked ?? false;
+    this.tags = session?.tags ?? [];
+    this.canTag = session?.canTag ?? false;
+    this.properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
+  };
+
+  unlock = () => {
+    this.unlockScroll?.();
+    this.unlockScroll = null;
+    this.locked = false;
+  };
+
+  toggleLock = () => {
+    if (this.locked) return this.unlock();
+    const left = this.leftTab()?.editor;
+    const right = this.tabById(this.sideId)?.editor;
+    if (!left || !right) return;
+    this.unlockScroll = lockScroll(left.getWin(), right.getWin());
+    this.lockedPair = this.pair();
+    this.locked = true;
+  };
+
+  /** Folder that new entries go to: the selected folder or the folder of the selected note. */
+  targetDir = () => (this.selected ? (this.selected.kind === 'dir' ? this.selected.path : dirname(this.selected.path)) : '');
+
+  reveal = (path: string) => {
+    for (let dir = dirname(path); dir; dir = dirname(dir)) this.expanded.add(dir);
+  };
+
+  expandAll = () => {
+    for (const entry of this.entries) if (entry.kind === 'dir') this.expanded.add(entry.path);
+  };
+
+  /** The tree selection follows the shown note, so that rename and delete act on it. */
+  selectNote = (path: string) => {
+    this.reveal(path);
+    this.selected = noteNode(path);
+  };
+}
+
+/** The note shown in the note bar, in the form the file operations take. */
+export const noteNode = (path: string): TreeNode => ({ name: basename(path), path, kind: 'note', children: [] });

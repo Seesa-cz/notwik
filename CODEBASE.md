@@ -57,6 +57,7 @@ notwik/
     ├── src/
     │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
     │   ├── App.svelte                # Main window: tree, tabs, toolbar, editors, conflict banner
+    │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── tab.ts                    # One open tab: editor, note session, autosave timer
     │   ├── selftest.ts               # Editor round-trip self-test
     │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
@@ -137,6 +138,7 @@ notwik/
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
 | `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
+| `app/src/app-state.svelte.ts` | `AppState` — reactive window state (`$state`/`$derived`), `sync()`, `report(e)`, tree selection (`reveal`, `selectNote`, `targetDir`, `expandAll`), scroll lock (`toggleLock`, `unlock`); `noteNode(path)` |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |

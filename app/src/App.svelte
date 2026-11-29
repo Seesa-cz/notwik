@@ -1,8 +1,7 @@
 <!-- Main window: navigation (search, tree), tabs with one or two notes side by side, properties, links panel, dialogs;
-     owns the app state and runs all file operations through one queue (D16). -->
+     its state lives in AppState; runs all file operations through one queue (D16). -->
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
@@ -14,18 +13,17 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    addAsset, assetsDirFor, basename, buildTree, childNames, copyNote, createFolder, createNote, dirname, fold,
-    imageTypeOfName, isHiddenName, isNotePath, isoTimestamp, joinDocRootPath, moveEntry, NoteIndex, noteStem,
-    relativeHref, remapPath, removeEntry, renameEntry, renameProblem, resolveHref, searchNotes, uniqueName,
-    updateLinksAfterMove, type Conflict, type IndexedNote, type NoteProperties, type SearchHit, type StorageEntry,
-    type TreeNode,
+    addAsset, assetsDirFor, childNames, copyNote, createFolder, createNote, dirname, fold, imageTypeOfName,
+    isHiddenName, isNotePath, isoTimestamp, joinDocRootPath, moveEntry, NoteIndex, noteStem, relativeHref, remapPath,
+    removeEntry, renameEntry, renameProblem, resolveHref, searchNotes, uniqueName, updateLinksAfterMove,
+    type IndexedNote, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { errorText, t } from './i18n/cs';
-  import { lockScroll } from './editor/scroll-lock';
   import { LocalFsStorage } from './storage/local-fs';
+  import { AppState, noteNode } from './app-state.svelte';
   import { Tab } from './tab';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -38,12 +36,12 @@
   import TagDialog from './ui/TagDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
-  import type { Autosave, MenuItem, NavigationState, TabView, TagSort, UnsavedChoice, UnsavedQuestion } from './ui/types';
+  import type { Autosave, MenuItem, NavigationState, TagSort, UnsavedChoice, UnsavedQuestion } from './ui/types';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
   interface Question { message: string; value?: string; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
 
-  let storage: LocalFsStorage | null = null;
+  const app = new AppState();
   const docRootUrl = convertFileSrc('', 'docroot');
   let lastTabId = 0;
   /** Tabs state as last written to the settings; nothing is written while tabs are being restored or closed. */
@@ -52,63 +50,16 @@
   let unwatch: (() => void) | null = null;
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
-  let noteIndex = new NoteIndex();
 
   let ready = $state(false);
-  let docRoot = $state<string | null>(null);
-  let entries = $state.raw<StorageEntry[]>([]);
-  let tree = $derived(buildTree(entries));
-  let selected = $state.raw<TreeNode | null>(null);
-  const expanded = new SvelteSet<string>();
-  let tabs = $state.raw<Tab[]>([]);
-  /** Tab shown on the left (or alone). */
-  let activeId = $state<number | null>(null);
-  /** Tab shown on the right; while set, activeId is set too and differs. */
-  let sideId = $state<number | null>(null);
-  let focusRight = $state(false);
-  /** The tab the toolbar, properties and links belong to. */
-  let currentId = $derived(focusRight && sideId !== null ? sideId : activeId);
   /** Share of the width taken by the left note, in percent. */
   let split = $state(50);
   let resizing = $state(false);
   let areaWidth = $state(0);
   let toolbarHeight = $state(0);
-  let locked = $state(false);
-  let unlockScroll: (() => void) | null = null;
-  /** The two notes the scroll lock was set for. */
-  let lockedPair = '';
-  /** Editors stay in the order of creation: reordering tabs must not move (and so reload) their frames. */
-  let mounted = $derived([...tabs].sort((a, b) => a.id - b.id));
-  let tabViews = $state.raw<TabView[]>([]);
-  let openPath = $state<string | null>(null);
-  let dirty = $state(false);
-  let conflict = $state<Conflict>(null);
-  let blocked = $state(false);
-  let tags = $state.raw<string[]>([]);
-  let canTag = $state(false);
-  let properties = $state.raw<NoteProperties>({ author: '', status: '', created: '', modified: '' });
-  let statuses = $state.raw<string[]>([]);
   let propertiesOpen = $state(true);
-  /** Author of new notes; remembered from the first author the user fills in. */
-  let defaultAuthor = '';
   let linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
-  let message = $state<string | null>(null);
-  let query = $state('');
-  let tagFilter = $state.raw<string[]>([]);
-  let allTags = $state.raw<{ tag: string; count: number }[]>([]);
-  /** Bumped when the index changes, so that the results are recomputed. */
-  let indexVersion = $state(0);
-  let results = $derived.by<SearchHit[] | null>(() => {
-    void indexVersion;
-    return query.trim() || tagFilter.length ? noteIndex.search(query, tagFilter) : null;
-  });
-  // Each of these walks the whole index, so they follow the shown note and the index, not every edit.
-  let backlinks = $derived.by<IndexedNote[]>(() => { void indexVersion; return openPath ? noteIndex.backlinks(openPath) : []; });
-  let brokenLinks = $derived.by<string[]>(() => { void indexVersion; return openPath ? noteIndex.broken(openPath) : []; });
-  let orphans = $derived.by<string[]>(() => { void indexVersion; return openPath ? noteIndex.orphans(openPath) : []; });
   let question = $state.raw<Question | null>(null);
-  /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
-  let autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
   let settingsOpen = $state(false);
   let tagDialogOpen = $state(false);
   let tagSort = $state<TagSort>('name');
@@ -122,54 +73,27 @@
   /** Note remembered by "copy"; pasting works only inside the app. */
   let copied = $state<string | null>(null);
 
-  const tabById = (id: number | null) => tabs.find((tab) => tab.id === id) ?? null;
-  const leftTab = () => tabById(activeId);
-  const currentTab = () => tabById(currentId);
-  const pair = () => `${activeId}:${leftTab()?.session.path}|${sideId}:${tabById(sideId)?.session.path}`;
-
-  /** Copies the state of the tabs and of the active note into what the window shows. */
-  function sync() {
-    if (locked && pair() !== lockedPair) unlock();
-    const session = currentTab()?.session;
-    tabViews = tabs.map(({ id, session: s }) => ({
-      id, path: s.path ?? '', title: noteStem(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
-    }));
-    openPath = session?.path ?? null;
-    dirty = session?.dirty ?? false;
-    conflict = session?.conflict ?? null;
-    blocked = currentTab()?.noteEditor.blocked ?? false;
-    tags = session?.tags ?? [];
-    canTag = session?.canTag ?? false;
-    properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
-  }
-
   /** Remembers the open notes of this DocRoot for the next start. */
   function storeTabs() {
-    if (!storage || keepStoredTabs) return;
-    const paths = tabs.flatMap((tab) => tab.session.path ?? []);
-    const state = { docRoot: storage.root, tabs: paths, active: leftTab()?.session.path ?? null, side: tabById(sideId)?.session.path ?? null };
+    if (!app.storage || keepStoredTabs) return;
+    const paths = app.tabs.flatMap((tab) => tab.session.path ?? []);
+    const state = { docRoot: app.storage.root, tabs: paths, active: app.leftTab()?.session.path ?? null, side: app.tabById(app.sideId)?.session.path ?? null };
     const next = JSON.stringify(state);
     if (next === storedTabs) return;
     storedTabs = next;
-    void invoke('settings_set_tabs', state).catch((e) => (message = errorText(e)));
-  }
-
-  /** The tree selection follows the shown note, so that rename and delete act on it. */
-  function selectNote(path: string) {
-    reveal(path);
-    selected = noteNode(path);
+    void invoke('settings_set_tabs', state).catch((e) => (app.message = errorText(e)));
   }
 
   /** Shows the tab where it belongs: the right one on the right, any other on the left. */
   async function activate(tab: Tab, focus = false) {
-    if (tab.id === sideId) {
-      focusRight = true;
+    if (tab.id === app.sideId) {
+      app.focusRight = true;
     } else {
-      activeId = tab.id;
-      focusRight = false;
+      app.activeId = tab.id;
+      app.focusRight = false;
     }
-    if (tab.session.path) selectNote(tab.session.path);
-    sync();
+    if (tab.session.path) app.selectNote(tab.session.path);
+    app.sync();
     storeTabs();
     if (!focus) return;
     // A hidden editor cannot take the focus.
@@ -179,71 +103,55 @@
 
   /** The user went into one of the two shown notes. */
   function focusPane(tab: Tab) {
-    const right = tab.id === sideId;
-    if (right === focusRight || (!right && tab.id !== activeId)) return;
-    focusRight = right;
-    if (tab.session.path) selectNote(tab.session.path);
-    sync();
+    const right = tab.id === app.sideId;
+    if (right === app.focusRight || (!right && tab.id !== app.activeId)) return;
+    app.focusRight = right;
+    if (tab.session.path) app.selectNote(tab.session.path);
+    app.sync();
   }
 
   /** The tab next to `tab` that is not shown on the right. */
   function neighbour(tab: Tab): Tab | undefined {
-    const at = tabs.indexOf(tab);
-    return [...tabs.slice(at + 1), ...tabs.slice(0, at).reverse()].find((t) => t.id !== sideId);
+    const at = app.tabs.indexOf(tab);
+    return [...app.tabs.slice(at + 1), ...app.tabs.slice(0, at).reverse()].find((t) => t.id !== app.sideId);
   }
 
   async function openRight(tab: Tab) {
-    if (tabs.length < 2) return;
-    const left = tab.id === activeId ? (neighbour(tab)?.id ?? (sideId !== tab.id ? sideId : null)) : activeId;
+    if (app.tabs.length < 2) return;
+    const left = tab.id === app.activeId ? (neighbour(tab)?.id ?? (app.sideId !== tab.id ? app.sideId : null)) : app.activeId;
     if (left === null) return;
-    sideId = tab.id;
-    activeId = left;
+    app.sideId = tab.id;
+    app.activeId = left;
     await activate(tab, true);
   }
 
   function closeSide() {
-    sideId = null;
-    focusRight = false;
-    const left = leftTab();
+    app.sideId = null;
+    app.focusRight = false;
+    const left = app.leftTab();
     if (left) void activate(left, true);
   }
 
   /** Removes a tab without saving; the neighbour becomes active. */
   function dropTab(tab: Tab) {
-    if (!tabs.includes(tab)) return;
+    if (!app.tabs.includes(tab)) return;
     const next = neighbour(tab);
-    if (sideId === tab.id) {
-      sideId = null;
-      focusRight = false;
+    if (app.sideId === tab.id) {
+      app.sideId = null;
+      app.focusRight = false;
     }
     tab.dispose();
-    tabs = tabs.filter((t) => t !== tab);
-    if (activeId !== tab.id) return;
-    activeId = null;
+    app.tabs = app.tabs.filter((t) => t !== tab);
+    if (app.activeId !== tab.id) return;
+    app.activeId = null;
     if (next && next !== tab) {
       void activate(next);
-    } else if (sideId !== null) {
+    } else if (app.sideId !== null) {
       // Only the right note is left: it takes the whole width.
-      const side = tabById(sideId)!;
-      sideId = null;
+      const side = app.tabById(app.sideId)!;
+      app.sideId = null;
       void activate(side);
     }
-  }
-
-  function unlock() {
-    unlockScroll?.();
-    unlockScroll = null;
-    locked = false;
-  }
-
-  function toggleLock() {
-    if (locked) return unlock();
-    const left = leftTab()?.editor;
-    const right = tabById(sideId)?.editor;
-    if (!left || !right) return;
-    unlockScroll = lockScroll(left.getWin(), right.getWin());
-    lockedPair = pair();
-    locked = true;
   }
 
   function dragDivider(e: PointerEvent) {
@@ -254,9 +162,9 @@
 
   /** Keeps the height reserved for the shared toolbar equal to the height of the focused editor's one. */
   $effect(() => {
-    const id = currentId;
-    if (sideId === null || id === null) return;
-    const tab = tabById(id);
+    const id = app.currentId;
+    if (app.sideId === null || id === null) return;
+    const tab = app.tabById(id);
     let observer: ResizeObserver | null = null;
     let live = true;
     void tab?.ready.then(() => {
@@ -269,14 +177,14 @@
   });
 
   function openTabMenu(id: number, x: number, y: number) {
-    const tab = tabById(id);
+    const tab = app.tabById(id);
     if (!tab) return;
     menu = {
       x, y,
       items: [
-        tab.id === sideId
+        tab.id === app.sideId
           ? { label: t.closeSide, run: closeSide }
-          : { label: t.openRight, run: () => void openRight(tab), disabled: tabs.length < 2 },
+          : { label: t.openRight, run: () => void openRight(tab), disabled: app.tabs.length < 2 },
         { label: t.closeThisTab, run: () => void closeTab(tab.id) },
       ],
     };
@@ -284,81 +192,81 @@
 
   /** A session closes itself when its clean note disappears. */
   function dropClosed() {
-    for (const tab of tabs) {
+    for (const tab of app.tabs) {
       if (!tab.session.path) dropTab(tab);
     }
   }
 
   /** Opens a note: an already open one is only activated; otherwise in the active or in a new tab. */
   async function openNote(path: string, newTab = false) {
-    const open = tabs.find((tab) => tab.session.path === path);
+    const open = app.tabs.find((tab) => tab.session.path === path);
     if (open) {
       await activate(open);
       return;
     }
-    const current = leftTab();
+    const current = app.leftTab();
     if (current && !newTab) {
       if (!(await releaseCurrent())) return;
       if (!(await current.session.open(path))) {
-        message = t.resolveFirst;
+        app.message = t.resolveFirst;
         return;
       }
-      focusRight = false;
+      app.focusRight = false;
     } else {
-      const tab: Tab = new Tab(++lastTabId, storage!, docRootUrl, () => sync());
-      tabs = [...tabs, tab];
-      const previous = activeId;
-      activeId = tab.id;
-      focusRight = false;
+      const tab: Tab = new Tab(++lastTabId, app.storage!, docRootUrl, () => app.sync());
+      app.tabs = [...app.tabs, tab];
+      const previous = app.activeId;
+      app.activeId = tab.id;
+      app.focusRight = false;
       try {
         await tab.ready;
         await tab.session.open(path);
       } catch (e) {
-        activeId = previous;
+        app.activeId = previous;
         dropTab(tab);
         throw e;
       }
     }
-    message = null;
+    app.message = null;
   }
 
   async function closeTab(id: number) {
     await run(async () => {
-      const tab = tabs.find((t) => t.id === id);
+      const tab = app.tabs.find((t) => t.id === id);
       if (!tab) return;
       if (!(await leave([tab]))) return;
       clearTimeout(tab.autosave);
-      const wasActive = tab.id === currentId;
+      const wasActive = tab.id === app.currentId;
       dropTab(tab);
-      const next = currentTab();
+      const next = app.currentTab();
       if (wasActive && next) await activate(next, true);
     });
   }
 
   /** Moves the tab in front of the one now at `index`. */
   function reorderTab(id: number, index: number) {
-    const from = tabs.findIndex((tab) => tab.id === id);
+    const from = app.tabs.findIndex((tab) => tab.id === id);
     if (from < 0) return;
-    const next = [...tabs];
+    const next = [...app.tabs];
     const [tab] = next.splice(from, 1);
     next.splice(index > from ? index - 1 : index, 0, tab);
-    tabs = next;
-    sync();
+    app.tabs = next;
+    app.sync();
     storeTabs();
   }
 
   function cycleTab(step: 1 | -1) {
-    if (tabs.length < 2) return;
-    const at = tabs.findIndex((tab) => tab.id === currentId);
-    void activate(tabs[(at + step + tabs.length) % tabs.length], true);
+    if (app.tabs.length < 2) return;
+    const at = app.tabs.findIndex((tab) => tab.id === app.currentId);
+    void activate(app.tabs[(at + step + app.tabs.length) % app.tabs.length], true);
   }
 
   /** Saves every tab; the first one that cannot be saved is shown. */
-  async function saveTabs(which: Tab[] = tabs): Promise<boolean> {
+  async function saveTabs(which: Tab[] = app.tabs): Promise<boolean> {
     for (const tab of which) {
       if (!(await tab.session.save())) {
         await activate(tab);
-        message = t.resolveFirst;
+        app.message = t.resolveFirst;
         return false;
       }
     }
@@ -380,7 +288,7 @@
    */
   async function leave(which: Tab[]): Promise<'saved' | 'discard' | false> {
     const dirty = which.filter((tab) => tab.session.dirty);
-    if (!autosave.enabled && dirty.length) {
+    if (!app.autosave.enabled && dirty.length) {
       const choice = await askUnsaved(dirty, dirty.length > 1 ? t.saveAll : t.saveNow, true);
       if (choice === 'cancel') return false;
       if (choice === 'discard') return 'discard';
@@ -394,12 +302,12 @@
 
   /** Before the left note is replaced by another one. */
   async function releaseCurrent(): Promise<boolean> {
-    const current = leftTab();
-    if (!current || autosave.enabled) return true;
+    const current = app.leftTab();
+    if (!current || app.autosave.enabled) return true;
     const result = await leave([current]);
     if (result === false) {
       // The tree already shows the entry that was clicked.
-      selectNote(current.session.path!);
+      app.selectNote(current.session.path!);
       return false;
     }
     if (result === 'discard') await current.session.discard();
@@ -407,17 +315,17 @@
   }
 
   /** Before an operation that works with the files: the notes have to be written first. */
-  async function savedFirst(which: Tab[] = tabs): Promise<boolean> {
+  async function savedFirst(which: Tab[] = app.tabs): Promise<boolean> {
     const dirty = which.filter((tab) => tab.session.dirty);
-    if (!autosave.enabled && dirty.length && (await askUnsaved(dirty, t.saveAndContinue, false)) !== 'save') return false;
+    if (!app.autosave.enabled && dirty.length && (await askUnsaved(dirty, t.saveAndContinue, false)) !== 'save') return false;
     return saveTabs(which);
   }
 
   function scheduleSave(tab: Tab) {
     clearTimeout(tab.autosave);
-    if (!autosave.enabled) return;
+    if (!app.autosave.enabled) return;
     // A conflict is shown by the tab and the banner; no message is needed here.
-    tab.autosave = setTimeout(() => void run(async () => { if (autosave.enabled) await tab.session.save(); }), autosave.seconds * 1000);
+    tab.autosave = setTimeout(() => void run(async () => { if (app.autosave.enabled) await tab.session.save(); }), app.autosave.seconds * 1000);
   }
 
   async function applySettings(next: Autosave) {
@@ -425,11 +333,11 @@
     try {
       await invoke('settings_set_autosave', { ...next });
     } catch (e) {
-      message = errorText(e);
+      app.message = errorText(e);
       return;
     }
-    autosave = next;
-    for (const tab of tabs) {
+    app.autosave = next;
+    for (const tab of app.tabs) {
       if (tab.session.dirty) scheduleSave(tab);
       else clearTimeout(tab.autosave);
     }
@@ -439,32 +347,32 @@
   /** The note in a tab was edited: refresh the status soon and, with autosave, save it after a quiet period. */
   function changed(tab: Tab) {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(sync, 150);
+    syncTimer = setTimeout(app.sync, 150);
     scheduleSave(tab);
   }
 
   // The panel passes the id of its own tab: a field may report its value while another tab is being shown.
   function changeTags(id: number, next: string[]) {
-    const tab = tabs.find((t) => t.id === id);
+    const tab = app.tabs.find((t) => t.id === id);
     if (!tab) return;
     tab.session.setTags(next);
-    sync();
+    app.sync();
     changed(tab);
   }
 
   function changeProperty(id: number, name: 'author' | 'status', value: string) {
-    const tab = tabs.find((t) => t.id === id);
+    const tab = app.tabs.find((t) => t.id === id);
     if (!tab) return;
     tab.session.setProperty(name, value);
-    sync();
+    app.sync();
     changed(tab);
   }
 
   /** The author field was left or confirmed. */
   function authorEntered(value: string) {
-    if (defaultAuthor || !value) return;
-    defaultAuthor = value;
-    void invoke('settings_set_author', { author: value }).catch((e) => (message = errorText(e)));
+    if (app.defaultAuthor || !value) return;
+    app.defaultAuthor = value;
+    void invoke('settings_set_author', { author: value }).catch((e) => (app.message = errorText(e)));
   }
 
   // All file operations run one after another, so watcher events are handled only after the app's own
@@ -475,11 +383,11 @@
       try {
         return await task();
       } catch (e) {
-        message = errorText(e);
+        app.message = errorText(e);
         return undefined;
       } finally {
         dropClosed();
-        sync();
+        app.sync();
         storeTabs();
       }
     });
@@ -494,23 +402,23 @@
   }
 
   async function refresh() {
-    entries = storage ? await storage.list() : [];
-    if (storage && (await noteIndex.update(storage, entries))) saveIndexLater();
-    allTags = noteIndex.tags();
-    statuses = noteIndex.statuses();
+    app.entries = app.storage ? await app.storage.list() : [];
+    if (app.storage && (await app.noteIndex.update(app.storage, app.entries))) saveIndexLater();
+    app.allTags = app.noteIndex.tags();
+    app.statuses = app.noteIndex.statuses();
     // A selected tag that no note has any more could not be unselected.
-    const kept = tagFilter.filter((tag) => allTags.some((a) => fold(a.tag) === fold(tag)));
-    if (kept.length !== tagFilter.length) tagFilter = kept;
-    indexVersion++;
-    if (selected && !entries.some((e) => e.path === selected!.path)) selected = null;
+    const kept = app.tagFilter.filter((tag) => app.allTags.some((a) => fold(a.tag) === fold(tag)));
+    if (kept.length !== app.tagFilter.length) app.tagFilter = kept;
+    app.indexVersion++;
+    if (app.selected && !app.entries.some((e) => e.path === app.selected!.path)) app.selected = null;
   }
 
   let indexTimer: ReturnType<typeof setTimeout> | undefined;
   function saveIndexLater() {
     clearTimeout(indexTimer);
-    const [root, index] = [storage!.root, noteIndex];
+    const [root, index] = [app.storage!.root, app.noteIndex];
     // The cache only speeds up the next start; a failure is reported but changes nothing else.
-    indexTimer = setTimeout(() => void invoke('index_save', { docRoot: root, data: index.serialize() }).catch((e) => (message = errorText(e))), 2000);
+    indexTimer = setTimeout(() => void invoke('index_save', { docRoot: root, data: index.serialize() }).catch((e) => (app.message = errorText(e))), 2000);
   }
 
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -518,24 +426,24 @@
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => void run(async () => {
       await refresh();
-      for (const tab of tabs) await tab.session.checkExternal();
+      for (const tab of app.tabs) await tab.session.checkExternal();
     }), 200);
   }
 
   async function restoreTabs() {
-    const stored = await invoke<{ tabs: string[]; active: string | null; side: string | null }>('settings_tabs', { docRoot: storage!.root });
-    const present = new Set(entries.map((e) => e.path));
+    const stored = await invoke<{ tabs: string[]; active: string | null; side: string | null }>('settings_tabs', { docRoot: app.storage!.root });
+    const present = new Set(app.entries.map((e) => e.path));
     for (const path of stored.tabs.filter((p) => present.has(p))) {
       try {
         await openNote(path, true);
       } catch (e) {
-        message = errorText(e);
+        app.message = errorText(e);
       }
     }
-    const active = tabs.find((tab) => tab.session.path === stored.active) ?? tabs[0];
+    const active = app.tabs.find((tab) => tab.session.path === stored.active) ?? app.tabs[0];
     if (!active) return;
     await activate(active);
-    const side = tabs.find((tab) => tab !== active && tab.session.path === stored.side);
+    const side = app.tabs.find((tab) => tab !== active && tab.session.path === stored.side);
     if (side) {
       await openRight(side);
       await activate(active, true);
@@ -543,20 +451,20 @@
   }
 
   async function openDocRoot(root: string) {
-    if (!(await leave(tabs))) return;
+    if (!(await leave(app.tabs))) return;
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     keepStoredTabs = true;
-    for (const tab of [...tabs]) dropTab(tab);
-    storage = next;
-    noteIndex = new NoteIndex();
-    noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
-    query = '';
-    tagFilter = [];
-    docRoot = next.root;
-    selected = null;
-    expanded.clear();
-    message = null;
+    for (const tab of [...app.tabs]) dropTab(tab);
+    app.storage = next;
+    app.noteIndex = new NoteIndex();
+    app.noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
+    app.query = '';
+    app.tagFilter = [];
+    app.docRoot = next.root;
+    app.selected = null;
+    app.expanded.clear();
+    app.message = null;
     await refresh();
     unwatch = await next.watch(onDocRootChange);
     await invoke('settings_set_doc_root', { path: next.root });
@@ -572,40 +480,30 @@
     if (typeof root === 'string') await run(() => openDocRoot(root));
   }
 
-  const targetDir = () => (selected ? (selected.kind === 'dir' ? selected.path : dirname(selected.path)) : '');
-
-  function reveal(path: string) {
-    for (let dir = dirname(path); dir; dir = dirname(dir)) expanded.add(dir);
-  }
-
-  function expandAll() {
-    for (const entry of entries) if (entry.kind === 'dir') expanded.add(entry.path);
-  }
-
   async function newNote() {
-    const dir = targetDir();
+    const dir = app.targetDir();
     const title = await ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
     if (title === null) return;
     await run(async () => {
       if (!(await releaseCurrent())) return;
-      const path = await createNote(storage!, dir, title.trim() || t.untitled, defaultAuthor);
+      const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
       await refresh();
       await openNote(path);
-      selectNote(path);
+      app.selectNote(path);
       await tick();
-      leftTab()?.editor?.focus();
+      app.leftTab()?.editor?.focus();
     });
   }
 
   async function newFolder() {
-    const dir = targetDir();
+    const dir = app.targetDir();
     const name = await ask({ message: t.folderName, value: '', confirmLabel: t.ok });
     if (name === null) return;
     await run(async () => {
-      const path = await createFolder(storage!, dir, name);
+      const path = await createFolder(app.storage!, dir, name);
       await refresh();
-      reveal(path);
-      selected = { name, path, kind: 'dir', children: [] };
+      app.reveal(path);
+      app.selected = { name, path, kind: 'dir', children: [] };
     });
   }
 
@@ -613,64 +511,64 @@
   async function relocated(node: TreeNode, to: string) {
     let linkError: unknown = null;
     try {
-      await updateLinksAfterMove(storage!, node.path, to);
+      await updateLinksAfterMove(app.storage!, node.path, to);
     } catch (e) {
       linkError = e;
     }
-    for (const tab of tabs) {
+    for (const tab of app.tabs) {
       await tab.session.renamed(node.path, to);
       // An open note may link to the moved one.
       await tab.session.checkExternal();
     }
-    if (linkError) message = errorText(linkError);
-    for (const dir of [...expanded]) {
+    if (linkError) app.message = errorText(linkError);
+    for (const dir of [...app.expanded]) {
       const next = remapPath(dir, node.path, to);
-      if (next !== dir) { expanded.delete(dir); expanded.add(next); }
+      if (next !== dir) { app.expanded.delete(dir); app.expanded.add(next); }
     }
-    if (selected) selected = { ...selected, path: remapPath(selected.path, node.path, to) };
+    if (app.selected) app.selected = { ...app.selected, path: remapPath(app.selected.path, node.path, to) };
     await refresh();
-    reveal(to);
+    app.reveal(to);
   }
 
-  async function rename(node = selected) {
+  async function rename(node = app.selected) {
     if (!node) return;
     const current = entryLabel(node);
     const name = await ask({
       message: t.newName, value: current, confirmLabel: t.rename,
       check: (next) => {
-        const problem = next === current ? null : renameProblem(entries, node.path, node.kind, next);
+        const problem = next === current ? null : renameProblem(app.entries, node.path, node.kind, next);
         return problem && errorText(problem);
       },
     });
     if (name === null || name === current) return;
     await run(async () => {
       if (!(await savedFirst())) return;
-      await relocated(node, await renameEntry(storage!, node.path, node.kind, name));
+      await relocated(node, await renameEntry(app.storage!, node.path, node.kind, name));
     });
   }
 
   async function move(node: TreeNode, dir: string) {
     await run(async () => {
       if (!(await savedFirst())) return;
-      const to = await moveEntry(storage!, node.path, dir);
+      const to = await moveEntry(app.storage!, node.path, dir);
       if (to !== node.path) await relocated(node, to);
     });
   }
 
   async function remove() {
-    const node = selected;
+    const node = app.selected;
     if (!node) return;
-    const inside = entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
-    const hasAssets = node.kind === 'note' && entries.some((e) => e.path === assetsDirFor(node.path));
-    const lost = !autosave.enabled && tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);
+    const inside = app.entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
+    const hasAssets = node.kind === 'note' && app.entries.some((e) => e.path === assetsDirFor(node.path));
+    const lost = !app.autosave.enabled && app.tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);
     const text = (node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets))
       + (lost ? ` ${t.unsavedWillBeLost}` : '');
     if ((await ask({ message: text, confirmLabel: t.delete })) === null) return;
     await run(async () => {
-      const affected = tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
+      const affected = app.tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
-      if (autosave.enabled && !(await saveTabs(affected))) return;
-      await removeEntry(storage!, node.path, node.kind);
+      if (app.autosave.enabled && !(await saveTabs(affected))) return;
+      await removeEntry(app.storage!, node.path, node.kind);
       for (const tab of affected) dropTab(tab);
       await refresh();
     });
@@ -678,20 +576,20 @@
 
   /** Absolute path in the form of the operating system. */
   function fsPath(path: string): string {
-    const root = docRoot!.replace(/^\\\\\?\\/, '');
+    const root = app.docRoot!.replace(/^\\\\\?\\/, '');
     return root.includes('\\') ? `${root}\\${path.replace(/\//g, '\\')}` : `${root}/${path}`;
   }
 
   function copyText(text: string) {
-    navigator.clipboard.writeText(text).catch(() => (message = t.clipboardFailed));
+    navigator.clipboard.writeText(text).catch(() => (app.message = t.clipboardFailed));
   }
 
   const folderLabel = (folder: string) => folder || t.docRootFolder;
-  const filterFolders = (folders: string[], query: string) => folders.filter((f) => fold(folderLabel(f)).includes(fold(query.trim())));
+  const filterFolders = (folders: string[], query: string) => folders.filter((f) => fold(folderLabel(f)).includes(fold(app.query.trim())));
 
   async function moveTo(node: TreeNode) {
     const parent = dirname(node.path);
-    const folders = ['', ...entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
+    const folders = ['', ...app.entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
       .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => isHiddenName(s, 'dir')));
     const folder = await new Promise<string | null>((resolve) => {
       folderChoice = { folders, done: (choice) => { folderChoice = null; resolve(choice); } };
@@ -703,15 +601,15 @@
     const source = copied;
     if (!source) return;
     await run(async () => {
-      if (!entries.some((e) => e.path === source)) {
-        message = t.copiedMissing(source);
+      if (!app.entries.some((e) => e.path === source)) {
+        app.message = t.copiedMissing(source);
         return;
       }
       // The copy takes what is in the file, so unsaved text goes there first.
-      if (!(await savedFirst(tabs.filter((tab) => tab.session.path === source)))) return;
-      const path = await copyNote(storage!, source, dir);
+      if (!(await savedFirst(app.tabs.filter((tab) => tab.session.path === source)))) return;
+      const path = await copyNote(app.storage!, source, dir);
       await refresh();
-      selectNote(path);
+      app.selectNote(path);
     });
   }
 
@@ -721,16 +619,13 @@
     { label: t.copyPathDocRoot, run: () => copyText(path) },
   ];
 
-  /** The note shown in the note bar, in the form the file operations take. */
-  const noteNode = (path: string): TreeNode => ({ name: basename(path), path, kind: 'note', children: [] });
-
   function openPathMenu(path: string, x: number, y: number) {
     menu = { x, y, items: [{ label: t.rename, run: () => void rename(noteNode(path)) }, ...copyPathItems(path)] };
   }
 
   function openMenu(node: TreeNode | null, x: number, y: number) {
-    selected = node;
-    const dir = targetDir();
+    app.selected = node;
+    const dir = app.targetDir();
     const create: MenuItem[] = [{ label: t.newNote, run: () => void newNote() }, { label: t.newFolder, run: () => void newFolder() }];
     const pasteItem: MenuItem = { label: t.pasteNote, run: () => void paste(dir), disabled: !copied };
     if (!node) {
@@ -754,7 +649,7 @@
 
   function pickNote(): Promise<IndexedNote | null> {
     return new Promise((resolve) => {
-      linkChoice = { notes: noteIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
+      linkChoice = { notes: app.noteIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
     });
   }
 
@@ -765,7 +660,7 @@
     const bookmark = editor.selection.getBookmark(2, true);
     const note = await pickNote();
     // The note may have been closed or replaced while the dialog was up.
-    if (!tabs.includes(tab) || tab.session.path !== from) return;
+    if (!app.tabs.includes(tab) || tab.session.path !== from) return;
     editor.focus();
     editor.selection.moveToBookmark(bookmark);
     if (!note) return;
@@ -777,12 +672,12 @@
     const note = tab.session.path;
     if (!note) return null;
     const src = await run(async () => {
-      const asset = await addAsset(storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
+      const asset = await addAsset(app.storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
       await refresh();
       return relativeHref(note, asset);
     });
     // Another note may have been opened while the file was being written.
-    return src !== undefined && tabs.includes(tab) && tab.session.path === note ? src : null;
+    return src !== undefined && app.tabs.includes(tab) && tab.session.path === note ? src : null;
   }
 
   async function readImageFile(uri: string): Promise<File | null> {
@@ -792,7 +687,7 @@
       // Rust has checked that the content matches the extension.
       return new File([data], name, { type: imageTypeOfName(name) ?? '' });
     } catch (e) {
-      message = errorText(e);
+      app.message = errorText(e);
       return null;
     }
   }
@@ -800,7 +695,7 @@
   function showNote(path: string, newTab = false) {
     void run(async () => {
       await openNote(path, newTab);
-      if (currentTab()?.session.path === path) selectNote(path);
+      if (app.currentTab()?.session.path === path) app.selectNote(path);
     });
   }
 
@@ -813,25 +708,25 @@
       return;
     }
     if (/^(https?|mailto):/i.test(href)) {
-      void openUrl(href).catch((e) => (message = errorText(e)));
+      void openUrl(href).catch((e) => (app.message = errorText(e)));
       return;
     }
     const from = tab.session.path;
     const target = from ? resolveHref(from, href) : null;
-    if (!target) message = t.linkUnsupported(href);
-    else if (!entries.some((e) => e.path === target.path)) message = t.linkMissing(target.path);
-    else if (!isNotePath(target.path)) message = t.linkNotNote(target.path);
+    if (!target) app.message = t.linkUnsupported(href);
+    else if (!app.entries.some((e) => e.path === target.path)) app.message = t.linkMissing(target.path);
+    else if (!isNotePath(target.path)) app.message = t.linkNotNote(target.path);
     else showNote(target.path, true);
   }
 
   function changeNavigation(next: NavigationState) {
     navigation = next;
-    void invoke('settings_set_navigation', { ...next }).catch((e) => (message = errorText(e)));
+    void invoke('settings_set_navigation', { ...next }).catch((e) => (app.message = errorText(e)));
   }
 
   function changeTagSort(next: TagSort) {
     tagSort = next;
-    void invoke('settings_set_tag_sort', { sort: next }).catch((e) => (message = errorText(e)));
+    void invoke('settings_set_tag_sort', { sort: next }).catch((e) => (app.message = errorText(e)));
   }
 
   function openAppMenu(x: number, y: number) {
@@ -855,43 +750,43 @@
 
   function save() {
     void run(async () => {
-      const tab = currentTab();
-      if (tab && (await saveTabs([tab]))) message = null;
+      const tab = app.currentTab();
+      if (tab && (await saveTabs([tab]))) app.message = null;
     });
   }
 
   async function saveCopy() {
     await run(async () => {
-      const session = currentTab()!.session;
+      const session = app.currentTab()!.session;
       const path = session.path!;
       const dir = dirname(path);
       // '2026-11-28T18:30:00+01:00' → '2026-11-28 1830'
       const iso = isoTimestamp(new Date());
       const stamp = `${iso.slice(0, 10)} ${iso.slice(11, 13)}${iso.slice(14, 16)}`;
-      const taken = childNames(await storage!.list(), dir);
+      const taken = childNames(await app.storage!.list(), dir);
       const copy = joinDocRootPath(dir, uniqueName(`${noteStem(path)} ${t.conflictCopySuffix(stamp)}.html`, taken));
       await session.saveAs(copy);
       await refresh();
-      reveal(copy);
-      message = null;
+      app.reveal(copy);
+      app.message = null;
     });
   }
 
   function resolve(how: 'discard' | 'overwrite') {
     void run(async () => {
-      await currentTab()?.session[how]();
+      await app.currentTab()?.session[how]();
       await refresh();
-      message = null;
+      app.message = null;
     });
   }
 
   /** A collapsed folder opens when the pointer rests on it. */
   function spring(node: TreeNode | null) {
-    const path = node?.kind === 'dir' && !expanded.has(node.path) ? node.path : null;
+    const path = node?.kind === 'dir' && !app.expanded.has(node.path) ? node.path : null;
     if (path === springPath) return;
     clearTimeout(springTimer);
     springPath = path;
-    if (path) springTimer = setTimeout(() => expanded.add(path), 700);
+    if (path) springTimer = setTimeout(() => app.expanded.add(path), 700);
   }
 
   function endDrag() {
@@ -911,9 +806,9 @@
   const actions: TreeActions = {
     menu: openMenu,
     select(node, newTab) {
-      selected = node;
+      app.selected = node;
       if (node.kind === 'dir') {
-        if (!expanded.delete(node.path)) expanded.add(node.path);
+        if (!app.expanded.delete(node.path)) app.expanded.add(node.path);
       } else {
         void run(() => openNote(node.path, newTab));
       }
@@ -944,7 +839,7 @@
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') void focusSearch();
     else if (key === 's') save();
-    else if (key === 'w' && currentId !== null) void closeTab(currentId);
+    else if (key === 'w' && app.currentId !== null) void closeTab(app.currentId);
     else if (key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
     else return;
     e.preventDefault();
@@ -955,8 +850,8 @@
     if (e.key === 'Delete') void remove();
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (key === 'c' && selected?.kind === 'note') copied = selected.path;
-    else if (key === 'v' && copied) void paste(targetDir());
+    if (key === 'c' && app.selected?.kind === 'note') copied = app.selected.path;
+    else if (key === 'v' && copied) void paste(app.targetDir());
     else return;
     e.preventDefault();
   }
@@ -981,27 +876,27 @@
       editor.on('input change undo redo ExecCommand AddUndo', () => changed(tab));
       editor.on('focus mousedown input', () => focusPane(tab));
       tab.attach(editor);
-    })().catch((e) => (message = errorText(e)));
+    })().catch((e) => (app.message = errorText(e)));
   }
 
   async function start() {
-    defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
-    autosave = await invoke<Autosave>('settings_autosave');
+    app.defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
+    app.autosave = await invoke<Autosave>('settings_autosave');
     navigation = await invoke<NavigationState>('settings_navigation');
     tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
     if (remembered) {
       await run(() => openDocRoot(remembered));
-      if (!storage) message = `${t.docRootUnavailable(remembered)} (${message})`;
+      if (!app.storage) app.message = `${t.docRootUnavailable(remembered)} (${app.message})`;
     }
     ready = true;
   }
 
   onMount(() => {
-    void start().catch((e) => (message = errorText(e)));
+    void start().catch((e) => (app.message = errorText(e)));
     // Leaving unsaved text behind is not allowed; a conflict has to be resolved first.
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!(await run(() => leave(tabs)))) event.preventDefault();
+      if (!(await run(() => leave(app.tabs)))) event.preventDefault();
     });
     return () => { void closing.then((off) => off()); unwatch?.(); };
   });
@@ -1015,22 +910,22 @@
 
 {#snippet fileActions()}
   <div class="actions" role="toolbar" aria-label={t.fileActions}>
-    {@render action(t.newNote, FilePlus, () => void newNote(), !docRoot)}
-    {@render action(t.newFolder, FolderPlus, () => void newFolder(), !docRoot)}
-    {@render action(t.rename, Pencil, () => void rename(), !selected)}
-    {@render action(t.delete, Trash, () => void remove(), !selected)}
+    {@render action(t.newNote, FilePlus, () => void newNote(), !app.docRoot)}
+    {@render action(t.newFolder, FolderPlus, () => void newFolder(), !app.docRoot)}
+    {@render action(t.rename, Pencil, () => void rename(), !app.selected)}
+    {@render action(t.delete, Trash, () => void remove(), !app.selected)}
     <span class="gap"></span>
     <!-- The tree is hidden while search results are shown. -->
-    {@render action(t.expandAll, ChevronsUpDown, expandAll, results !== null || !entries.some((e) => e.kind === 'dir'))}
-    {@render action(t.collapseAll, ChevronsDownUp, () => expanded.clear(), results !== null || !expanded.size)}
+    {@render action(t.expandAll, ChevronsUpDown, app.expandAll, app.results !== null || !app.entries.some((e) => e.kind === 'dir'))}
+    {@render action(t.collapseAll, ChevronsDownUp, () => app.expanded.clear(), app.results !== null || !app.expanded.size)}
   </div>
 {/snippet}
 
 <div class="app">
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
-    menuDisabled={!ready} menuTitle={docRoot ?? ''} dragOutside={() => dragOutside()}>
-    {#if docRoot}
-      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} actions={fileActions} chooseTags={() => (tagDialogOpen = true)} />
+    menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => dragOutside()}>
+    {#if app.docRoot}
+      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={showNote} actions={fileActions} chooseTags={() => (tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
@@ -1038,72 +933,72 @@
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div
       class="tree"
-      class:hidden={results !== null}
+      class:hidden={app.results !== null}
       onkeydown={treeKey}
-      onclick={(e) => { if (e.target === e.currentTarget) selected = null; }}
-      oncontextmenu={(e) => { e.preventDefault(); if (docRoot) openMenu(null, e.clientX, e.clientY); }}
+      onclick={(e) => { if (e.target === e.currentTarget) app.selected = null; }}
+      oncontextmenu={(e) => { e.preventDefault(); if (app.docRoot) openMenu(null, e.clientX, e.clientY); }}
       class:over={drag?.target === ''}
       ondragover={(e) => actions.dragOver(e, '', null)}
       ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
     >
-      <Tree nodes={tree} selected={selected?.path ?? null} {openPath} {expanded} dropTarget={drag?.target ?? null} {actions} />
-      {#if docRoot && tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
+      <Tree nodes={app.tree} selected={app.selected?.path ?? null} openPath={app.openPath} expanded={app.expanded} dropTarget={drag?.target ?? null} {actions} />
+      {#if app.docRoot && app.tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
     </div>
   </Navigation>
   <main>
-    {#if tabViews.length}
-      <TabBar tabs={tabViews} active={activeId} side={sideId} current={currentId} menu={openTabMenu} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
+    {#if app.tabViews.length}
+      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
     {/if}
     <div class="bar">
-      <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
+      <button type="button" onclick={save} disabled={!app.openPath}>{t.save}</button>
       <span class="status">
-        {#if openPath}
+        {#if app.openPath}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <span class="path" title={t.pathHint} ondblclick={() => void rename(noteNode(openPath!))}
-            oncontextmenu={(e) => { e.preventDefault(); openPathMenu(openPath!, e.clientX, e.clientY); }}>{openPath}</span>
-          — {dirty ? t.unsaved : t.saved}
+          <span class="path" title={t.pathHint} ondblclick={() => void rename(noteNode(app.openPath!))}
+            oncontextmenu={(e) => { e.preventDefault(); openPathMenu(app.openPath!, e.clientX, e.clientY); }}>{app.openPath}</span>
+          — {app.dirty ? t.unsaved : t.saved}
         {/if}
       </span>
-      {#if sideId !== null}
-        <button type="button" class="push" aria-pressed={locked} class:on={locked} onclick={toggleLock}>{locked ? '🔒' : '🔓'} {t.lockScroll}</button>
+      {#if app.sideId !== null}
+        <button type="button" class="push" aria-pressed={app.locked} class:on={app.locked} onclick={app.toggleLock}>{app.locked ? '🔒' : '🔓'} {t.lockScroll}</button>
         <button type="button" onclick={closeSide}>{t.closeSide}</button>
       {/if}
     </div>
-    {#if openPath && canTag}
-      {#each [{ id: currentId!, path: openPath }] as shown (`${shown.id}:${shown.path}`)}
-        <PropertiesPanel bind:open={propertiesOpen} {properties} {tags} {statuses}
+    {#if app.openPath && app.canTag}
+      {#each [{ id: app.currentId!, path: app.openPath }] as shown (`${shown.id}:${shown.path}`)}
+        <PropertiesPanel bind:open={propertiesOpen} properties={app.properties} tags={app.tags} statuses={app.statuses}
           changeTags={(next) => changeTags(shown.id, next)} change={(name, value) => changeProperty(shown.id, name, value)} {authorEntered} />
       {/each}
     {/if}
-    {#if openPath && blocked}
+    {#if app.openPath && app.blocked}
       <div class="banner" role="status">
         <span>{t.remoteBlocked}</span>
-        <button type="button" onclick={() => currentTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
+        <button type="button" onclick={() => app.currentTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
       </div>
     {/if}
-    {#if conflict}
+    {#if app.conflict}
       <div class="banner" role="alert">
-        <span>{conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>
+        <span>{app.conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>
         <button type="button" onclick={saveCopy}>{t.saveCopy}</button>
-        <button type="button" onclick={() => resolve('overwrite')}>{conflict === 'deleted' ? t.restore : t.overwrite}</button>
+        <button type="button" onclick={() => resolve('overwrite')}>{app.conflict === 'deleted' ? t.restore : t.overwrite}</button>
         <button type="button" onclick={() => resolve('discard')}>{t.discard}</button>
       </div>
     {/if}
-    {#if message}
+    {#if app.message}
       <div class="banner" role="status">
-        <span>{message}</span>
-        <button type="button" onclick={() => (message = null)}>{t.close}</button>
+        <span>{app.message}</span>
+        <button type="button" onclick={() => (app.message = null)}>{t.close}</button>
       </div>
     {/if}
     <!-- While two notes are shown, the toolbar of the focused editor stretches over both of them. -->
-    <div class="editor-area" class:split={sideId !== null} bind:clientWidth={areaWidth}
+    <div class="editor-area" class:split={app.sideId !== null} bind:clientWidth={areaWidth}
       style:--split="{split}%" style:--area="{areaWidth}px" style:--toolbar="{toolbarHeight}px" style:--right-start="{(areaWidth * split) / 100 + 3}px">
       <!-- Hidden editors stay in place: moving an editor frame in the page would reload it. -->
-      {#each mounted as tab (tab.id)}
-        <div class="editor" class:hidden={tab.id !== activeId && tab.id !== sideId} class:right={tab.id === sideId}
-          class:focused={tab.id === currentId} use:mountEditor={tab}></div>
+      {#each app.mounted as tab (tab.id)}
+        <div class="editor" class:hidden={tab.id !== app.activeId && tab.id !== app.sideId} class:right={tab.id === app.sideId}
+          class:focused={tab.id === app.currentId} use:mountEditor={tab}></div>
       {/each}
-      {#if sideId !== null}
+      {#if app.sideId !== null}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="divider" class:resizing
           onpointerdown={(e) => { resizing = true; e.currentTarget.setPointerCapture(e.pointerId); }}
@@ -1111,9 +1006,9 @@
         <!-- Editor frames would swallow the pointer while the divider is being dragged. -->
         {#if resizing}<div class="shield"></div>{/if}
       {/if}
-      {#if !openPath}<p class="hint placeholder">{docRoot ? t.noNote : t.noDocRoot}</p>{/if}
+      {#if !app.openPath}<p class="hint placeholder">{app.docRoot ? t.noNote : t.noDocRoot}</p>{/if}
     </div>
-    {#if openPath}<LinksPanel {backlinks} broken={brokenLinks} {orphans} open={showNote} />{/if}
+    {#if app.openPath}<LinksPanel backlinks={app.backlinks} broken={app.brokenLinks} orphans={app.orphans} open={showNote} />{/if}
   </main>
 </div>
 
@@ -1126,11 +1021,11 @@
   </div>
 {/if}
 {#if tagDialogOpen}
-  <TagDialog tags={allTags} selected={tagFilter} sort={tagSort} changeSort={changeTagSort}
-    apply={(next) => { tagFilter = next; tagDialogOpen = false; }} cancel={() => (tagDialogOpen = false)} />
+  <TagDialog tags={app.allTags} selected={app.tagFilter} sort={tagSort} changeSort={changeTagSort}
+    apply={(next) => { app.tagFilter = next; tagDialogOpen = false; }} cancel={() => (tagDialogOpen = false)} />
 {/if}
 {#if settingsOpen}
-  <SettingsDialog {autosave} save={(next) => void applySettings(next)} cancel={() => (settingsOpen = false)} />
+  <SettingsDialog autosave={app.autosave} save={(next) => void applySettings(next)} cancel={() => (settingsOpen = false)} />
 {/if}
 {#if unsaved}
   <UnsavedDialog {...unsaved} />
