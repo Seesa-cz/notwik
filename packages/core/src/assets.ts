@@ -5,7 +5,16 @@ import type { Storage } from './storage';
 
 const EXT_BY_TYPE: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
+const TYPE_BY_EXT: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+};
+
 export const isRasterType = (mime: string): boolean => mime in EXT_BY_TYPE;
+
+/** MIME type of an image file name the app accepts (rasters and SVG), or null. */
+export function imageTypeOfName(name: string): string | null {
+  return TYPE_BY_EXT[/\.([^./]+)$/.exec(name)?.[1].toLowerCase() ?? ''] ?? null;
+}
 
 /** Stores an image under a free name in the note's assets folder. Returns the DocRoot path. */
 export async function addAsset(storage: Storage, notePath: string, fileName: string, mime: string, data: Uint8Array): Promise<string> {

@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, basename, buildTree, childNames, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
+    NoteIndex, fold, addAsset, assetsDirFor, imageTypeOfName, basename, buildTree, childNames, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -785,9 +785,8 @@
     try {
       const data = await invoke<ArrayBuffer>('read_dropped_image', { uri });
       const name = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1));
-      const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-      const type = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-      return new File([data], name, { type });
+      // Rust has checked that the content matches the extension.
+      return new File([data], name, { type: imageTypeOfName(name) ?? '' });
     } catch (e) {
       message = errorText(e);
       return null;

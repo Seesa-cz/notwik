@@ -1,5 +1,5 @@
 // Pasting and dropping image files: raster images are stored as assets, SVG files are inlined (D2).
-import { isRasterType, sanitizeBody } from '@notwik/core';
+import { imageTypeOfName, isRasterType, sanitizeBody } from '@notwik/core';
 import type { Editor } from 'hugerte';
 
 export interface ImageOptions {
@@ -35,7 +35,6 @@ export async function insertImageFiles(editor: Editor, files: File[], options: I
 }
 
 const FILE_URI_RE = /file:\/\/(?:(?!file:\/\/)\S)+/gi;
-const IMAGE_NAME_RE = /\.(png|jpe?g|gif|webp|svg)$/i;
 
 async function fetchImage(url: string): Promise<File | null> {
   const blob = await (await fetch(url)).blob();
@@ -56,7 +55,7 @@ export function claimImageContent(editor: Editor, html: string, options: ImageOp
     pending = sources.map(fetchImage);
   } else {
     const uris = text.match(FILE_URI_RE) ?? [];
-    if (!uris.length || text.replace(FILE_URI_RE, '').trim() || !uris.every((u) => IMAGE_NAME_RE.test(u))) return false;
+    if (!uris.length || text.replace(FILE_URI_RE, '').trim() || !uris.every((u) => imageTypeOfName(u) !== null)) return false;
     pending = uris.map(options.read);
   }
   void Promise.all(pending).then((files) => insertImageFiles(editor, files.filter((f) => f !== null), options));

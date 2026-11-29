@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NoteIndex, addAsset, localizeImages, moveEntry, newNoteDocument, removeEntry, renameEntry, unlocalizeImages,
+  NoteIndex, addAsset, imageTypeOfName, localizeImages, moveEntry, newNoteDocument, removeEntry, renameEntry, unlocalizeImages,
   updateLinksAfterMove,
 } from '../src';
 import { MemoryStorage } from './memory-storage';
@@ -80,5 +80,14 @@ describe('assets', () => {
     const copied = `<img src="${ROOT}a%20dir/n.assets/p.png">`;
     expect(unlocalizeImages(copied, 'other/m.html', ROOT)).toBe('<img src="../a%20dir/n.assets/p.png">');
     expect(unlocalizeImages(copied, 'm.html', ROOT)).toBe('<img src="a%20dir/n.assets/p.png">');
+  });
+});
+
+describe('image types', () => {
+  it('knows the accepted image file names', () => {
+    expect(imageTypeOfName('file:///home/u/My%20pic.JPG')).toBe('image/jpeg');
+    expect(imageTypeOfName('a.svg')).toBe('image/svg+xml');
+    expect(imageTypeOfName('a.png.txt')).toBeNull();
+    expect(imageTypeOfName('dir.png/file')).toBeNull();
   });
 });

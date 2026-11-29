@@ -31,7 +31,7 @@ fn read_image(uri: &str) -> Result<Vec<u8>, String> {
   let path = path_of(uri)?;
   let name = path.display().to_string();
   let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-  if !["png", "jpg", "jpeg", "gif", "webp", "svg"].contains(&extension.as_str()) {
+  if crate::doc_root::image_mime(&extension).is_none() {
     return Err(format!("not an image: {name}"));
   }
   let meta = fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;

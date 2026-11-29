@@ -147,17 +147,23 @@ pub fn copy_file(root: &Path, from: &str, to: &str) -> Result<(), String> {
   write_new(root, to, &fs::read(source).map_err(|e| format!("{from}: {e}"))?)
 }
 
+/// MIME type of an image extension the app accepts (any case), or None.
+pub fn image_mime(extension: &str) -> Option<&'static str> {
+  match extension.to_ascii_lowercase().as_str() {
+    "png" => Some("image/png"),
+    "jpg" | "jpeg" => Some("image/jpeg"),
+    "gif" => Some("image/gif"),
+    "webp" => Some("image/webp"),
+    "svg" => Some("image/svg+xml"),
+    _ => None,
+  }
+}
+
 /// Content and MIME type of an image inside the DocRoot; other files are not served to the webview.
 pub fn read_image(root: &Path, rel: &str) -> Result<(Vec<u8>, &'static str), String> {
   let path = resolve(root, rel)?;
-  let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
-    Some("png") => "image/png",
-    Some("jpg" | "jpeg") => "image/jpeg",
-    Some("gif") => "image/gif",
-    Some("webp") => "image/webp",
-    Some("svg") => "image/svg+xml",
-    _ => return Err(format!("not an image: {rel}")),
-  };
+  let mime = image_mime(path.extension().and_then(|e| e.to_str()).unwrap_or(""))
+    .ok_or_else(|| format!("not an image: {rel}"))?;
   Ok((fs::read(path).map_err(|e| format!("{rel}: {e}"))?, mime))
 }
 
@@ -371,6 +377,7 @@ mod tests {
     write_new(&root, "n.assets/a.PNG", &[1, 2]).unwrap();
     assert!(write_new(&root, "n.assets/a.PNG", &[3]).is_err());
     assert_eq!(read_image(&root, "n.assets/a.PNG").unwrap(), (vec![1, 2], "image/png"));
+    assert_eq!((image_mime("JPG"), image_mime("svg"), image_mime("html")), (Some("image/jpeg"), Some("image/svg+xml"), None));
     write_text(&root, "n.html", "x").unwrap();
     assert!(read_image(&root, "n.html").is_err());
     assert!(read_image(&root, "../x.png").is_err());
