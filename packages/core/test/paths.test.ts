@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PathError, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, invalidPathReason, isNotePath,
-  joinDocRootPath, noteFileName, normalizeDocRootPath, uniqueName,
+  joinDocRootPath, noteFileName, noteStem, normalizeDocRootPath, remapPath, uniqueName,
 } from '../src/index';
 
 describe('DocRoot paths', () => {
@@ -54,5 +54,13 @@ describe('names', () => {
     expect(isNotePath('a/B.HTML')).toBe(true);
     expect(isNotePath('a/b.png')).toBe(false);
     expect(assetsDirFor('dir/Topic.html')).toBe('dir/Topic.assets');
+  });
+
+  it('gives the note name without extension and remaps moved paths', () => {
+    expect(noteStem('a/b/Topic.HTM')).toBe('Topic');
+    expect(noteStem('Top.ic.html')).toBe('Top.ic');
+    expect(noteStem('')).toBe('');
+    expect(remapPath('a/b/c.html', 'a/b', 'x')).toBe('x/c.html');
+    expect(remapPath('a/bc.html', 'a/b', 'x')).toBe('a/bc.html');
   });
 });

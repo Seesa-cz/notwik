@@ -2,7 +2,7 @@
 import { findAnchors, findImages, resolveHref } from './links';
 import { readMeta, readTags, readTitle } from './meta';
 import { splitNote } from './note';
-import { assetsDirFor, isNotePath } from './paths';
+import { assetsDirFor, isNotePath, noteStem } from './paths';
 import { bodyText, fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
 import type { Storage, StorageEntry } from './storage';
 
@@ -113,7 +113,6 @@ export class NoteIndex {
 
   private parse(path: string, stamp: string, content: string): Indexed {
     const parts = splitNote(content);
-    const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
     const links = findAnchors(parts.body).flatMap((a) => {
       const target = resolveHref(path, a.href);
       return target ? [{ href: a.href, target: target.path }] : [];
@@ -121,7 +120,7 @@ export class NoteIndex {
     return {
       path,
       stamp,
-      title: readTitle(parts.prefix) || name,
+      title: readTitle(parts.prefix) || noteStem(path),
       tags: readTags(parts.prefix),
       status: readMeta(parts.prefix, 'status').trim(),
       text: bodyText(parts.body),

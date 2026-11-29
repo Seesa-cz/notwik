@@ -8,7 +8,7 @@ export {
 } from './meta';
 export {
   NOTE_EXT, ASSETS_SUFFIX, MAX_ONEDRIVE_PATH, PathError, normalizeDocRootPath, joinDocRootPath, dirname, basename,
-  invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, isNotePath, assetsDirFor, remapPath,
+  invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, isNotePath, noteStem, assetsDirFor, remapPath,
 } from './paths';
 export type { Storage, StorageEntry, StorageChange } from './storage';
 export { buildTree, isHiddenName, type TreeNode } from './tree';

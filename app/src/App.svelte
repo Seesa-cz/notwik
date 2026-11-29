@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry, renameProblem,
+    NoteIndex, fold, addAsset, assetsDirFor, basename, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -122,14 +122,13 @@
   const leftTab = () => tabById(activeId);
   const currentTab = () => tabById(currentId);
   const pair = () => `${activeId}:${leftTab()?.session.path}|${sideId}:${tabById(sideId)?.session.path}`;
-  const fileTitle = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
 
   /** Copies the state of the tabs and of the active note into what the window shows. */
   function sync() {
     if (locked && pair() !== lockedPair) unlock();
     const session = currentTab()?.session;
     tabViews = tabs.map(({ id, session: s }) => ({
-      id, path: s.path ?? '', title: fileTitle(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
+      id, path: s.path ?? '', title: noteStem(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
     }));
     openPath = session?.path ?? null;
     dirty = session?.dirty ?? false;
@@ -634,7 +633,7 @@
 
   async function rename(node = selected) {
     if (!node) return;
-    const current = node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name;
+    const current = entryLabel(node);
     const name = await ask({
       message: t.newName, value: current, confirmLabel: t.rename,
       check: (next) => {
@@ -719,7 +718,7 @@
   ];
 
   /** The note shown in the note bar, in the form the file operations take. */
-  const noteNode = (path: string): TreeNode => ({ name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] });
+  const noteNode = (path: string): TreeNode => ({ name: basename(path), path, kind: 'note', children: [] });
 
   function openPathMenu(path: string, x: number, y: number) {
     menu = { x, y, items: [{ label: t.rename, run: () => void rename(noteNode(path)) }, ...copyPathItems(path)] };
@@ -863,12 +862,11 @@
       const session = currentTab()!.session;
       const path = session.path!;
       const dir = dirname(path);
-      const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.html?$/i, '');
       const d = new Date();
       const two = (n: number) => String(n).padStart(2, '0');
       const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
       const taken = (await storage!.list()).filter((e) => dirname(e.path) === dir).map((e) => e.path.slice(e.path.lastIndexOf('/') + 1));
-      const copy = joinDocRootPath(dir, uniqueName(`${stem} ${t.conflictCopySuffix(stamp)}.html`, taken));
+      const copy = joinDocRootPath(dir, uniqueName(`${noteStem(path)} ${t.conflictCopySuffix(stamp)}.html`, taken));
       await session.saveAs(copy);
       await refresh();
       reveal(copy);
@@ -905,7 +903,7 @@
     drag = { ...drag, target: null, visible: false };
   }
 
-  const entryLabel = (node: TreeNode) => (node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name);
+  const entryLabel = (node: TreeNode) => (node.kind === 'note' ? noteStem(node.path) : node.name);
 
   const actions: TreeActions = {
     menu: openMenu,

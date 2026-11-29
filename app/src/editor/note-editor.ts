@@ -1,6 +1,6 @@
 // Editor side of the open note: remote content stays blocked until allowed for the current view (D11);
 // relative images are shown through the DocRoot URL and saved unchanged.
-import { blockRemote, localizeImages, restoreRemote, sanitizeBody, unlocalizeImages, type EditorPort } from '@notwik/core';
+import { blockRemote, dirname, localizeImages, restoreRemote, sanitizeBody, unlocalizeImages, type EditorPort } from '@notwik/core';
 import type { Editor } from 'hugerte';
 
 export class NoteEditor implements EditorPort {
@@ -38,8 +38,7 @@ export class NoteEditor implements EditorPort {
 
   relocate(path: string): void {
     const body = this.getBody();
-    const folder = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
-    const moved = folder(path) !== folder(this.path);
+    const moved = dirname(path) !== dirname(this.path);
     this.path = path;
     if (!moved) return;
     this.editor!.setContent(body);

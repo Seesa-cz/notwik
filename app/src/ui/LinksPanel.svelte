@@ -1,6 +1,6 @@
 <!-- Backlinks, broken links and unused attachments of the open note. -->
 <script lang="ts">
-  import type { IndexedNote } from '@notwik/core';
+  import { basename, type IndexedNote } from '@notwik/core';
   import { t } from '../i18n/cs';
 
   let { backlinks, broken, orphans, open }:
@@ -25,7 +25,7 @@
   {#if orphans.length}
     <div>
       <strong>{t.orphans(orphans.length)}</strong>
-      {#each orphans as path (path)}<code title={path}>{path.slice(path.lastIndexOf('/') + 1)}</code>{/each}
+      {#each orphans as path (path)}<code title={path}>{basename(path)}</code>{/each}
     </div>
   {/if}
 </section>

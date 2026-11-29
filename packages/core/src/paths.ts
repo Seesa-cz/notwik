@@ -85,6 +85,11 @@ export function uniqueName(name: string, existing: Iterable<string>): string {
   }
 }
 
+/** File name of a note without its extension, e.g. 'a/Topic.html' → 'Topic'. */
+export function noteStem(path: string): string {
+  return basename(path).replace(/\.html?$/i, '');
+}
+
 export function isNotePath(path: string): boolean {
   return /\.html?$/i.test(path);
 }

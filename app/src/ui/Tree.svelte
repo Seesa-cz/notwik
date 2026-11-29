@@ -1,6 +1,6 @@
 <!-- Recursive folder/note list with selection and drag & drop. -->
 <script lang="ts">
-  import type { TreeNode } from '@notwik/core';
+  import { dirname, noteStem, type TreeNode } from '@notwik/core';
   import Tree from './Tree.svelte';
 
   export interface TreeActions {
@@ -25,13 +25,12 @@
     actions: TreeActions;
   } = $props();
 
-  const label = (node: TreeNode) => (node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name);
-  const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), 0));
+  const label = (node: TreeNode) => (node.kind === 'note' ? noteStem(node.path) : node.name);
 </script>
 
 <ul role={depth === 0 ? 'tree' : 'group'}>
   {#each nodes as node (node.path)}
-    {@const target = node.kind === 'dir' ? node.path : parentOf(node.path)}
+    {@const target = node.kind === 'dir' ? node.path : dirname(node.path)}
     <li role="treeitem" aria-selected={selected === node.path} aria-expanded={node.kind === 'dir' ? expanded.has(node.path) : undefined}>
       <button
         type="button"
