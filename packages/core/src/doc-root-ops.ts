@@ -3,7 +3,7 @@ import { rewriteLinks, type Moves } from './links';
 import { isoTimestamp, readTitle, setMeta, setTitle, newNoteDocument } from './meta';
 import { joinNote, splitNote } from './note';
 import {
-  NOTE_EXT, assetsDirFor, basename, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName, uniqueName,
+  NOTE_EXT, assetsDirFor, basename, childNames, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName, uniqueName,
 } from './paths';
 import type { Storage, StorageEntry } from './storage';
 import { isHiddenName } from './tree';
@@ -14,10 +14,6 @@ export class DocRootOpError extends Error {
   constructor(readonly code: DocRootOpCode, readonly detail: string) {
     super(`${code}: ${detail}`);
   }
-}
-
-function childNames(entries: StorageEntry[], dir: string): string[] {
-  return entries.filter((e) => dirname(e.path) === dir).map((e) => basename(e.path));
 }
 
 function assertName(name: string, kind: 'file' | 'dir'): void {

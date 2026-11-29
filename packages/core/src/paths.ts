@@ -1,4 +1,5 @@
 // DocRoot-relative paths and OneDrive-safe file names (spec T2 §2, §3).
+import type { StorageEntry } from './storage';
 
 export const NOTE_EXT = '.html';
 export const ASSETS_SUFFIX = '.assets';
@@ -70,6 +71,11 @@ export function fileStemFromTitle(title: string): string {
 
 export function noteFileName(title: string): string {
   return fileStemFromTitle(title) + NOTE_EXT;
+}
+
+/** Names of the entries directly inside `dir` ('' = DocRoot). */
+export function childNames(entries: StorageEntry[], dir: string): string[] {
+  return entries.filter((e) => dirname(e.path) === dir).map((e) => basename(e.path));
 }
 
 /** First free name 'Stem.html', 'Stem 2.html', … among existing names (case-insensitive like Windows/OneDrive). */

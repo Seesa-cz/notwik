@@ -1,6 +1,6 @@
 // Raster images of a note in '<note>.assets/' (D2) and their display URLs inside the editor.
 import { relativeHref, resolveHref } from './links';
-import { assetsDirFor, dirname, fileStemFromTitle, joinDocRootPath, basename, uniqueName } from './paths';
+import { assetsDirFor, childNames, dirname, fileStemFromTitle, joinDocRootPath, uniqueName } from './paths';
 import type { Storage } from './storage';
 
 const EXT_BY_TYPE: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
@@ -13,8 +13,7 @@ export async function addAsset(storage: Storage, notePath: string, fileName: str
   if (!ext) throw new Error(`unsupported image type: ${mime}`);
   const dir = assetsDirFor(notePath);
   const stem = fileStemFromTitle(fileName.replace(/\.[^.]*$/, '').replace(/^\.+/, '') || 'image');
-  const taken = (await storage.list()).filter((e) => dirname(e.path) === dir).map((e) => basename(e.path));
-  const path = joinDocRootPath(dir, uniqueName(`${stem}.${ext}`, taken));
+  const path = joinDocRootPath(dir, uniqueName(`${stem}.${ext}`, childNames(await storage.list(), dir)));
   await storage.writeBinary(path, data);
   return path;
 }

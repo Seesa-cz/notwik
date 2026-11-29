@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, basename, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
+    NoteIndex, fold, addAsset, assetsDirFor, basename, buildTree, childNames, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -865,7 +865,7 @@
       const d = new Date();
       const two = (n: number) => String(n).padStart(2, '0');
       const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
-      const taken = (await storage!.list()).filter((e) => dirname(e.path) === dir).map((e) => e.path.slice(e.path.lastIndexOf('/') + 1));
+      const taken = childNames(await storage!.list(), dir);
       const copy = joinDocRootPath(dir, uniqueName(`${noteStem(path)} ${t.conflictCopySuffix(stamp)}.html`, taken));
       await session.saveAs(copy);
       await refresh();
