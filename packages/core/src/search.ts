@@ -58,6 +58,23 @@ export function bodyText(body: string): string {
 
 const words = (query: string): string[] => fold(query.normalize('NFC')).split(/\s+/).filter(Boolean);
 
+interface Folded { title: string; path: string; tags: string[]; text: string }
+
+/**
+ * Folded fields per document. The index keeps an unchanged note as the same object, so a note is folded once
+ * and not on every query; a re-read note is a new object and is folded again.
+ */
+const foldedDocs = new WeakMap<SearchDocument, Folded>();
+
+function folded(doc: SearchDocument): Folded {
+  let f = foldedDocs.get(doc);
+  if (!f) {
+    f = { title: fold(doc.title), path: fold(doc.path), tags: doc.tags.map(fold), text: fold(doc.text) };
+    foldedDocs.set(doc, f);
+  }
+  return f;
+}
+
 function occurrences(haystack: string, needle: string, max: number): number {
   let count = 0;
   for (let i = haystack.indexOf(needle); i >= 0 && count < max; i = haystack.indexOf(needle, i + needle.length)) count++;
@@ -70,11 +87,8 @@ export function search(documents: Iterable<SearchDocument>, query: string, tags:
   const wantedTags = tags.map(fold);
   const hits: (SearchHit & { score: number })[] = [];
   for (const doc of documents) {
-    const docTags = doc.tags.map(fold);
+    const { title, path, tags: docTags, text } = folded(doc);
     if (!wantedTags.every((t) => docTags.includes(t))) continue;
-    const title = fold(doc.title);
-    const path = fold(doc.path);
-    const text = fold(doc.text);
     let score = 0;
     let first = -1;
     let all = true;
