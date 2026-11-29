@@ -108,6 +108,16 @@ pub fn read_text(root: &Path, rel: &str) -> Result<String, String> {
   fs::read_to_string(resolve(root, rel)?).map_err(|e| format!("{rel}: {e}"))
 }
 
+/// Writes through a temporary file next to the target and renames it, so a crash never leaves a half-written file.
+pub fn write_atomic(target: &Path, data: &[u8]) -> io::Result<()> {
+  let mut tmp = target.as_os_str().to_owned();
+  tmp.push(TMP_SUFFIX);
+  fs::write(&tmp, data)?;
+  fs::rename(&tmp, target).inspect_err(|_| {
+    let _ = fs::remove_file(&tmp);
+  })
+}
+
 pub fn write_text(root: &Path, rel: &str, content: &str) -> Result<(), String> {
   let target = resolve(root, rel)?;
   if target == root {
@@ -116,13 +126,7 @@ pub fn write_text(root: &Path, rel: &str, content: &str) -> Result<(), String> {
   if let Some(parent) = target.parent() {
     fs::create_dir_all(parent).map_err(err)?;
   }
-  let mut tmp = target.clone().into_os_string();
-  tmp.push(TMP_SUFFIX);
-  fs::write(&tmp, content).map_err(|e| format!("{rel}: {e}"))?;
-  fs::rename(&tmp, &target).map_err(|e| {
-    let _ = fs::remove_file(&tmp);
-    format!("{rel}: {e}")
-  })
+  write_atomic(&target, content.as_bytes()).map_err(|e| format!("{rel}: {e}"))
 }
 
 /// Creates a binary file atomically; an existing file is never overwritten.
@@ -134,13 +138,7 @@ pub fn write_new(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
   if let Some(parent) = target.parent() {
     fs::create_dir_all(parent).map_err(err)?;
   }
-  let mut tmp = target.clone().into_os_string();
-  tmp.push(TMP_SUFFIX);
-  fs::write(&tmp, data).map_err(|e| format!("{rel}: {e}"))?;
-  fs::rename(&tmp, &target).map_err(|e| {
-    let _ = fs::remove_file(&tmp);
-    format!("{rel}: {e}")
-  })
+  write_atomic(&target, data).map_err(|e| format!("{rel}: {e}"))
 }
 
 /// Copies a file; an existing target is never overwritten.
@@ -335,6 +333,18 @@ mod tests {
     assert!(copy_file(&root, "a.assets/p.png", "b/c.assets/p.png").is_err());
     assert!(copy_file(&root, "../outside", "d").is_err());
     assert!(copy_file(&root, "a.assets/p.png", "../outside").is_err());
+  }
+
+  #[test]
+  fn atomic_write_replaces_the_file_and_leaves_no_temporary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("settings.json");
+    write_atomic(&target, b"old").unwrap();
+    write_atomic(&target, b"new").unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"new");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert!(write_atomic(&dir.path().join("missing/x.json"), b"x").is_err());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
   }
 
   #[test]

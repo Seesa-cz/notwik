@@ -147,7 +147,7 @@ notwik/
 | `app/src/ui/TagBar.svelte` | Edit tags inside the properties panel |
 | `packages/core/src/storage.ts` | `Storage` interface of a DocRoot (local FS implementation in the app) |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
-| `app/src-tauri/src/doc_root.rs` | DocRoot state, `resolve` (no `..`, absolute, drive or symlink escape), atomic `write_text`, delete to OS trash, watcher → `doc-root-change` (access events ignored) |
+| `app/src-tauri/src/doc_root.rs` | DocRoot state, `resolve` (no `..`, absolute, drive or symlink escape), `write_atomic` (temp file + rename; also used for settings.json), delete to OS trash, watcher → `doc-root-change` (access events ignored) |
 | `packages/core/src/tree.ts` | `buildTree` — folders and notes; hides dot entries and `.assets` |
 | `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `copyNote`, `renameEntry`, `renameProblem`, `moveEntry`, `remapPath` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently |

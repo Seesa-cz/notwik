@@ -88,7 +88,7 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result<(), Str
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
   }
   let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-  fs::write(&target, text).map_err(|e| format!("{}: {e}", target.display()))
+  crate::doc_root::write_atomic(&target, text.as_bytes()).map_err(|e| format!("{}: {e}", target.display()))
 }
 
 #[tauri::command]
