@@ -16,7 +16,7 @@
     addAsset, assetsDirFor, childNames, copyNote, createFolder, createNote, dirname, fold, imageTypeOfName,
     isHiddenName, isNotePath, isoTimestamp, joinDocRootPath, moveEntry, NoteIndex, noteStem, relativeHref, remapPath,
     removeEntry, renameEntry, renameProblem, resolveHref, searchNotes, uniqueName, updateLinksAfterMove,
-    type IndexedNote, type TreeNode,
+    type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
@@ -24,6 +24,7 @@
   import { errorText, t } from './i18n/cs';
   import { LocalFsStorage } from './storage/local-fs';
   import { AppState, noteNode } from './app-state.svelte';
+  import { Dialogs } from './dialogs.svelte';
   import { Tab } from './tab';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -36,12 +37,11 @@
   import TagDialog from './ui/TagDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
-  import type { Autosave, MenuItem, NavigationState, TagSort, UnsavedChoice, UnsavedQuestion } from './ui/types';
+  import type { Autosave, MenuItem, NavigationState, TagSort } from './ui/types';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
-  interface Question { message: string; value?: string; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
-
   const app = new AppState();
+  const dialogs = new Dialogs();
   const docRootUrl = convertFileSrc('', 'docroot');
   let lastTabId = 0;
   /** Tabs state as last written to the settings; nothing is written while tabs are being restored or closed. */
@@ -58,18 +58,11 @@
   let areaWidth = $state(0);
   let toolbarHeight = $state(0);
   let propertiesOpen = $state(true);
-  let linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
-  let question = $state.raw<Question | null>(null);
-  let settingsOpen = $state(false);
-  let tagDialogOpen = $state(false);
   let tagSort = $state<TagSort>('name');
   let navigation = $state.raw<NavigationState>({ width: 280, collapsed: false });
   let navigationPanel = $state<Navigation>();
-  let unsaved = $state.raw<UnsavedQuestion | null>(null);
   /** Running drag of a tree entry; target null = a drop here would do nothing. */
   let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
-  let menu = $state.raw<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  let folderChoice = $state.raw<{ folders: string[]; done: (folder: string | null) => void } | null>(null);
   /** Note remembered by "copy"; pasting works only inside the app. */
   let copied = $state<string | null>(null);
 
@@ -179,7 +172,7 @@
   function openTabMenu(id: number, x: number, y: number) {
     const tab = app.tabById(id);
     if (!tab) return;
-    menu = {
+    dialogs.menu = {
       x, y,
       items: [
         tab.id === app.sideId
@@ -273,15 +266,6 @@
     return true;
   }
 
-  function askUnsaved(which: Tab[], saveLabel: string, canDiscard: boolean): Promise<UnsavedChoice> {
-    return new Promise((resolve) => {
-      unsaved = {
-        files: which.map((tab) => tab.session.path!), saveLabel, canDiscard,
-        done: (choice) => { unsaved = null; resolve(choice); },
-      };
-    });
-  }
-
   /**
    * Asks before notes are closed or replaced. With autosave they are simply saved; without it the user
    * chooses. Returns false when the action must not go on; 'discard' leaves the changes unwritten.
@@ -289,7 +273,7 @@
   async function leave(which: Tab[]): Promise<'saved' | 'discard' | false> {
     const dirty = which.filter((tab) => tab.session.dirty);
     if (!app.autosave.enabled && dirty.length) {
-      const choice = await askUnsaved(dirty, dirty.length > 1 ? t.saveAll : t.saveNow, true);
+      const choice = await dialogs.askUnsaved(dirty.map((tab) => tab.session.path!), dirty.length > 1 ? t.saveAll : t.saveNow, true);
       if (choice === 'cancel') return false;
       if (choice === 'discard') return 'discard';
     }
@@ -317,7 +301,7 @@
   /** Before an operation that works with the files: the notes have to be written first. */
   async function savedFirst(which: Tab[] = app.tabs): Promise<boolean> {
     const dirty = which.filter((tab) => tab.session.dirty);
-    if (!app.autosave.enabled && dirty.length && (await askUnsaved(dirty, t.saveAndContinue, false)) !== 'save') return false;
+    if (!app.autosave.enabled && dirty.length && (await dialogs.askUnsaved(dirty.map((tab) => tab.session.path!), t.saveAndContinue, false)) !== 'save') return false;
     return saveTabs(which);
   }
 
@@ -329,7 +313,7 @@
   }
 
   async function applySettings(next: Autosave) {
-    settingsOpen = false;
+    dialogs.settingsOpen = false;
     try {
       await invoke('settings_set_autosave', { ...next });
     } catch (e) {
@@ -393,12 +377,6 @@
     });
     chain = next;
     return next;
-  }
-
-  function ask(q: Omit<Question, 'done'>): Promise<string | null> {
-    return new Promise((resolve) => {
-      question = { ...q, done: (result) => { question = null; resolve(result); } };
-    });
   }
 
   async function refresh() {
@@ -482,7 +460,7 @@
 
   async function newNote() {
     const dir = app.targetDir();
-    const title = await ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
+    const title = await dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
     if (title === null) return;
     await run(async () => {
       if (!(await releaseCurrent())) return;
@@ -497,7 +475,7 @@
 
   async function newFolder() {
     const dir = app.targetDir();
-    const name = await ask({ message: t.folderName, value: '', confirmLabel: t.ok });
+    const name = await dialogs.ask({ message: t.folderName, value: '', confirmLabel: t.ok });
     if (name === null) return;
     await run(async () => {
       const path = await createFolder(app.storage!, dir, name);
@@ -533,7 +511,7 @@
   async function rename(node = app.selected) {
     if (!node) return;
     const current = entryLabel(node);
-    const name = await ask({
+    const name = await dialogs.ask({
       message: t.newName, value: current, confirmLabel: t.rename,
       check: (next) => {
         const problem = next === current ? null : renameProblem(app.entries, node.path, node.kind, next);
@@ -563,7 +541,7 @@
     const lost = !app.autosave.enabled && app.tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);
     const text = (node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets))
       + (lost ? ` ${t.unsavedWillBeLost}` : '');
-    if ((await ask({ message: text, confirmLabel: t.delete })) === null) return;
+    if ((await dialogs.ask({ message: text, confirmLabel: t.delete })) === null) return;
     await run(async () => {
       const affected = app.tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
@@ -591,9 +569,7 @@
     const parent = dirname(node.path);
     const folders = ['', ...app.entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
       .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => isHiddenName(s, 'dir')));
-    const folder = await new Promise<string | null>((resolve) => {
-      folderChoice = { folders, done: (choice) => { folderChoice = null; resolve(choice); } };
-    });
+    const folder = await dialogs.pickFolder(folders);
     if (folder !== null) await move(node, folder);
   }
 
@@ -620,7 +596,7 @@
   ];
 
   function openPathMenu(path: string, x: number, y: number) {
-    menu = { x, y, items: [{ label: t.rename, run: () => void rename(noteNode(path)) }, ...copyPathItems(path)] };
+    dialogs.menu = { x, y, items: [{ label: t.rename, run: () => void rename(noteNode(path)) }, ...copyPathItems(path)] };
   }
 
   function openMenu(node: TreeNode | null, x: number, y: number) {
@@ -629,7 +605,7 @@
     const create: MenuItem[] = [{ label: t.newNote, run: () => void newNote() }, { label: t.newFolder, run: () => void newFolder() }];
     const pasteItem: MenuItem = { label: t.pasteNote, run: () => void paste(dir), disabled: !copied };
     if (!node) {
-      menu = { x, y, items: [...create, pasteItem] };
+      dialogs.menu = { x, y, items: [...create, pasteItem] };
       return;
     }
     const shared: MenuItem[] = [
@@ -638,7 +614,7 @@
       { label: t.moveTo, run: () => void moveTo(node) },
     ];
     const last: MenuItem = { label: t.delete, run: () => void remove() };
-    menu = {
+    dialogs.menu = {
       x, y,
       items: node.kind === 'note'
         ? [{ label: t.openInNewTab, run: () => showNote(node.path, true) }, ...shared,
@@ -647,18 +623,12 @@
     };
   }
 
-  function pickNote(): Promise<IndexedNote | null> {
-    return new Promise((resolve) => {
-      linkChoice = { notes: app.noteIndex.notes, done: (note) => { linkChoice = null; resolve(note); } };
-    });
-  }
-
   async function insertNoteLink(tab: Tab) {
     const from = tab.session.path;
     if (!from) return;
     const editor = tab.editor!;
     const bookmark = editor.selection.getBookmark(2, true);
-    const note = await pickNote();
+    const note = await dialogs.pickNote(app.noteIndex.notes);
     // The note may have been closed or replaced while the dialog was up.
     if (!app.tabs.includes(tab) || tab.session.path !== from) return;
     editor.focus();
@@ -730,11 +700,11 @@
   }
 
   function openAppMenu(x: number, y: number) {
-    menu = {
+    dialogs.menu = {
       x, y,
       items: [
         { label: t.chooseDocRoot, run: () => void chooseDocRoot() },
-        { label: t.settings, run: () => (settingsOpen = true) },
+        { label: t.settings, run: () => (dialogs.settingsOpen = true) },
       ],
     };
   }
@@ -835,7 +805,7 @@
   };
 
   function onKey(e: KeyboardEvent) {
-    if (question || linkChoice || folderChoice || menu || settingsOpen || tagDialogOpen || unsaved || !(e.ctrlKey || e.metaKey)) return;
+    if (dialogs.anyOpen || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') void focusSearch();
     else if (key === 's') save();
@@ -925,7 +895,7 @@
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => dragOutside()}>
     {#if app.docRoot}
-      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={showNote} actions={fileActions} chooseTags={() => (tagDialogOpen = true)} />
+      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
@@ -1012,34 +982,34 @@
   </main>
 </div>
 
-{#if question}
-  <Dialog {...question} />
+{#if dialogs.question}
+  <Dialog {...dialogs.question} />
 {/if}
 {#if drag?.visible}
   <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
     {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {folderLabel(drag.target)}{:else}&nbsp;⃠{/if}
   </div>
 {/if}
-{#if tagDialogOpen}
+{#if dialogs.tagDialogOpen}
   <TagDialog tags={app.allTags} selected={app.tagFilter} sort={tagSort} changeSort={changeTagSort}
-    apply={(next) => { app.tagFilter = next; tagDialogOpen = false; }} cancel={() => (tagDialogOpen = false)} />
+    apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
-{#if settingsOpen}
-  <SettingsDialog autosave={app.autosave} save={(next) => void applySettings(next)} cancel={() => (settingsOpen = false)} />
+{#if dialogs.settingsOpen}
+  <SettingsDialog autosave={app.autosave} save={(next) => void applySettings(next)} cancel={() => (dialogs.settingsOpen = false)} />
 {/if}
-{#if unsaved}
-  <UnsavedDialog {...unsaved} />
+{#if dialogs.unsaved}
+  <UnsavedDialog {...dialogs.unsaved} />
 {/if}
-{#if menu}
-  <ContextMenu {...menu} close={() => (menu = null)} />
+{#if dialogs.menu}
+  <ContextMenu {...dialogs.menu} close={() => (dialogs.menu = null)} />
 {/if}
-{#if folderChoice}
-  <PickerDialog items={folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
-    title={t.moveTo} placeholder={t.searchFolder} done={folderChoice.done} />
+{#if dialogs.folderChoice}
+  <PickerDialog items={dialogs.folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
+    title={t.moveTo} placeholder={t.searchFolder} done={dialogs.folderChoice.done} />
 {/if}
-{#if linkChoice}
-  <PickerDialog items={linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
-    title={t.searchNotes} placeholder={t.searchNotes} done={linkChoice.done} />
+{#if dialogs.linkChoice}
+  <PickerDialog items={dialogs.linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
+    title={t.searchNotes} placeholder={t.searchNotes} done={dialogs.linkChoice.done} />
 {/if}
 
 <style>
