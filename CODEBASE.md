@@ -92,6 +92,7 @@ notwik/
     │   │   ├── SearchPanel.svelte    # Search box, tag filter, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
     │   │   ├── Dialog.svelte         # Prompt / confirmation modal
+    │   │   ├── EditorArea.svelte     # Editor frames, side by side divider, shared toolbar CSS
     │   │   └── types.ts              # Types shared by UI components and window modules (plain TS for tsc)
     │   └── storage/
     │       └── local-fs.ts           # LocalFsStorage: Storage over doc_root_* Tauri commands + doc-root-change events
@@ -174,6 +175,7 @@ notwik/
 | `app/src/i18n/cs.ts` | UI strings and `errorText` |
 | `app/src/ui/Navigation.svelte` | Navigation panel width and collapsing (also in a narrow window); parts named: App menu, Navigation toggle |
 | `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop |
+| `app/src/ui/EditorArea.svelte` | Editor frames in creation order (hidden ones stay mounted), divider and split, shared toolbar height and `:global(.tox-…)` CSS (D27); props `app`, `mount` |
 | `app/src/ui/Dialog.svelte` | Modal prompt (with an optional check of the value) and confirmation |
 | `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `TagSort`, `TabView` |
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
