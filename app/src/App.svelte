@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, imageTypeOfName, basename, buildTree, childNames, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
+    NoteIndex, fold, addAsset, assetsDirFor, imageTypeOfName, basename, buildTree, childNames, copyNote, removeEntry, isHiddenName, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -688,7 +688,7 @@
   async function moveTo(node: TreeNode) {
     const parent = dirname(node.path);
     const folders = ['', ...entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
-      .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => s.startsWith('.') || s.endsWith('.assets')));
+      .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => isHiddenName(s, 'dir')));
     const folder = await new Promise<string | null>((resolve) => {
       folderChoice = { folders, done: (choice) => { folderChoice = null; resolve(choice); } };
     });
