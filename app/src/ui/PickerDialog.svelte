@@ -1,14 +1,24 @@
-<!-- Folder picker for moving an entry: type to filter, arrows and Enter to choose. -->
-<script lang="ts">
-  import { fold } from '@notwik/core';
+<!-- Picker of one item (a folder, a note): type to filter, arrows and Enter to choose. -->
+<script lang="ts" generics="T">
   import { t } from '../i18n/cs';
 
-  let { folders, done }: { folders: string[]; done: (folder: string | null) => void } = $props();
+  let { items, filter, key, label, detail, title, placeholder, done }: {
+    items: T[];
+    /** The items matching the typed text, in the order they are shown. */
+    filter: (items: T[], query: string) => T[];
+    key: (item: T) => string;
+    label: (item: T) => string;
+    /** Smaller second line under the label. */
+    detail?: (item: T) => string;
+    title: string;
+    placeholder: string;
+    /** null = cancelled. */
+    done: (item: T | null) => void;
+  } = $props();
 
   let query = $state('');
   let active = $state(0);
-  const label = (folder: string) => folder || t.docRootFolder;
-  let results = $derived(folders.filter((f) => fold(label(f)).includes(fold(query.trim()))));
+  let results = $derived(filter(items, query));
 
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
@@ -25,10 +35,14 @@
 </script>
 
 <dialog use:show oncancel={(e) => { e.preventDefault(); done(null); }}>
-  <input type="text" aria-label={t.moveTo} placeholder={t.searchFolder} bind:value={query} oninput={() => (active = 0)} {onkeydown} />
+  <input type="text" aria-label={title} {placeholder} bind:value={query} oninput={() => (active = 0)} {onkeydown} />
   <ul>
-    {#each results as folder, i (folder)}
-      <li><button type="button" class:active={i === active} onclick={() => done(folder)}>{label(folder)}</button></li>
+    {#each results as item, i (key(item))}
+      <li>
+        <button type="button" class:active={i === active} onclick={() => done(item)}>
+          {label(item)}{#if detail}<small>{detail(item)}</small>{/if}
+        </button>
+      </li>
     {:else}
       <li class="none">{t.nothingFound}</li>
     {/each}
@@ -42,6 +56,7 @@
   ul { list-style: none; margin: 8px 0; padding: 0; height: 260px; overflow: auto; }
   li button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 4px 6px; font: inherit; cursor: pointer; }
   li button.active, li button:hover { background: #dbe7f5; }
+  small { display: block; color: #777; }
   .none { color: #777; padding: 4px 6px; }
   div { display: flex; justify-content: flex-end; }
 </style>

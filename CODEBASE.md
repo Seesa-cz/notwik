@@ -77,10 +77,9 @@ notwik/
     │   │   ├── TagDialog.svelte  # Tag filter: narrow, sort, check in columns, apply
     │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
     │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
-    │   │   ├── FolderDialog.svelte   # Folder picker for "move to"
+    │   │   ├── PickerDialog.svelte   # Pick one item by typing and arrows: target folder for "move to", note for a link
     │   │   ├── SettingsDialog.svelte # Application settings (autosave)
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
-    │   │   ├── LinkDialog.svelte     # Note picker for inserting a link
     │   │   ├── SearchPanel.svelte    # Search box, tag filter, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
     │   │   └── Dialog.svelte         # Prompt / confirmation modal
@@ -129,7 +128,7 @@ notwik/
 | `packages/core/src/note-index.ts` | `NoteIndex` — update, serialize/restore, search, tags, backlinks, broken, orphans |
 | `packages/core/src/search.ts` | `search`, `searchNotes`, `bodyText`, `fold` |
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
-| `app/src/ui/LinkDialog.svelte` | Search and pick a note |
+| `app/src/ui/PickerDialog.svelte` | Generic picker (`items`, `filter`, `key`, `label`, `detail?`, `done`); used for folders and notes |
 | `app/src/ui/LinksPanel.svelte` | Backlinks and broken links of the open note |
 | `packages/core/src/assets.ts` | `addAsset`, `imageTypeOfName`, `localizeImages`, `unlocalizeImages` |
 | `app/src/editor/images.ts` | `setupImages`, `claimImageContent` (WebKitGTK blob/file URI): rasters become assets, SVG is inlined |
@@ -141,7 +140,6 @@ notwik/
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu |
-| `app/src/ui/FolderDialog.svelte` | Choose a target folder |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |
 | `app/src/ui/PropertiesPanel.svelte` | Show and edit properties of the open note |
 | `app/src/ui/TagBar.svelte` | Edit tags inside the properties panel |

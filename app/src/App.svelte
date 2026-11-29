@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, imageTypeOfName, basename, buildTree, childNames, copyNote, removeEntry, isHiddenName, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
+    NoteIndex, fold, addAsset, assetsDirFor, imageTypeOfName, basename, buildTree, childNames, copyNote, removeEntry, isHiddenName, isNotePath, relativeHref, resolveHref, searchNotes, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -25,9 +25,8 @@
   import { Tab } from './tab';
   import ContextMenu, { type MenuItem } from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
-  import FolderDialog from './ui/FolderDialog.svelte';
-  import LinkDialog from './ui/LinkDialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
+  import PickerDialog from './ui/PickerDialog.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
   import Navigation, { type NavigationState } from './ui/Navigation.svelte';
@@ -685,6 +684,9 @@
     navigator.clipboard.writeText(text).catch(() => (message = t.clipboardFailed));
   }
 
+  const folderLabel = (folder: string) => folder || t.docRootFolder;
+  const filterFolders = (folders: string[], query: string) => folders.filter((f) => fold(folderLabel(f)).includes(fold(query.trim())));
+
   async function moveTo(node: TreeNode) {
     const parent = dirname(node.path);
     const folders = ['', ...entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
@@ -1118,7 +1120,7 @@
 {/if}
 {#if drag?.visible}
   <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
-    {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {drag.target || t.docRootFolder}{:else}&nbsp;⃠{/if}
+    {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {folderLabel(drag.target)}{:else}&nbsp;⃠{/if}
   </div>
 {/if}
 {#if tagDialogOpen}
@@ -1135,10 +1137,12 @@
   <ContextMenu {...menu} close={() => (menu = null)} />
 {/if}
 {#if folderChoice}
-  <FolderDialog {...folderChoice} />
+  <PickerDialog items={folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
+    title={t.moveTo} placeholder={t.searchFolder} done={folderChoice.done} />
 {/if}
 {#if linkChoice}
-  <LinkDialog {...linkChoice} />
+  <PickerDialog items={linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
+    title={t.searchNotes} placeholder={t.searchNotes} done={linkChoice.done} />
 {/if}
 
 <style>
