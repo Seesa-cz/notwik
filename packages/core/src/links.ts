@@ -52,7 +52,8 @@ export function isExternalHref(href: string): boolean {
   return /^\s*([a-z][a-z0-9+.-]*:|[/\\]{2})/i.test(href);
 }
 
-function decodeSegment(s: string): string {
+/** Percent-decodes one path segment; a malformed one stays as written. */
+export function decodeSegment(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
 }
 

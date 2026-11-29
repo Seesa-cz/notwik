@@ -1,5 +1,5 @@
 // Raster images of a note in '<note>.assets/' (D2) and their display URLs inside the editor.
-import { relativeHref, resolveHref } from './links';
+import { decodeSegment, relativeHref, resolveHref } from './links';
 import { assetsDirFor, childNames, dirname, fileStemFromTitle, joinDocRootPath, uniqueName } from './paths';
 import type { Storage } from './storage';
 
@@ -46,7 +46,7 @@ export function unlocalizeImages(html: string, notePath: string, root: string): 
   const rest = own.split(root);
   return rest.reduce((out, piece) => {
     const end = piece.search(/["'\s<>)]|$/);
-    const target = piece.slice(0, end).split('/').map((s) => { try { return decodeURIComponent(s); } catch { return s; } }).join('/');
+    const target = piece.slice(0, end).split('/').map(decodeSegment).join('/');
     return out + (target ? relativeHref(notePath, target) : '') + piece.slice(end);
   });
 }
