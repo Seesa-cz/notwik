@@ -61,6 +61,7 @@ notwik/
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── queue.ts                  # Queue: the one queue of file operations and watcher handling (D16)
     │   ├── tab.ts                    # One open tab: editor, note session, autosave timer
+    │   ├── tabs.ts                   # Tabs: open/activate/close/reorder tabs, side by side, remembered tabs
     │   ├── selftest.ts               # Editor round-trip self-test
     │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
     │   ├── editor/
@@ -144,6 +145,7 @@ notwik/
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
+| `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu |

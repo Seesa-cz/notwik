@@ -26,7 +26,8 @@
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
   import { Queue } from './queue';
-  import { Tab } from './tab';
+  import type { Tab } from './tab';
+  import { Tabs } from './tabs';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
@@ -43,12 +44,8 @@
 
   const app = new AppState();
   const dialogs = new Dialogs();
-  const queue = new Queue(app.report, () => { dropClosed(); app.sync(); storeTabs(); });
-  const docRootUrl = convertFileSrc('', 'docroot');
-  let lastTabId = 0;
-  /** Tabs state as last written to the settings; nothing is written while tabs are being restored or closed. */
-  let storedTabs = '';
-  let keepStoredTabs = false;
+  const queue = new Queue(app.report, () => { tabs.dropClosed(); app.sync(); tabs.storeTabs(); });
+  const tabs = new Tabs(app, queue, { releaseCurrent: () => releaseCurrent(), leave: (which) => leave(which) }, convertFileSrc('', 'docroot'));
   let unwatch: (() => void) | null = null;
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
@@ -67,87 +64,6 @@
   let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
   /** Note remembered by "copy"; pasting works only inside the app. */
   let copied = $state<string | null>(null);
-
-  /** Remembers the open notes of this DocRoot for the next start. */
-  function storeTabs() {
-    if (!app.storage || keepStoredTabs) return;
-    const paths = app.tabs.flatMap((tab) => tab.session.path ?? []);
-    const state = { docRoot: app.storage.root, tabs: paths, active: app.leftTab()?.session.path ?? null, side: app.tabById(app.sideId)?.session.path ?? null };
-    const next = JSON.stringify(state);
-    if (next === storedTabs) return;
-    storedTabs = next;
-    void invoke('settings_set_tabs', state).catch((e) => (app.message = errorText(e)));
-  }
-
-  /** Shows the tab where it belongs: the right one on the right, any other on the left. */
-  async function activate(tab: Tab, focus = false) {
-    if (tab.id === app.sideId) {
-      app.focusRight = true;
-    } else {
-      app.activeId = tab.id;
-      app.focusRight = false;
-    }
-    if (tab.session.path) app.selectNote(tab.session.path);
-    app.sync();
-    storeTabs();
-    if (!focus) return;
-    // A hidden editor cannot take the focus.
-    await tick();
-    tab.editor?.focus();
-  }
-
-  /** The user went into one of the two shown notes. */
-  function focusPane(tab: Tab) {
-    const right = tab.id === app.sideId;
-    if (right === app.focusRight || (!right && tab.id !== app.activeId)) return;
-    app.focusRight = right;
-    if (tab.session.path) app.selectNote(tab.session.path);
-    app.sync();
-  }
-
-  /** The tab next to `tab` that is not shown on the right. */
-  function neighbour(tab: Tab): Tab | undefined {
-    const at = app.tabs.indexOf(tab);
-    return [...app.tabs.slice(at + 1), ...app.tabs.slice(0, at).reverse()].find((t) => t.id !== app.sideId);
-  }
-
-  async function openRight(tab: Tab) {
-    if (app.tabs.length < 2) return;
-    const left = tab.id === app.activeId ? (neighbour(tab)?.id ?? (app.sideId !== tab.id ? app.sideId : null)) : app.activeId;
-    if (left === null) return;
-    app.sideId = tab.id;
-    app.activeId = left;
-    await activate(tab, true);
-  }
-
-  function closeSide() {
-    app.sideId = null;
-    app.focusRight = false;
-    const left = app.leftTab();
-    if (left) void activate(left, true);
-  }
-
-  /** Removes a tab without saving; the neighbour becomes active. */
-  function dropTab(tab: Tab) {
-    if (!app.tabs.includes(tab)) return;
-    const next = neighbour(tab);
-    if (app.sideId === tab.id) {
-      app.sideId = null;
-      app.focusRight = false;
-    }
-    tab.dispose();
-    app.tabs = app.tabs.filter((t) => t !== tab);
-    if (app.activeId !== tab.id) return;
-    app.activeId = null;
-    if (next && next !== tab) {
-      void activate(next);
-    } else if (app.sideId !== null) {
-      // Only the right note is left: it takes the whole width.
-      const side = app.tabById(app.sideId)!;
-      app.sideId = null;
-      void activate(side);
-    }
-  }
 
   function dragDivider(e: PointerEvent) {
     if (!resizing) return;
@@ -178,89 +94,18 @@
       x, y,
       items: [
         tab.id === app.sideId
-          ? { label: t.closeSide, run: closeSide }
-          : { label: t.openRight, run: () => void openRight(tab), disabled: app.tabs.length < 2 },
-        { label: t.closeThisTab, run: () => void closeTab(tab.id) },
+          ? { label: t.closeSide, run: tabs.closeSide }
+          : { label: t.openRight, run: () => void tabs.openRight(tab), disabled: app.tabs.length < 2 },
+        { label: t.closeThisTab, run: () => void tabs.closeTab(tab.id) },
       ],
     };
-  }
-
-  /** A session closes itself when its clean note disappears. */
-  function dropClosed() {
-    for (const tab of app.tabs) {
-      if (!tab.session.path) dropTab(tab);
-    }
-  }
-
-  /** Opens a note: an already open one is only activated; otherwise in the active or in a new tab. */
-  async function openNote(path: string, newTab = false) {
-    const open = app.tabs.find((tab) => tab.session.path === path);
-    if (open) {
-      await activate(open);
-      return;
-    }
-    const current = app.leftTab();
-    if (current && !newTab) {
-      if (!(await releaseCurrent())) return;
-      if (!(await current.session.open(path))) {
-        app.message = t.resolveFirst;
-        return;
-      }
-      app.focusRight = false;
-    } else {
-      const tab: Tab = new Tab(++lastTabId, app.storage!, docRootUrl, () => app.sync());
-      app.tabs = [...app.tabs, tab];
-      const previous = app.activeId;
-      app.activeId = tab.id;
-      app.focusRight = false;
-      try {
-        await tab.ready;
-        await tab.session.open(path);
-      } catch (e) {
-        app.activeId = previous;
-        dropTab(tab);
-        throw e;
-      }
-    }
-    app.message = null;
-  }
-
-  async function closeTab(id: number) {
-    await queue.run(async () => {
-      const tab = app.tabs.find((t) => t.id === id);
-      if (!tab) return;
-      if (!(await leave([tab]))) return;
-      clearTimeout(tab.autosave);
-      const wasActive = tab.id === app.currentId;
-      dropTab(tab);
-      const next = app.currentTab();
-      if (wasActive && next) await activate(next, true);
-    });
-  }
-
-  /** Moves the tab in front of the one now at `index`. */
-  function reorderTab(id: number, index: number) {
-    const from = app.tabs.findIndex((tab) => tab.id === id);
-    if (from < 0) return;
-    const next = [...app.tabs];
-    const [tab] = next.splice(from, 1);
-    next.splice(index > from ? index - 1 : index, 0, tab);
-    app.tabs = next;
-    app.sync();
-    storeTabs();
-  }
-
-  function cycleTab(step: 1 | -1) {
-    if (app.tabs.length < 2) return;
-    const at = app.tabs.findIndex((tab) => tab.id === app.currentId);
-    void activate(app.tabs[(at + step + app.tabs.length) % app.tabs.length], true);
   }
 
   /** Saves every tab; the first one that cannot be saved is shown. */
   async function saveTabs(which: Tab[] = app.tabs): Promise<boolean> {
     for (const tab of which) {
       if (!(await tab.session.save())) {
-        await activate(tab);
+        await tabs.activate(tab);
         app.message = t.resolveFirst;
         return false;
       }
@@ -390,32 +235,12 @@
     }), 200);
   }
 
-  async function restoreTabs() {
-    const stored = await invoke<{ tabs: string[]; active: string | null; side: string | null }>('settings_tabs', { docRoot: app.storage!.root });
-    const present = new Set(app.entries.map((e) => e.path));
-    for (const path of stored.tabs.filter((p) => present.has(p))) {
-      try {
-        await openNote(path, true);
-      } catch (e) {
-        app.message = errorText(e);
-      }
-    }
-    const active = app.tabs.find((tab) => tab.session.path === stored.active) ?? app.tabs[0];
-    if (!active) return;
-    await activate(active);
-    const side = app.tabs.find((tab) => tab !== active && tab.session.path === stored.side);
-    if (side) {
-      await openRight(side);
-      await activate(active, true);
-    }
-  }
-
   async function openDocRoot(root: string) {
     if (!(await leave(app.tabs))) return;
     const next = await LocalFsStorage.open(root);
     unwatch?.();
-    keepStoredTabs = true;
-    for (const tab of [...app.tabs]) dropTab(tab);
+    tabs.keepStoredTabs = true;
+    for (const tab of [...app.tabs]) tabs.dropTab(tab);
     app.storage = next;
     app.noteIndex = new NoteIndex();
     app.noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
@@ -429,9 +254,9 @@
     unwatch = await next.watch(onDocRootChange);
     await invoke('settings_set_doc_root', { path: next.root });
     try {
-      await restoreTabs();
+      await tabs.restoreTabs();
     } finally {
-      keepStoredTabs = false;
+      tabs.keepStoredTabs = false;
     }
   }
 
@@ -448,7 +273,7 @@
       if (!(await releaseCurrent())) return;
       const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
       await refresh();
-      await openNote(path);
+      await tabs.openNote(path);
       app.selectNote(path);
       await tick();
       app.leftTab()?.editor?.focus();
@@ -529,7 +354,7 @@
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
       if (app.autosave.enabled && !(await saveTabs(affected))) return;
       await removeEntry(app.storage!, node.path, node.kind);
-      for (const tab of affected) dropTab(tab);
+      for (const tab of affected) tabs.dropTab(tab);
       await refresh();
     });
   }
@@ -646,7 +471,7 @@
 
   function showNote(path: string, newTab = false) {
     void queue.run(async () => {
-      await openNote(path, newTab);
+      await tabs.openNote(path, newTab);
       if (app.currentTab()?.session.path === path) app.selectNote(path);
     });
   }
@@ -762,7 +587,7 @@
       if (node.kind === 'dir') {
         if (!app.expanded.delete(node.path)) app.expanded.add(node.path);
       } else {
-        void queue.run(() => openNote(node.path, newTab));
+        void queue.run(() => tabs.openNote(node.path, newTab));
       }
     },
     dragStart(node) { drag = { node, x: 0, y: 0, target: null, visible: false }; },
@@ -791,8 +616,8 @@
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') void focusSearch();
     else if (key === 's') save();
-    else if (key === 'w' && app.currentId !== null) void closeTab(app.currentId);
-    else if (key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
+    else if (key === 'w' && app.currentId !== null) void tabs.closeTab(app.currentId);
+    else if (key === 'tab') tabs.cycleTab(e.shiftKey ? -1 : 1);
     else return;
     e.preventDefault();
   }
@@ -826,7 +651,7 @@
         if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab')) onKey(e);
       });
       editor.on('input change undo redo ExecCommand AddUndo', () => changed(tab));
-      editor.on('focus mousedown input', () => focusPane(tab));
+      editor.on('focus mousedown input', () => tabs.focusPane(tab));
       tab.attach(editor);
     })().catch((e) => (app.message = errorText(e)));
   }
@@ -899,7 +724,7 @@
   </Navigation>
   <main>
     {#if app.tabViews.length}
-      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
+      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }} close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab} />
     {/if}
     <div class="bar">
       <button type="button" onclick={save} disabled={!app.openPath}>{t.save}</button>
@@ -913,7 +738,7 @@
       </span>
       {#if app.sideId !== null}
         <button type="button" class="push" aria-pressed={app.locked} class:on={app.locked} onclick={app.toggleLock}>{app.locked ? '🔒' : '🔓'} {t.lockScroll}</button>
-        <button type="button" onclick={closeSide}>{t.closeSide}</button>
+        <button type="button" onclick={tabs.closeSide}>{t.closeSide}</button>
       {/if}
     </div>
     {#if app.openPath && app.canTag}
