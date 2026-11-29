@@ -13,10 +13,9 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    addAsset, assetsDirFor, childNames, copyNote, createFolder, createNote, dirname, fold, imageTypeOfName,
-    isHiddenName, isNotePath, isoTimestamp, joinDocRootPath, moveEntry, NoteIndex, noteStem, relativeHref, remapPath,
-    removeEntry, renameEntry, renameProblem, resolveHref, searchNotes, uniqueName, updateLinksAfterMove,
-    type TreeNode,
+    addAsset, assetsDirFor, copyNote, createFolder, createNote, dirname, fold, imageTypeOfName, isHiddenName,
+    isNotePath, moveEntry, NoteIndex, noteStem, relativeHref, remapPath, removeEntry, renameEntry, renameProblem,
+    resolveHref, searchNotes, updateLinksAfterMove, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
@@ -27,6 +26,7 @@
   import { Dialogs } from './dialogs.svelte';
   import { Queue } from './queue';
   import type { Tab } from './tab';
+  import { Saving } from './saving';
   import { Tabs } from './tabs';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -45,7 +45,8 @@
   const app = new AppState();
   const dialogs = new Dialogs();
   const queue = new Queue(app.report, () => { tabs.dropClosed(); app.sync(); tabs.storeTabs(); });
-  const tabs = new Tabs(app, queue, { releaseCurrent: () => releaseCurrent(), leave: (which) => leave(which) }, convertFileSrc('', 'docroot'));
+  const tabs: Tabs = new Tabs(app, queue, { releaseCurrent: () => saving.releaseCurrent(), leave: (which) => saving.leave(which) }, convertFileSrc('', 'docroot'));
+  const saving: Saving = new Saving(app, dialogs, queue, tabs, () => refresh());
   let unwatch: (() => void) | null = null;
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
@@ -101,111 +102,6 @@
     };
   }
 
-  /** Saves every tab; the first one that cannot be saved is shown. */
-  async function saveTabs(which: Tab[] = app.tabs): Promise<boolean> {
-    for (const tab of which) {
-      if (!(await tab.session.save())) {
-        await tabs.activate(tab);
-        app.message = t.resolveFirst;
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
-   * Asks before notes are closed or replaced. With autosave they are simply saved; without it the user
-   * chooses. Returns false when the action must not go on; 'discard' leaves the changes unwritten.
-   */
-  async function leave(which: Tab[]): Promise<'saved' | 'discard' | false> {
-    const dirty = which.filter((tab) => tab.session.dirty);
-    if (!app.autosave.enabled && dirty.length) {
-      const choice = await dialogs.askUnsaved(dirty.map((tab) => tab.session.path!), dirty.length > 1 ? t.saveAll : t.saveNow, true);
-      if (choice === 'cancel') return false;
-      if (choice === 'discard') return 'discard';
-    }
-    do {
-      if (!(await saveTabs(which))) return false;
-      // Typing may continue while a write is in progress.
-    } while (which.some((tab) => tab.session.dirty));
-    return 'saved';
-  }
-
-  /** Before the left note is replaced by another one. */
-  async function releaseCurrent(): Promise<boolean> {
-    const current = app.leftTab();
-    if (!current || app.autosave.enabled) return true;
-    const result = await leave([current]);
-    if (result === false) {
-      // The tree already shows the entry that was clicked.
-      app.selectNote(current.session.path!);
-      return false;
-    }
-    if (result === 'discard') await current.session.discard();
-    return true;
-  }
-
-  /** Before an operation that works with the files: the notes have to be written first. */
-  async function savedFirst(which: Tab[] = app.tabs): Promise<boolean> {
-    const dirty = which.filter((tab) => tab.session.dirty);
-    if (!app.autosave.enabled && dirty.length && (await dialogs.askUnsaved(dirty.map((tab) => tab.session.path!), t.saveAndContinue, false)) !== 'save') return false;
-    return saveTabs(which);
-  }
-
-  function scheduleSave(tab: Tab) {
-    clearTimeout(tab.autosave);
-    if (!app.autosave.enabled) return;
-    // A conflict is shown by the tab and the banner; no message is needed here.
-    tab.autosave = setTimeout(() => void queue.run(async () => { if (app.autosave.enabled) await tab.session.save(); }), app.autosave.seconds * 1000);
-  }
-
-  async function applySettings(next: Autosave) {
-    dialogs.settingsOpen = false;
-    try {
-      await invoke('settings_set_autosave', { ...next });
-    } catch (e) {
-      app.message = errorText(e);
-      return;
-    }
-    app.autosave = next;
-    for (const tab of app.tabs) {
-      if (tab.session.dirty) scheduleSave(tab);
-      else clearTimeout(tab.autosave);
-    }
-  }
-
-  let syncTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The note in a tab was edited: refresh the status soon and, with autosave, save it after a quiet period. */
-  function changed(tab: Tab) {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(app.sync, 150);
-    scheduleSave(tab);
-  }
-
-  // The panel passes the id of its own tab: a field may report its value while another tab is being shown.
-  function changeTags(id: number, next: string[]) {
-    const tab = app.tabs.find((t) => t.id === id);
-    if (!tab) return;
-    tab.session.setTags(next);
-    app.sync();
-    changed(tab);
-  }
-
-  function changeProperty(id: number, name: 'author' | 'status', value: string) {
-    const tab = app.tabs.find((t) => t.id === id);
-    if (!tab) return;
-    tab.session.setProperty(name, value);
-    app.sync();
-    changed(tab);
-  }
-
-  /** The author field was left or confirmed. */
-  function authorEntered(value: string) {
-    if (app.defaultAuthor || !value) return;
-    app.defaultAuthor = value;
-    void invoke('settings_set_author', { author: value }).catch((e) => (app.message = errorText(e)));
-  }
-
   async function refresh() {
     app.entries = app.storage ? await app.storage.list() : [];
     if (app.storage && (await app.noteIndex.update(app.storage, app.entries))) saveIndexLater();
@@ -236,7 +132,7 @@
   }
 
   async function openDocRoot(root: string) {
-    if (!(await leave(app.tabs))) return;
+    if (!(await saving.leave(app.tabs))) return;
     const next = await LocalFsStorage.open(root);
     unwatch?.();
     tabs.keepStoredTabs = true;
@@ -270,7 +166,7 @@
     const title = await dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
     if (title === null) return;
     await queue.run(async () => {
-      if (!(await releaseCurrent())) return;
+      if (!(await saving.releaseCurrent())) return;
       const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
       await refresh();
       await tabs.openNote(path);
@@ -327,14 +223,14 @@
     });
     if (name === null || name === current) return;
     await queue.run(async () => {
-      if (!(await savedFirst())) return;
+      if (!(await saving.savedFirst())) return;
       await relocated(node, await renameEntry(app.storage!, node.path, node.kind, name));
     });
   }
 
   async function move(node: TreeNode, dir: string) {
     await queue.run(async () => {
-      if (!(await savedFirst())) return;
+      if (!(await saving.savedFirst())) return;
       const to = await moveEntry(app.storage!, node.path, dir);
       if (to !== node.path) await relocated(node, to);
     });
@@ -352,7 +248,7 @@
     await queue.run(async () => {
       const affected = app.tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
-      if (app.autosave.enabled && !(await saveTabs(affected))) return;
+      if (app.autosave.enabled && !(await saving.saveTabs(affected))) return;
       await removeEntry(app.storage!, node.path, node.kind);
       for (const tab of affected) tabs.dropTab(tab);
       await refresh();
@@ -389,7 +285,7 @@
         return;
       }
       // The copy takes what is in the file, so unsaved text goes there first.
-      if (!(await savedFirst(app.tabs.filter((tab) => tab.session.path === source)))) return;
+      if (!(await saving.savedFirst(app.tabs.filter((tab) => tab.session.path === source)))) return;
       const path = await copyNote(app.storage!, source, dir);
       await refresh();
       app.selectNote(path);
@@ -442,7 +338,7 @@
     editor.selection.moveToBookmark(bookmark);
     if (!note) return;
     insertLink(editor, relativeHref(from, note.path), note.title);
-    changed(tab);
+    saving.changed(tab);
   }
 
   async function saveImage(tab: Tab, file: File): Promise<string | null> {
@@ -525,38 +421,6 @@
     input?.select();
   }
 
-  function save() {
-    void queue.run(async () => {
-      const tab = app.currentTab();
-      if (tab && (await saveTabs([tab]))) app.message = null;
-    });
-  }
-
-  async function saveCopy() {
-    await queue.run(async () => {
-      const session = app.currentTab()!.session;
-      const path = session.path!;
-      const dir = dirname(path);
-      // '2026-11-28T18:30:00+01:00' → '2026-11-28 1830'
-      const iso = isoTimestamp(new Date());
-      const stamp = `${iso.slice(0, 10)} ${iso.slice(11, 13)}${iso.slice(14, 16)}`;
-      const taken = childNames(await app.storage!.list(), dir);
-      const copy = joinDocRootPath(dir, uniqueName(`${noteStem(path)} ${t.conflictCopySuffix(stamp)}.html`, taken));
-      await session.saveAs(copy);
-      await refresh();
-      app.reveal(copy);
-      app.message = null;
-    });
-  }
-
-  function resolve(how: 'discard' | 'overwrite') {
-    void queue.run(async () => {
-      await app.currentTab()?.session[how]();
-      await refresh();
-      app.message = null;
-    });
-  }
-
   /** A collapsed folder opens when the pointer rests on it. */
   function spring(node: TreeNode | null) {
     const path = node?.kind === 'dir' && !app.expanded.has(node.path) ? node.path : null;
@@ -615,7 +479,7 @@
     if (dialogs.anyOpen || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') void focusSearch();
-    else if (key === 's') save();
+    else if (key === 's') saving.save();
     else if (key === 'w' && app.currentId !== null) void tabs.closeTab(app.currentId);
     else if (key === 'tab') tabs.cycleTab(e.shiftKey ? -1 : 1);
     else return;
@@ -643,14 +507,14 @@
         images: { save: (file) => saveImage(tab, file), read: readImageFile },
         links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(tab), follow: (href) => followLink(tab, href) },
       });
-      editor.addShortcut('ctrl+s', t.save, save);
+      editor.addShortcut('ctrl+s', t.save, saving.save);
       editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); void focusSearch(); });
       // Keys pressed in the editor frame do not reach the window.
       editor.on('keydown', (e) => {
         const key = e.key.toLowerCase();
         if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab')) onKey(e);
       });
-      editor.on('input change undo redo ExecCommand AddUndo', () => changed(tab));
+      editor.on('input change undo redo ExecCommand AddUndo', () => saving.changed(tab));
       editor.on('focus mousedown input', () => tabs.focusPane(tab));
       tab.attach(editor);
     })().catch((e) => (app.message = errorText(e)));
@@ -673,7 +537,7 @@
     void start().catch((e) => (app.message = errorText(e)));
     // Leaving unsaved text behind is not allowed; a conflict has to be resolved first.
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!(await queue.run(() => leave(app.tabs)))) event.preventDefault();
+      if (!(await queue.run(() => saving.leave(app.tabs)))) event.preventDefault();
     });
     return () => { void closing.then((off) => off()); unwatch?.(); };
   });
@@ -727,7 +591,7 @@
       <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }} close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab} />
     {/if}
     <div class="bar">
-      <button type="button" onclick={save} disabled={!app.openPath}>{t.save}</button>
+      <button type="button" onclick={saving.save} disabled={!app.openPath}>{t.save}</button>
       <span class="status">
         {#if app.openPath}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -744,7 +608,7 @@
     {#if app.openPath && app.canTag}
       {#each [{ id: app.currentId!, path: app.openPath }] as shown (`${shown.id}:${shown.path}`)}
         <PropertiesPanel bind:open={propertiesOpen} properties={app.properties} tags={app.tags} statuses={app.statuses}
-          changeTags={(next) => changeTags(shown.id, next)} change={(name, value) => changeProperty(shown.id, name, value)} {authorEntered} />
+          changeTags={(next) => saving.changeTags(shown.id, next)} change={(name, value) => saving.changeProperty(shown.id, name, value)} authorEntered={saving.authorEntered} />
       {/each}
     {/if}
     {#if app.openPath && app.blocked}
@@ -756,9 +620,9 @@
     {#if app.conflict}
       <div class="banner" role="alert">
         <span>{app.conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>
-        <button type="button" onclick={saveCopy}>{t.saveCopy}</button>
-        <button type="button" onclick={() => resolve('overwrite')}>{app.conflict === 'deleted' ? t.restore : t.overwrite}</button>
-        <button type="button" onclick={() => resolve('discard')}>{t.discard}</button>
+        <button type="button" onclick={saving.saveCopy}>{t.saveCopy}</button>
+        <button type="button" onclick={() => saving.resolve('overwrite')}>{app.conflict === 'deleted' ? t.restore : t.overwrite}</button>
+        <button type="button" onclick={() => saving.resolve('discard')}>{t.discard}</button>
       </div>
     {/if}
     {#if app.message}
@@ -802,7 +666,7 @@
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} save={(next) => void applySettings(next)} cancel={() => (dialogs.settingsOpen = false)} />
+  <SettingsDialog autosave={app.autosave} save={(next) => void saving.applySettings(next)} cancel={() => (dialogs.settingsOpen = false)} />
 {/if}
 {#if dialogs.unsaved}
   <UnsavedDialog {...dialogs.unsaved} />

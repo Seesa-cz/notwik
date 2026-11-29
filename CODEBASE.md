@@ -60,6 +60,7 @@ notwik/
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── queue.ts                  # Queue: the one queue of file operations and watcher handling (D16)
+    │   ├── saving.ts                 # Saving: autosave, unsaved dialogs, Save, conflict actions, property edits
     │   ├── tab.ts                    # One open tab: editor, note session, autosave timer
     │   ├── tabs.ts                   # Tabs: open/activate/close/reorder tabs, side by side, remembered tabs
     │   ├── selftest.ts               # Editor round-trip self-test
@@ -145,6 +146,7 @@ notwik/
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
+| `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
