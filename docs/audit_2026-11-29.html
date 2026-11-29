@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>notwik — audit kódu 2026-11-29</title>
+  <meta name="generator" content="notwik">
+  <meta name="keywords" content="notwik, audit, kvalita kódu, bezpečnost">
+  <meta name="status" content="active">
+  <meta name="created" content="2026-11-29">
+  <meta name="modified" content="2026-11-29">
+</head>
+<body>
+<style>
+  table.audit { border-collapse: collapse; width: 100%; margin: 8px 0 16px; }
+  table.audit th, table.audit td { border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; text-align: left; }
+  table.audit th { background-color: #eef1f4; }
+  .high { color: #8a2c2c; font-weight: bold; }
+  .low { color: #8a6d1f; }
+</style>
+<h1>notwik — audit kódu 2026-11-29</h1>
+<p>Stav k commitu <code>602d58c</code> (master), po úlohách T1–T43. Audit nic neměnil v kódu; navržené opravy jsou na konci jako budoucí úlohy.</p>
+
+<h2>1. Rozsah a metodika</h2>
+<ul>
+<li>Přečten celý zdrojový kód: <code>packages/core/src</code> (~1,1k řádků), <code>app/src</code> včetně Svelte komponent (~2,9k), <code>app/src-tauri/src</code> (~800), konfigurace Tauri a CSP.</li>
+<li>Hledání: ladicí výpisy, TODO, tajemství a osobní údaje v sledovaných souborech i v celé historii gitu (<code>git log -p</code>), nepoužité exporty core a nepoužité UI texty.</li>
+<li>Výchozí stav kontrol: 80 testů core prošlo, <code>tsc</code> + <code>svelte-check</code> 0 chyb, 0 varování.</li>
+</ul>
+
+<h2>2. Souhrn</h2>
+<ul>
+<li>Kód je kompaktní a čitelný; komentáře jsou anglicky, vysvětlují <em>proč</em> a odkazují na rozhodnutí D{n}. Žádné TODO, žádné <code>console.log</code>.</li>
+<li>Žádná tajemství (klíče, tokeny, hesla) v souborech ani v historii. Všechny UI texty v <code>i18n/cs.ts</code> se používají.</li>
+<li><span class="high">Jedna vážná bezpečnostní chyba</span> (S1): příkazy self-testu jsou dostupné i v běžném provozu a obcházejí omezení cest na DocRoot.</li>
+<li>Duplicity jsou drobné pomocné funkce rozepsané na více místech (název souboru, MIME obrázků, escapování, atomický zápis) a dva téměř stejné dialogy.</li>
+<li>Efektivita: dva zbytečné přepočty při každé úpravě textu nebo stisku v hledání; při osobní velikosti DocRootu zatím bez viditelného dopadu.</li>
+<li><code>App.svelte</code> (1183 řádků) je přerostlý.</li>
+</ul>
+
+<h2>3. Bezpečnost a citlivá data</h2>
+<table class="audit">
+<thead><tr><th>ID</th><th>Závažnost</th><th>Nález</th><th>Kde</th></tr></thead>
+<tbody>
+<tr><td>S1</td><td class="high">vysoká</td><td>Příkazy <code>read_note</code> a <code>write_note</code> čtou a zapisují <strong>libovolnou absolutní cestu</strong> bez kontroly DocRootu. Jsou registrované vždy, ne jen při <code>NOTWIK_SELFTEST</code>. Jakýkoli JavaScript ve webview by tak obešel omezení cest z D14. Dnes to brání jen CSP a sanitizace.</td><td><code>app/src-tauri/src/lib.rs:27-35</code></td></tr>
+<tr><td>S2</td><td class="low">nízká</td><td><code>settings.json</code> se nezapisuje atomicky (index cache ano). Při pádu během zápisu může zůstat poškozený a <code>load</code> ho pak tiše nahradí výchozím nastavením (ztráta DocRootu, záložek, autora).</td><td><code>settings.rs</code> <code>update</code></td></tr>
+<tr><td>S3</td><td>info</td><td>Chybové texty z Rustu obsahují absolutní cesty a zobrazují se v banneru. U lokální aplikace přijatelné.</td><td><code>doc_root.rs</code>, <code>dropped.rs</code></td></tr>
+<tr><td>S4</td><td>info</td><td>Index cache obsahuje čistý text poznámek mimo DocRoot (známé, D22).</td><td><code>index_cache.rs</code></td></tr>
+<tr><td>S5</td><td>info</td><td><code>read_dropped_image</code> přečte obrázek kdekoli na disku; obsah se ověřuje (známé, D21).</td><td><code>dropped.rs</code></td></tr>
+<tr><td>S6</td><td>info</td><td>Commity obsahují jméno a e-mail autora (repo je soukromé). Testovací cesty jsou obecné (<code>/home/u</code>).</td><td>historie gitu</td></tr>
+<tr><td>S7</td><td>info</td><td>Konfigurace DOMPurify (<code>sanitize.ts</code>) a CSP odpovídají D7, D11 a D18; nic dalšího nebylo nalezeno.</td><td><code>sanitize.ts</code>, <code>tauri.conf.json</code></td></tr>
+</tbody>
+</table>
+
+<h2>4. Duplicity</h2>
+<table class="audit">
+<thead><tr><th>ID</th><th>Nález</th><th>Výskyty</th><th>Doporučená náprava</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>Název souboru bez přípony (<code>slice(lastIndexOf('/') + 1)</code> + <code>replace(/\.html?$/i, '')</code>) psaný ručně asi 10×.</td><td><code>App.svelte</code> 125, 637, 722, 866, 870, 908; <code>Tree.svelte</code> 28–29; <code>LinksPanel.svelte</code> 28; <code>note-index.ts</code> 116; <code>note-editor.ts</code> 41</td><td>Nová <code>noteStem(path)</code> v <code>paths.ts</code>; jinde existující <code>basename</code> / <code>dirname</code>.</td></tr>
+<tr><td>D2</td><td>Jména položek v jedné složce.</td><td><code>doc-root-ops.ts</code> <code>childNames</code>, <code>assets.ts:16</code>, <code>App.svelte:870</code></td><td>Exportovat <code>childNames</code> z core.</td></tr>
+<tr><td>D3</td><td>Escapování HTML.</td><td><code>meta.ts</code> <code>escapeText</code>/<code>escapeAttr</code>, <code>links.ts:107</code>, <code>placeholder.ts:14</code></td><td>Exportovat <code>escapeText</code>/<code>escapeAttr</code> z <code>meta.ts</code>.</td></tr>
+<tr><td>D4</td><td><code>decodeURIComponent</code> s try/catch.</td><td><code>links.ts</code> <code>decodeSegment</code>, <code>assets.ts:50</code></td><td>Použít <code>decodeSegment</code> i v <code>assets.ts</code>.</td></tr>
+<tr><td>D5</td><td>Formátování data s doplněním nul.</td><td><code>meta.ts</code> <code>isoTimestamp</code>, <code>App.svelte</code> <code>saveCopy</code> 867–869</td><td>Odvodit razítko kopie z <code>isoTimestamp</code>.</td></tr>
+<tr><td>D6</td><td>Přípony a MIME typy obrázků na pěti místech.</td><td>core <code>assets.ts</code> <code>EXT_BY_TYPE</code>, <code>images.ts:38</code>, <code>App.svelte</code> <code>readImageFile</code> 789–790; Rust <code>dropped.rs:34</code>, <code>doc_root.rs</code> <code>read_image</code></td><td>TS: jedna funkce typ↔jméno v <code>assets.ts</code>; Rust: jedna <code>image_mime(ext)</code> pro oba moduly.</td></tr>
+<tr><td>D7</td><td>Atomický zápis (dočasný soubor + přejmenování) dvakrát téměř stejně.</td><td><code>doc_root.rs</code> <code>write_text</code>, <code>write_new</code></td><td>Společná <code>write_atomic</code>, použitelná i pro S2.</td></tr>
+<tr><td>D8</td><td>Natvrdo zapsané <code>'.assets'</code> místo konstanty.</td><td><code>App.svelte:692</code></td><td><code>isHiddenName</code> / <code>ASSETS_SUFFIX</code>.</td></tr>
+<tr><td>D9</td><td>Cyklický import <code>links.ts</code> ↔ <code>doc-root-ops.ts</code> kvůli <code>remapPath</code>; <code>session.ts</code> importuje <code>doc-root-ops</code> jen kvůli ní.</td><td><code>links.ts:5</code>, <code>session.ts:6</code></td><td>Přesunout <code>remapPath</code> do <code>paths.ts</code>.</td></tr>
+<tr><td>D10</td><td><code>FolderDialog</code> a <code>LinkDialog</code> jsou z 90 % stejné (filtr, šipky, Enter, seznam); akce <code>show(dialog)</code> je v šesti dialozích.</td><td><code>app/src/ui/</code></td><td>Jeden <code>PickerDialog.svelte</code> s obecnou položkou.</td></tr>
+<tr><td>D11</td><td><code>spike/editor-roundtrip/</code>: 44 souborů, 9,6k řádků; <code>note.ts</code>, <code>sanitize.ts</code>, <code>normalize.ts</code> byte-identické s core. Podle D13 se měl po V1 smazat.</td><td><code>spike/</code></td><td><strong>Provedeno v T45</strong> (D33); obnova <code>git checkout 933f8f4 -- spike/</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>5. Efektivita</h2>
+<table class="audit">
+<thead><tr><th>ID</th><th>Nález</th><th>Doporučená náprava</th></tr></thead>
+<tbody>
+<tr><td>E1</td><td><code>sync()</code> v <code>App.svelte</code> běží po každé úpravě textu (150 ms po poslední) a pokaždé počítá <code>backlinks</code>, <code>broken</code> a <code>orphans</code> přes celý index; <code>orphans</code> staví množinu všech odkazů a obrázků všech poznámek.</td><td>Přepočítat jen při změně otevřené poznámky nebo indexu (<code>indexVersion</code>).</td></tr>
+<tr><td>E2</td><td><code>search()</code> při každém stisku znovu převádí (<code>fold</code>) titulek, cestu a celý text každé poznámky.</td><td>Držet převedený text v paměti indexu (mimo cache, <code>CACHE_VERSION</code> beze změny).</td></tr>
+<tr><td>E3</td><td>Vložení obrázku: <code>addAsset</code> projde rekurzivně celý DocRoot, potom <code>refresh()</code> znovu.</td><td>Ponechat — vzácná operace.</td></tr>
+</tbody>
+</table>
+
+<h2>6. Komentáře a styl</h2>
+<table class="audit">
+<thead><tr><th>ID</th><th>Nález</th><th>Doporučená náprava</th></tr></thead>
+<tbody>
+<tr><td>C1</td><td>Hlavička <code>App.svelte</code> je zastaralá („tree on the left, editor on the right“); dnes obsahuje záložky, dvě poznámky vedle sebe, panely a dialogy.</td><td>Aktualizovat.</td></tr>
+<tr><td>C2</td><td><code>settings.rs</code> používá <code>/** */</code>, ostatní Rust <code>///</code>.</td><td>Sjednotit na <code>///</code>.</td></tr>
+<tr><td>C3</td><td><code>App.svelte:16</code> dlouhý neseřazený import; <code>:40</code> dvojitý prázdný řádek.</td><td>Upravit.</td></tr>
+<tr><td>C4</td><td><code>app/e2e/harness.ts:17</code> český text v kódu (pravidlo jednoho jazyka v souboru).</td><td>Anglický popisek.</td></tr>
+<tr><td>C5</td><td>Core exportuje symboly, které aplikace nepoužívá (<code>decodeEntities</code>, <code>readMeta</code>, <code>NOTE_EXT</code>, <code>ASSETS_SUFFIX</code>, <code>MAX_ONEDRIVE_PATH</code>, <code>isHiddenName</code>, <code>findImages</code>, <code>isExternalHref</code>, <code>isRemoteUrl</code>). <code>invalidPathReason</code> (limit 400 znaků cesty OneDrive) testují jen testy — aplikace délku cesty nekontroluje.</td><td>Exporty ponechat (core je znovupoužitelný, D1). Kontrolu délky cesty rozhodnout jako samostatnou otázku.</td></tr>
+<tr><td>C6</td><td>Ostatní komentáře jsou v pořádku a aktuální.</td><td>—</td></tr>
+</tbody>
+</table>
+
+<h2>7. Struktura</h2>
+<table class="audit">
+<thead><tr><th>ID</th><th>Nález</th><th>Doporučená náprava</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td><code>App.svelte</code> má 1183 řádků: stav okna, záložky, souborové operace, drag &amp; drop, klávesy, připojení editoru.</td><td>Rozdělit (např. souborové operace a správa záložek do vlastních modulů). Větší refaktor, samostatná úloha.</td></tr>
+</tbody>
+</table>
+
+<h2>8. Doporučené pořadí oprav</h2>
+<ol>
+<li><strong>S1</strong> — <code>load_note</code>, <code>read_note</code>, <code>write_note</code> odmítnou práci bez <code>NOTWIK_SELFTEST</code>; test v <code>cargo test</code>.</li>
+<li><strong>S2 + D7</strong> — <code>write_atomic</code> v <code>doc_root.rs</code>, použít i pro <code>settings.json</code>.</li>
+<li><strong>D1–D9</strong> — společné pomocné funkce v core a v Rustu, nahradit výskyty, testy pro nové funkce.</li>
+<li><strong>E1, E2</strong> — méně přepočtů v panelu odkazů a v hledání.</li>
+<li><strong>C1–C4</strong> — komentáře a styl.</li>
+<li><strong>D10</strong> — společný dialog pro výběr (volitelné).</li>
+<li><strong>A1</strong> — rozdělení <code>App.svelte</code> (volitelné).</li>
+</ol>
+<p>Ověření každé opravy: <code>npm test</code>, <code>npm run typecheck</code>, <code>cargo test</code>, <code>npm run test:e2e -- --project=chromium</code>, nativní self-test a ruční vyzkoušení dotčené funkce.</p>
+</body>
+</html>

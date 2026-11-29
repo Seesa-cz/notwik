@@ -8,7 +8,8 @@ notwik/
 ├── CODEBASE.md                       # This map
 ├── .gitignore                        # Ignore rules (dev history files, node_modules, Tauri build, test output)
 ├── docs/
-│   └── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
+│   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
+│   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri scripts
 ├── packages/
