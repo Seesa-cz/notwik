@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, createFolder, copyNote, createNote, moveEntry, newNoteDocument, readTitle, remapPath, renameEntry, renameProblem, type TreeNode } from '../src';
+import {
+  addAsset, assertPathLength, buildTree, createFolder, copyNote, createNote, DocRootOpError, moveEntry, newNoteDocument, readTitle, remapPath,
+  renameEntry, renameProblem, type TreeNode,
+} from '../src';
 import { MemoryStorage } from './memory-storage';
 
 const flat = (nodes: TreeNode[]): string[] => nodes.flatMap((n) => [`${n.kind}:${n.path}`, ...flat(n.children)]);
@@ -93,5 +96,48 @@ describe('renameProblem', () => {
 
   it('accepts a free name, the same name and a change of case', () => {
     for (const name of ['c', 'a', 'A']) expect(renameProblem(entries, 'd/a.html', 'note', name)).toBeNull();
+  });
+});
+
+describe('OneDrive path length', () => {
+  // With this root a DocRoot path may have 400 - 381 = 19 characters.
+  const root = `/${'r'.repeat(379)}/`;
+  const tooLong = async (op: Promise<unknown>) => {
+    const e = await op.catch((err: unknown) => err);
+    expect(e).toBeInstanceOf(DocRootOpError);
+    expect((e as DocRootOpError).code).toBe('too-long');
+  };
+  const storage = (files: Record<string, string>) => Object.assign(new MemoryStorage(files), { root });
+
+  it('counts the DocRoot location, without a Windows extended-length prefix', () => {
+    expect(() => assertPathLength(root, 'x'.repeat(19))).not.toThrow();
+    expect(() => assertPathLength(root, 'x'.repeat(20))).toThrow(DocRootOpError);
+    expect(() => assertPathLength(`\\\\?\\C:\\${'r'.repeat(377)}`, 'x'.repeat(19))).not.toThrow();
+    expect(() => assertPathLength(undefined, 'x'.repeat(400))).not.toThrow();
+  });
+
+  it('refuses new notes and folders and writes nothing', async () => {
+    const s = storage({});
+    await tooLong(createNote(s, '', 'A title that is long'));
+    await tooLong(createFolder(s, 'dir', 'a much longer folder'));
+    expect(s.files.size + s.dirs.size).toBe(0);
+    expect(await createNote(s, '', 'Short')).toBe('Short.html');
+  });
+
+  it('checks the paths inside a moved or renamed folder', async () => {
+    const s = storage({ 'a/note-long.html': '', 'b/c/d.html': '' });
+    await tooLong(moveEntry(s, 'a', 'b/c'));
+    await tooLong(renameEntry(s, 'b', 'dir', 'longernames'));
+    expect(s.files.has('a/note-long.html') && s.files.has('b/c/d.html')).toBe(true);
+    expect(renameProblem(await s.list(), 'b', 'dir', 'longernames', root)?.code).toBe('too-long');
+    expect(renameProblem(await s.list(), 'b', 'dir', 'bb', root)).toBeNull();
+  });
+
+  it('checks the assets of a note and of its copy', async () => {
+    const s = storage({ 'n.html': '', 'n.assets/i.png': '' });
+    expect(renameProblem(await s.list(), 'n.html', 'note', 'nnnnnnn', root)?.code).toBe('too-long');
+    expect(renameProblem(await s.list(), 'n.html', 'note', 'nnnnnn', root)).toBeNull();
+    await tooLong(copyNote(s, 'n.html', 'dirdirdir'));
+    await tooLong(addAsset(s, 'n.html', 'longest.png', 'image/png', new Uint8Array([1])));
   });
 });

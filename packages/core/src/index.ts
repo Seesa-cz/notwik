@@ -12,7 +12,7 @@ export {
 } from './paths';
 export type { Storage, StorageEntry, StorageChange } from './storage';
 export { buildTree, isHiddenName, type TreeNode } from './tree';
-export { DocRootOpError, copyNote, createNote, createFolder, renameEntry, renameProblem, moveEntry, removeEntry, type DocRootOpCode } from './doc-root-ops';
+export { DocRootOpError, assertPathLength, copyNote, createNote, createFolder, renameEntry, renameProblem, moveEntry, removeEntry, type DocRootOpCode } from './doc-root-ops';
 export { BLOCKED_PREFIX, isRemoteUrl, blockRemote, restoreRemote } from './remote';
 export {
   findAnchors, findImages, isExternalHref, resolveHref, relativeHref, rewriteLinks, updateLinksAfterMove,

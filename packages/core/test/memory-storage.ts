@@ -5,6 +5,8 @@ export class MemoryStorage implements Storage {
   files = new Map<string, string>();
   dirs = new Set<string>();
   writes = 0;
+  /** DocRoot location counted into the path length; tests set it to reach the limit. */
+  root = '';
   private times = new Map<string, number>();
   private clock = 0;
 

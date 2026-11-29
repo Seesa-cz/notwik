@@ -1,4 +1,5 @@
 // Raster images of a note in '<note>.assets/' (D2) and their display URLs inside the editor.
+import { assertPathLength } from './doc-root-ops';
 import { decodeSegment, relativeHref, resolveHref } from './links';
 import { assetsDirFor, childNames, dirname, fileStemFromTitle, joinDocRootPath, uniqueName } from './paths';
 import type { Storage } from './storage';
@@ -23,6 +24,7 @@ export async function addAsset(storage: Storage, notePath: string, fileName: str
   const dir = assetsDirFor(notePath);
   const stem = fileStemFromTitle(fileName.replace(/\.[^.]*$/, '').replace(/^\.+/, '') || 'image');
   const path = joinDocRootPath(dir, uniqueName(`${stem}.${ext}`, childNames(await storage.list(), dir)));
+  assertPathLength(storage.root, path);
   await storage.writeBinary(path, data);
   return path;
 }

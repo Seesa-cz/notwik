@@ -1,5 +1,5 @@
 // Czech UI strings (D15). All user-visible text lives here.
-import { LinkUpdateError, DocRootOpError } from '@notwik/core';
+import { LinkUpdateError, DocRootOpError, MAX_ONEDRIVE_PATH } from '@notwik/core';
 
 export const t = {
   chooseDocRoot: 'Vybrat DocRoot…',
@@ -118,6 +118,7 @@ export function errorText(e: unknown): string {
       case 'hidden-name': return 'Název nesmí začínat tečkou; složka nesmí končit na „.assets“.';
       case 'exists': return `Už existuje: ${e.detail}`;
       case 'into-itself': return 'Složku nelze přesunout do sebe sama.';
+      case 'too-long': return `Cesta by byla delší než ${MAX_ONEDRIVE_PATH} znaků, což OneDrive nedovolí: ${e.detail}`;
     }
   }
   return e instanceof Error ? e.message : String(e);

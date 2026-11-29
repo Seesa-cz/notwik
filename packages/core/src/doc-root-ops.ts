@@ -3,12 +3,13 @@ import { rewriteLinks, type Moves } from './links';
 import { isoTimestamp, readTitle, setMeta, setTitle, newNoteDocument } from './meta';
 import { joinNote, splitNote } from './note';
 import {
-  NOTE_EXT, assetsDirFor, basename, childNames, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName, uniqueName,
+  NOTE_EXT, assetsDirFor, basename, childNames, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName,
+  pathTooLong, remapPath, uniqueName,
 } from './paths';
 import type { Storage, StorageEntry } from './storage';
 import { isHiddenName } from './tree';
 
-export type DocRootOpCode = 'invalid-name' | 'hidden-name' | 'exists' | 'into-itself';
+export type DocRootOpCode = 'invalid-name' | 'hidden-name' | 'exists' | 'into-itself' | 'too-long';
 
 export class DocRootOpError extends Error {
   constructor(readonly code: DocRootOpCode, readonly detail: string) {
@@ -20,6 +21,27 @@ function assertName(name: string, kind: 'file' | 'dir'): void {
   const reason = invalidNameReason(name);
   if (reason) throw new DocRootOpError('invalid-name', reason);
   if (isHiddenName(name, kind)) throw new DocRootOpError('hidden-name', name);
+}
+
+/** Refuses paths longer than OneDrive allows, counted from the DocRoot location on disk (`root`). */
+export function assertPathLength(root: string | undefined, ...paths: string[]): void {
+  const long = paths.find((p) => pathTooLong(p, root));
+  if (long !== undefined) throw new DocRootOpError('too-long', long);
+}
+
+/** A rename or move of `path` to `target` must keep every path inside it (and its own assets) short enough. */
+function assertMoveLength(entries: StorageEntry[], root: string | undefined, path: string, target: string): void {
+  const moved = [target];
+  for (const e of entries) {
+    if (e.path.startsWith(`${path}/`)) moved.push(remapPath(e.path, path, target));
+  }
+  const assets = isNotePath(path) ? ownAssets(entries, path, null) : null;
+  if (assets) {
+    for (const e of entries) {
+      if (e.path === assets || e.path.startsWith(`${assets}/`)) moved.push(remapPath(e.path, assets, assetsDirFor(target)));
+    }
+  }
+  assertPathLength(root, ...moved);
 }
 
 /** Case-insensitive like Windows and OneDrive; `self` is ignored so that case-only renames pass. */
@@ -68,9 +90,11 @@ export async function copyNote(storage: Storage, path: string, targetDir: string
     name = uniqueName(basename(path), taken);
   }
   const target = joinDocRootPath(targetDir, name);
+  const assets = assetsDirFor(path);
+  const copied = entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${assets}/`)).map((e) => assetsDirFor(target) + e.path.slice(assets.length));
+  assertPathLength(storage.root, target, ...copied);
   let content = await storage.readText(path);
   const moves: Moves = [[path, target]];
-  const assets = assetsDirFor(path);
   if (entries.some((e) => e.kind === 'dir' && e.path === assets)) {
     moves.push([assets, assetsDirFor(target)]);
     for (const e of entries) {
@@ -92,6 +116,7 @@ export async function createNote(storage: Storage, dir: string, title: string, a
   // Leading dots would hide the file from the tree.
   const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
   const path = joinDocRootPath(dir, name);
+  assertPathLength(storage.root, path);
   await storage.writeText(path, newNoteDocument(clean || fileStemFromTitle(clean), [], 'cs', { author, created: isoTimestamp(now) }));
   return path;
 }
@@ -100,6 +125,7 @@ export async function createFolder(storage: Storage, dir: string, name: string):
   assertName(name, 'dir');
   const path = joinDocRootPath(dir, name);
   assertFree(await storage.list(), path, '');
+  assertPathLength(storage.root, path);
   await storage.mkdir(path);
   return path;
 }
@@ -112,13 +138,17 @@ function renameTarget(path: string, kind: 'dir' | 'note', newName: string): stri
   return joinDocRootPath(dirname(path), newName + (kind === 'note' ? noteExtension(basename(path)) : ''));
 }
 
-/** Why `renameEntry` would refuse the name, or null; lets a dialog report it while the name can still be changed. */
-export function renameProblem(entries: StorageEntry[], path: string, kind: 'dir' | 'note', newName: string): DocRootOpError | null {
+/**
+ * Why `renameEntry` would refuse the name, or null; lets a dialog report it while the name can still be changed.
+ * `root` is the DocRoot location on disk (see `Storage.root`).
+ */
+export function renameProblem(entries: StorageEntry[], path: string, kind: 'dir' | 'note', newName: string, root = ''): DocRootOpError | null {
   try {
     const target = renameTarget(path, kind, newName);
     if (target === path) return null;
     assertFree(entries, target, path);
     if (kind === 'note') ownAssets(entries, path, target);
+    assertMoveLength(entries, root, path, target);
     return null;
   } catch (e) {
     if (e instanceof DocRootOpError) return e;
@@ -137,6 +167,7 @@ export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 
   if (target === path) return path;
   const entries = await storage.list();
   assertFree(entries, target, path);
+  assertMoveLength(entries, storage.root, path, target);
   if (kind === 'note') await renameNote(storage, entries, path, target);
   else await storage.rename(path, target);
   if (kind === 'note') {
@@ -155,6 +186,7 @@ export async function moveEntry(storage: Storage, path: string, targetDir: strin
   if (target === path) return path;
   const entries = await storage.list();
   assertFree(entries, target, path);
+  assertMoveLength(entries, storage.root, path, target);
   if (isNotePath(path) && entries.some((e) => e.path === path && e.kind === 'file')) await renameNote(storage, entries, path, target);
   else await storage.rename(path, target);
   return target;

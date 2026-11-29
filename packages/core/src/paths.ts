@@ -56,9 +56,17 @@ export function invalidPathReason(path: string, docRootOnDrive = ''): string | n
     const r = invalidNameReason(seg);
     if (r) return `${r}: ${seg}`;
   }
-  const full = docRootOnDrive ? `${docRootOnDrive.replace(/\/+$/, '')}/${p}` : p;
-  if (full.length > MAX_ONEDRIVE_PATH) return `path longer than ${MAX_ONEDRIVE_PATH} characters`;
+  if (pathTooLong(p, docRootOnDrive)) return `path longer than ${MAX_ONEDRIVE_PATH} characters`;
   return null;
+}
+
+/**
+ * Whether `root` + '/' + `path` exceeds the OneDrive limit. `root` may be a Windows path; its
+ * extended-length prefix (\\?\) is not part of the path the user and OneDrive see.
+ */
+export function pathTooLong(path: string, root = ''): boolean {
+  const base = root.replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '');
+  return (base ? base.length + 1 : 0) + path.length > MAX_ONEDRIVE_PATH;
 }
 
 /** File name stem suggested from a note title; forbidden characters become '-'. */

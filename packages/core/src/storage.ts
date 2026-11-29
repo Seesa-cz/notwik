@@ -16,6 +16,8 @@ export interface StorageChange {
 }
 
 export interface Storage {
+  /** Location of the DocRoot on disk; counted into the OneDrive path length. Empty or missing = not known. */
+  readonly root?: string;
   /** All entries below the DocRoot, recursively. */
   list(): Promise<StorageEntry[]>;
   readText(path: string): Promise<string>;

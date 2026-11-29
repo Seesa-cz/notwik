@@ -1,7 +1,7 @@
 // Saving notes: autosave timer (D12, D28), the unsaved-changes dialogs before closing, replacing or file
 // operations, Save, the conflict actions (D16) and edits of the note properties.
 import { invoke } from '@tauri-apps/api/core';
-import { childNames, dirname, isoTimestamp, joinDocRootPath, noteStem, uniqueName } from '@notwik/core';
+import { assertPathLength, childNames, dirname, isoTimestamp, joinDocRootPath, noteStem, uniqueName } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import { t } from './i18n/cs';
@@ -146,6 +146,7 @@ export class Saving implements TabGuard {
       const stamp = `${iso.slice(0, 10)} ${iso.slice(11, 13)}${iso.slice(14, 16)}`;
       const taken = childNames(await app.storage!.list(), dir);
       const copy = joinDocRootPath(dir, uniqueName(`${noteStem(path)} ${t.conflictCopySuffix(stamp)}.html`, taken));
+      assertPathLength(app.storage!.root, copy);
       await session.saveAs(copy);
       await this.refresh();
       app.reveal(copy);

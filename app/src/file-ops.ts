@@ -91,7 +91,7 @@ export class FileOps {
     const name = await this.dialogs.ask({
       message: t.newName, value: current, confirmLabel: t.rename,
       check: (next) => {
-        const problem = next === current ? null : renameProblem(this.app.entries, node.path, node.kind, next);
+        const problem = next === current ? null : renameProblem(this.app.entries, node.path, node.kind, next, this.app.storage?.root);
         return problem && errorText(problem);
       },
     });
