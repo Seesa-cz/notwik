@@ -84,6 +84,8 @@ export const t = {
   searchNotes: 'Hledat poznámku',
   search: 'Hledat (Ctrl+Shift+F)',
   tagFilter: 'Filtr podle štítků',
+  tagButton: (n: number) => (n ? `Štítky (${n})` : 'Štítky'),
+  clearFilter: 'Zrušit filtr',
   nothingFound: 'Nic nenalezeno.',
   backlinks: (n: number) => `Odkazuje sem (${n})`,
   brokenLinks: (n: number) => `Nefunkční odkazy (${n})`,

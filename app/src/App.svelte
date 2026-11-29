@@ -1003,7 +1003,7 @@
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
     menuDisabled={!ready} menuTitle={docRoot ?? ''} dragOutside={() => dragOutside()}>
     {#if docRoot}
-      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} actions={fileActions} />
+      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} actions={fileActions} menu={(x, y, items) => (menu = { x, y, items })} />
     {:else}
       {@render fileActions()}
     {/if}

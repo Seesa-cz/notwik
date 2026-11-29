@@ -159,7 +159,7 @@ notwik/
 | `app/src/ui/Dialog.svelte` | Modal prompt and confirmation |
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
-| `app/src/ui/SearchPanel.svelte` | Search and tag filter |
+| `app/src/ui/SearchPanel.svelte` | Search, tag filter button with its menu, results |
 | `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
