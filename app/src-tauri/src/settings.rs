@@ -1,4 +1,4 @@
-// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave and navigation panel.
+// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel and tag order.
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -15,6 +15,12 @@ struct Settings {
   autosave: Autosave,
   #[serde(default)]
   navigation: Navigation,
+  /** Order of the tags in the filter dialog: "name" or "count". */
+  tag_sort: Option<String>,
+}
+
+fn tag_sort(stored: Option<&str>) -> &'static str {
+  if stored == Some("count") { "count" } else { "name" }
 }
 
 /** Left panel; the width is kept while it is collapsed. */
@@ -146,6 +152,16 @@ pub fn settings_set_navigation(app: AppHandle, width: u32, collapsed: bool) -> R
   update(&app, |s| s.navigation = Navigation::new(width, collapsed))
 }
 
+#[tauri::command]
+pub fn settings_tag_sort(app: AppHandle) -> Result<&'static str, String> {
+  Ok(tag_sort(load(&app)?.tag_sort.as_deref()))
+}
+
+#[tauri::command]
+pub fn settings_set_tag_sort(app: AppHandle, sort: String) -> Result<(), String> {
+  update(&app, |s| s.tag_sort = Some(tag_sort(Some(&sort)).into()))
+}
+
 #[cfg(test)]
 mod tests {
   #[test]
@@ -162,6 +178,13 @@ mod tests {
     assert_eq!((s.navigation.width, s.navigation.collapsed), (280, false));
     assert_eq!(super::Navigation::new(0, true).width, 200);
     assert_eq!(super::Navigation::new(9999, false).width, 600);
+  }
+
+  #[test]
+  fn tags_are_sorted_by_name_unless_count_is_chosen() {
+    assert_eq!(super::tag_sort(None), "name");
+    assert_eq!(super::tag_sort(Some("x")), "name");
+    assert_eq!(super::tag_sort(Some("count")), "count");
   }
 
   #[test]

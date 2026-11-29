@@ -32,6 +32,7 @@
   import SearchPanel from './ui/SearchPanel.svelte';
   import Navigation, { type NavigationState } from './ui/Navigation.svelte';
   import SettingsDialog, { type Autosave } from './ui/SettingsDialog.svelte';
+  import TagDialog, { type TagSort } from './ui/TagDialog.svelte';
   import TabBar, { type TabView } from './ui/TabBar.svelte';
   import UnsavedDialog, { type UnsavedChoice, type UnsavedQuestion } from './ui/UnsavedDialog.svelte';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
@@ -105,6 +106,8 @@
   /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
   let autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
   let settingsOpen = $state(false);
+  let tagDialogOpen = $state(false);
+  let tagSort = $state<TagSort>('name');
   let navigation = $state.raw<NavigationState>({ width: 280, collapsed: false });
   let navigationPanel = $state<Navigation>();
   let unsaved = $state.raw<UnsavedQuestion | null>(null);
@@ -807,6 +810,11 @@
     void invoke('settings_set_navigation', { ...next }).catch((e) => (message = errorText(e)));
   }
 
+  function changeTagSort(next: TagSort) {
+    tagSort = next;
+    void invoke('settings_set_tag_sort', { sort: next }).catch((e) => (message = errorText(e)));
+  }
+
   function openAppMenu(x: number, y: number) {
     menu = {
       x, y,
@@ -914,7 +922,7 @@
   };
 
   function onKey(e: KeyboardEvent) {
-    if (question || linkChoice || folderChoice || menu || settingsOpen || unsaved || !(e.ctrlKey || e.metaKey)) return;
+    if (question || linkChoice || folderChoice || menu || settingsOpen || tagDialogOpen || unsaved || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') void focusSearch();
     else if (key === 's') save();
@@ -962,6 +970,7 @@
     defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
     autosave = await invoke<Autosave>('settings_autosave');
     navigation = await invoke<NavigationState>('settings_navigation');
+    tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
     if (remembered) {
       await run(() => openDocRoot(remembered));
@@ -1003,7 +1012,7 @@
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
     menuDisabled={!ready} menuTitle={docRoot ?? ''} dragOutside={() => dragOutside()}>
     {#if docRoot}
-      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} actions={fileActions} menu={(x, y, items) => (menu = { x, y, items })} />
+      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} actions={fileActions} chooseTags={() => (tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
@@ -1090,6 +1099,10 @@
   <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
     {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {drag.target || t.docRootFolder}{:else}&nbsp;⃠{/if}
   </div>
+{/if}
+{#if tagDialogOpen}
+  <TagDialog tags={allTags} selected={tagFilter} sort={tagSort} changeSort={changeTagSort}
+    apply={(next) => { tagFilter = next; tagDialogOpen = false; }} cancel={() => (tagDialogOpen = false)} />
 {/if}
 {#if settingsOpen}
   <SettingsDialog {autosave} save={(next) => void applySettings(next)} cancel={() => (settingsOpen = false)} />

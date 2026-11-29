@@ -1,12 +1,10 @@
 <!-- Search box, tag filter button and results; the results take the place of the tree while a search is active. -->
 <script lang="ts">
-  import { fold, type SearchHit } from '@notwik/core';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import type { SearchHit } from '@notwik/core';
   import type { Snippet } from 'svelte';
   import { t } from '../i18n/cs';
-  import type { MenuItem } from './ContextMenu.svelte';
 
-  let { query = $bindable(), selected = $bindable(), tags, results, openPath, open, actions, menu }: {
+  let { query = $bindable(), selected = $bindable(), tags, results, openPath, open, actions, chooseTags }: {
     query: string;
     selected: string[];
     tags: { tag: string; count: number }[];
@@ -16,23 +14,9 @@
     open: (path: string, newTab?: boolean) => void;
     /** Shown between the search controls and the results or the tree. */
     actions: Snippet;
-    menu: (x: number, y: number, items: MenuItem[]) => void;
+    /** Opens the dialog that changes `selected`. */
+    chooseTags: () => void;
   } = $props();
-
-  const isSelected = (tag: string) => selected.some((s) => fold(s) === fold(tag));
-  const toggle = (tag: string) => {
-    selected = isSelected(tag) ? selected.filter((s) => fold(s) !== fold(tag)) : [...selected, tag];
-  };
-
-  function openTags(e: MouseEvent) {
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menu(box.left, box.bottom + 2, [
-      { label: t.clearFilter, run: () => (selected = []), disabled: !selected.length },
-      ...tags.map(({ tag, count }, i) => ({
-        label: `${isSelected(tag) ? '✓' : '+'} ${tag} (${count})`, run: () => toggle(tag), separator: i === 0,
-      })),
-    ]);
-  }
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -47,8 +31,8 @@
 <div class="search">
   <input type="search" id="search" aria-label={t.search} placeholder={t.search} bind:value={query} {onkeydown} />
   {#if tags.length}
-    <button type="button" class="tags" class:on={selected.length} aria-haspopup="menu" title={t.tagFilter} onclick={openTags}>
-      {t.tagButton(selected.length)} <ChevronDown size={14} />
+    <button type="button" class="tags" class:on={selected.length} aria-haspopup="dialog" title={t.tagFilter} onclick={chooseTags}>
+      {t.tagButton(selected.length)}
     </button>
   {/if}
 </div>
@@ -75,7 +59,7 @@
 <style>
   .search { padding: 0 8px 6px; }
   input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
-  .tags { display: flex; gap: 4px; align-items: center; margin-top: 6px; }
+  .tags { margin-top: 6px; }
   .tags.on { background: #dbe7f5; }
   .results { flex: 1; overflow: auto; list-style: none; margin: 0; padding: 0; }
   .results button { display: block; width: 100%; border: 0; border-top: 1px solid #e3e6ea; background: none; text-align: left; padding: 5px 8px; font: inherit; cursor: pointer; }

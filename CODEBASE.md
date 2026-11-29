@@ -71,6 +71,7 @@ notwik/
 │   │   │   ├── Tree.svelte           # Recursive tree with drag & drop
 │   │   │   ├── TabBar.svelte         # Tabs of the open notes
 │   │   │   ├── PropertiesPanel.svelte  # Collapsible note properties: author, status, tags, dates
+│   │   │   ├── TagDialog.svelte  # Tag filter: narrow, sort, check in columns, apply
 │   │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
 │   │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
 │   │   │   ├── FolderDialog.svelte   # Folder picker for "move to"
@@ -90,7 +91,7 @@ notwik/
 │       └── src/
 │           ├── main.rs               # Binary entry
 │           ├── lib.rs                # Plugin and command registration; self-test commands
-│           ├── settings.rs           # Last DocRoot, default author, open tabs, autosave and navigation panel in the app config dir
+│           ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel and tag order in the app config dir
 │           ├── index_cache.rs        # Search index cache in the app cache dir
 │           ├── dropped.rs            # Reads a dropped image file (images only)
 │           └── doc_root.rs           # doc_root_* commands and 'docroot:' image scheme: containment, atomic write, watcher; tests
@@ -159,8 +160,9 @@ notwik/
 | `app/src/ui/Dialog.svelte` | Modal prompt and confirmation |
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
-| `app/src/ui/SearchPanel.svelte` | Search, tag filter button with its menu, results |
-| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel |
+| `app/src/ui/SearchPanel.svelte` | Search, tag filter button, results |
+| `app/src/ui/TagDialog.svelte` | Choose the tags to filter by |
+| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
@@ -176,7 +178,7 @@ notwik/
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries)`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
-| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)` |
+| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 

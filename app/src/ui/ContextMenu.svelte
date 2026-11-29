@@ -1,6 +1,6 @@
 <!-- Menu at the pointer; closes on choice, Escape or a click elsewhere. -->
 <script lang="ts" module>
-  export interface MenuItem { label: string; run: () => void; disabled?: boolean; /** A line above the item. */ separator?: boolean }
+  export interface MenuItem { label: string; run: () => void; disabled?: boolean }
 </script>
 
 <script lang="ts">
@@ -31,7 +31,6 @@
   oncontextmenu={(e) => { e.preventDefault(); if (e.target === e.currentTarget) close(); }}>
   <div class="menu" role="menu" tabindex="-1" use:place {onkeydown}>
     {#each items as item (item.label)}
-      {#if item.separator}<hr />{/if}
       <button type="button" role="menuitem" disabled={item.disabled} onclick={() => { close(); item.run(); }}>{item.label}</button>
     {/each}
   </div>
@@ -39,9 +38,8 @@
 
 <style>
   .layer { position: fixed; inset: 0; z-index: 2000; }
-  .menu { position: fixed; display: flex; flex-direction: column; min-width: 200px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px 0; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 18%); }
-  hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid #ddd; }
-  button { flex-shrink: 0; border: 0; background: none; text-align: left; padding: 4px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .menu { position: fixed; display: flex; flex-direction: column; min-width: 200px; padding: 4px 0; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 18%); }
+  button { border: 0; background: none; text-align: left; padding: 4px 14px; font: inherit; font-size: 14px; cursor: pointer; }
   button:hover:enabled, button:focus-visible { background: #dbe7f5; }
   button:disabled { color: #999; cursor: default; }
 </style>

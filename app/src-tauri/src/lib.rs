@@ -65,6 +65,8 @@ pub fn run() {
       settings::settings_set_autosave,
       settings::settings_navigation,
       settings::settings_set_navigation,
+      settings::settings_tag_sort,
+      settings::settings_set_tag_sort,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,
