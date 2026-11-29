@@ -1,5 +1,5 @@
 // Placeholder shown instead of a blocked remote image (D11): editor styling only, nothing is added to the note.
-import { BLOCKED_PREFIX } from '@notwik/core';
+import { BLOCKED_PREFIX, escapeText } from '@notwik/core';
 import type { Editor } from 'hugerte';
 
 const SELECTOR = `img[src^="${BLOCKED_PREFIX}"], img[srcset*="${BLOCKED_PREFIX}"]`;
@@ -11,12 +11,11 @@ export interface PlaceholderOptions {
 
 /** A drawn button; a real element in the content could be saved, deleted or copied with the text. */
 function picture(label: string): string {
-  const text = label.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="90" viewBox="0 0 240 90">'
     + '<g fill="none" stroke="#6b7480" stroke-width="2"><rect x="104" y="12" width="32" height="24" rx="3"/>'
     + '<path d="M108 32l8-9 6 6 4-4 6 7"/><path d="M101 40l38-32"/></g>'
     + '<rect x="30" y="50" width="180" height="28" rx="5" fill="#fff" stroke="#8a94a3"/>'
-    + `<text x="120" y="69" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#222">${text}</text></svg>`;
+    + `<text x="120" y="69" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#222">${escapeText(label)}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 

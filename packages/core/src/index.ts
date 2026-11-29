@@ -3,7 +3,7 @@ export { splitNote, joinNote, type NoteParts } from './note';
 export { sanitizeBody } from './sanitize';
 export { canonical, diffLines, diffHtml } from './normalize';
 export {
-  NoteFormatError, decodeEntities, readTitle, setTitle, parseTags, readTags, setTags, newNoteDocument,
+  NoteFormatError, decodeEntities, escapeText, escapeAttr, readTitle, setTitle, parseTags, readTags, setTags, newNoteDocument,
   readMeta, setMeta, readProperties, isoTimestamp, type PropertyName, type NoteProperties,
 } from './meta';
 export {

@@ -1,5 +1,5 @@
 // Links between notes (D3, spec T2 §4): find and rewrite <a href> in raw note text, resolve relative paths.
-import { decodeEntities, parseAttrs } from './meta';
+import { decodeEntities, escapeAttr, parseAttrs } from './meta';
 import { assetsDirFor, dirname, isNotePath, remapPath } from './paths';
 import type { Storage } from './storage';
 
@@ -102,8 +102,8 @@ export function rewriteLinks(content: string, oldPath: string, newPath: string, 
     if (!target) continue;
     const wanted = remapAll(target.path, moves);
     if (resolveHref(newPath, a.href)?.path === wanted) continue;
-    const value = relativeHref(newPath, wanted, target.suffix)
-      .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    // The original value may be in single quotes.
+    const value = escapeAttr(relativeHref(newPath, wanted, target.suffix)).replace(/'/g, '&#39;');
     out += content.slice(done, a.start) + (a.quoted ? value : `"${value}"`);
     done = a.end;
   }

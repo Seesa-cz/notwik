@@ -35,6 +35,11 @@ describe('rewriting', () => {
       .toBe('<p><a  data-k="1" href="sub/New.html#a">x</a> <a href="Else.html">y</a> Old.html <a href="sub/New.html">z</a></p>');
   });
 
+  it('escapes the new value for its quotes', () => {
+    const src = `<a href='Old.html?x=1&amp;y=2'>x</a>`;
+    expect(rewriteLinks(src, 'n.html', 'n.html', [['Old.html', 'New.html']])).toBe(`<a href='New.html?x=1&amp;y=2'>x</a>`);
+  });
+
   it('fixes incoming links and the links of moved notes', async () => {
     const s = new MemoryStorage({
       'in.html': doc('<a href="d/moved.html">m</a>'),
