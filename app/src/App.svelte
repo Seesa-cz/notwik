@@ -545,7 +545,7 @@
   }
 
   const folderLabel = (folder: string) => folder || t.docRootFolder;
-  const filterFolders = (folders: string[], query: string) => folders.filter((f) => fold(folderLabel(f)).includes(fold(app.query.trim())));
+  const filterFolders = (folders: string[], query: string) => folders.filter((f) => fold(folderLabel(f)).includes(fold(query.trim())));
 
   async function moveTo(node: TreeNode) {
     const parent = dirname(node.path);
