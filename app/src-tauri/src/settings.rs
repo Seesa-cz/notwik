@@ -8,14 +8,14 @@ struct Settings {
   #[serde(alias = "vault")]
   doc_root: Option<String>,
   author: Option<String>,
-  /** Open notes per DocRoot. A missing field must not discard the rest of the file. */
+  /// Open notes per DocRoot. A missing field must not discard the rest of the file.
   #[serde(default)]
   tabs: BTreeMap<String, Tabs>,
   #[serde(default)]
   autosave: Autosave,
   #[serde(default)]
   navigation: Navigation,
-  /** Order of the tags in the filter dialog: "name" or "count". */
+  /// Order of the tags in the filter dialog: "name" or "count".
   tag_sort: Option<String>,
 }
 
@@ -23,7 +23,7 @@ fn tag_sort(stored: Option<&str>) -> &'static str {
   if stored == Some("count") { "count" } else { "name" }
 }
 
-/** Left panel; the width is kept while it is collapsed. */
+/// Left panel; the width is kept while it is collapsed.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 pub struct Navigation {
   width: u32,
@@ -45,7 +45,7 @@ impl Navigation {
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 pub struct Autosave {
   enabled: bool,
-  /** Quiet time after the last change before a note is saved. */
+  /// Quiet time after the last change before a note is saved.
   seconds: u32,
 }
 
@@ -65,7 +65,7 @@ impl Autosave {
 pub struct Tabs {
   tabs: Vec<String>,
   active: Option<String>,
-  /** Note shown on the right of the active one. */
+  /// Note shown on the right of the active one.
   side: Option<String>,
 }
 
@@ -79,7 +79,7 @@ fn load(app: &AppHandle) -> Result<Settings, String> {
   Ok(serde_json::from_str(&text).unwrap_or_default())
 }
 
-/** Changes one setting and keeps the others. */
+/// Changes one setting and keeps the others.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
   let mut settings = load(app)?;
   change(&mut settings);
