@@ -25,6 +25,7 @@
   import { LocalFsStorage } from './storage/local-fs';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
+  import { Queue } from './queue';
   import { Tab } from './tab';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -42,6 +43,7 @@
 
   const app = new AppState();
   const dialogs = new Dialogs();
+  const queue = new Queue(app.report, () => { dropClosed(); app.sync(); storeTabs(); });
   const docRootUrl = convertFileSrc('', 'docroot');
   let lastTabId = 0;
   /** Tabs state as last written to the settings; nothing is written while tabs are being restored or closed. */
@@ -224,7 +226,7 @@
   }
 
   async function closeTab(id: number) {
-    await run(async () => {
+    await queue.run(async () => {
       const tab = app.tabs.find((t) => t.id === id);
       if (!tab) return;
       if (!(await leave([tab]))) return;
@@ -309,7 +311,7 @@
     clearTimeout(tab.autosave);
     if (!app.autosave.enabled) return;
     // A conflict is shown by the tab and the banner; no message is needed here.
-    tab.autosave = setTimeout(() => void run(async () => { if (app.autosave.enabled) await tab.session.save(); }), app.autosave.seconds * 1000);
+    tab.autosave = setTimeout(() => void queue.run(async () => { if (app.autosave.enabled) await tab.session.save(); }), app.autosave.seconds * 1000);
   }
 
   async function applySettings(next: Autosave) {
@@ -359,26 +361,6 @@
     void invoke('settings_set_author', { author: value }).catch((e) => (app.message = errorText(e)));
   }
 
-  // All file operations run one after another, so watcher events are handled only after the app's own
-  // operation has updated the session (D16).
-  let chain: Promise<unknown> = Promise.resolve();
-  function run<T>(task: () => Promise<T>): Promise<T | undefined> {
-    const next = chain.then(async () => {
-      try {
-        return await task();
-      } catch (e) {
-        app.message = errorText(e);
-        return undefined;
-      } finally {
-        dropClosed();
-        app.sync();
-        storeTabs();
-      }
-    });
-    chain = next;
-    return next;
-  }
-
   async function refresh() {
     app.entries = app.storage ? await app.storage.list() : [];
     if (app.storage && (await app.noteIndex.update(app.storage, app.entries))) saveIndexLater();
@@ -402,7 +384,7 @@
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
   function onDocRootChange() {
     clearTimeout(changeTimer);
-    changeTimer = setTimeout(() => void run(async () => {
+    changeTimer = setTimeout(() => void queue.run(async () => {
       await refresh();
       for (const tab of app.tabs) await tab.session.checkExternal();
     }), 200);
@@ -455,14 +437,14 @@
 
   async function chooseDocRoot() {
     const root = await openFolderDialog({ directory: true, title: t.chooseDocRoot });
-    if (typeof root === 'string') await run(() => openDocRoot(root));
+    if (typeof root === 'string') await queue.run(() => openDocRoot(root));
   }
 
   async function newNote() {
     const dir = app.targetDir();
     const title = await dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
     if (title === null) return;
-    await run(async () => {
+    await queue.run(async () => {
       if (!(await releaseCurrent())) return;
       const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
       await refresh();
@@ -477,7 +459,7 @@
     const dir = app.targetDir();
     const name = await dialogs.ask({ message: t.folderName, value: '', confirmLabel: t.ok });
     if (name === null) return;
-    await run(async () => {
+    await queue.run(async () => {
       const path = await createFolder(app.storage!, dir, name);
       await refresh();
       app.reveal(path);
@@ -519,14 +501,14 @@
       },
     });
     if (name === null || name === current) return;
-    await run(async () => {
+    await queue.run(async () => {
       if (!(await savedFirst())) return;
       await relocated(node, await renameEntry(app.storage!, node.path, node.kind, name));
     });
   }
 
   async function move(node: TreeNode, dir: string) {
-    await run(async () => {
+    await queue.run(async () => {
       if (!(await savedFirst())) return;
       const to = await moveEntry(app.storage!, node.path, dir);
       if (to !== node.path) await relocated(node, to);
@@ -542,7 +524,7 @@
     const text = (node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets))
       + (lost ? ` ${t.unsavedWillBeLost}` : '');
     if ((await dialogs.ask({ message: text, confirmLabel: t.delete })) === null) return;
-    await run(async () => {
+    await queue.run(async () => {
       const affected = app.tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
       if (app.autosave.enabled && !(await saveTabs(affected))) return;
@@ -576,7 +558,7 @@
   async function paste(dir: string) {
     const source = copied;
     if (!source) return;
-    await run(async () => {
+    await queue.run(async () => {
       if (!app.entries.some((e) => e.path === source)) {
         app.message = t.copiedMissing(source);
         return;
@@ -641,7 +623,7 @@
   async function saveImage(tab: Tab, file: File): Promise<string | null> {
     const note = tab.session.path;
     if (!note) return null;
-    const src = await run(async () => {
+    const src = await queue.run(async () => {
       const asset = await addAsset(app.storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
       await refresh();
       return relativeHref(note, asset);
@@ -663,7 +645,7 @@
   }
 
   function showNote(path: string, newTab = false) {
-    void run(async () => {
+    void queue.run(async () => {
       await openNote(path, newTab);
       if (app.currentTab()?.session.path === path) app.selectNote(path);
     });
@@ -719,14 +701,14 @@
   }
 
   function save() {
-    void run(async () => {
+    void queue.run(async () => {
       const tab = app.currentTab();
       if (tab && (await saveTabs([tab]))) app.message = null;
     });
   }
 
   async function saveCopy() {
-    await run(async () => {
+    await queue.run(async () => {
       const session = app.currentTab()!.session;
       const path = session.path!;
       const dir = dirname(path);
@@ -743,7 +725,7 @@
   }
 
   function resolve(how: 'discard' | 'overwrite') {
-    void run(async () => {
+    void queue.run(async () => {
       await app.currentTab()?.session[how]();
       await refresh();
       app.message = null;
@@ -780,7 +762,7 @@
       if (node.kind === 'dir') {
         if (!app.expanded.delete(node.path)) app.expanded.add(node.path);
       } else {
-        void run(() => openNote(node.path, newTab));
+        void queue.run(() => openNote(node.path, newTab));
       }
     },
     dragStart(node) { drag = { node, x: 0, y: 0, target: null, visible: false }; },
@@ -856,7 +838,7 @@
     tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
     if (remembered) {
-      await run(() => openDocRoot(remembered));
+      await queue.run(() => openDocRoot(remembered));
       if (!app.storage) app.message = `${t.docRootUnavailable(remembered)} (${app.message})`;
     }
     ready = true;
@@ -866,7 +848,7 @@
     void start().catch((e) => (app.message = errorText(e)));
     // Leaving unsaved text behind is not allowed; a conflict has to be resolved first.
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!(await run(() => leave(app.tabs)))) event.preventDefault();
+      if (!(await queue.run(() => leave(app.tabs)))) event.preventDefault();
     });
     return () => { void closing.then((off) => off()); unwatch?.(); };
   });
