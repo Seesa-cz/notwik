@@ -27,7 +27,7 @@
     </fieldset>
     <div>
       <button type="button" onclick={cancel}>{t.cancel}</button>
-      <button type="submit">{t.ok}</button>
+      <button type="submit">{t.apply}</button>
     </div>
   </form>
 </dialog>

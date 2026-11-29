@@ -34,7 +34,7 @@ export class FileOps {
   newNote = async () => {
     const app = this.app;
     const dir = app.targetDir();
-    const title = await this.dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
+    const title = await this.dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.create });
     if (title === null) return;
     await this.queue.run(async () => {
       if (!(await this.saving.releaseCurrent())) return;
@@ -50,7 +50,7 @@ export class FileOps {
   newFolder = async () => {
     const app = this.app;
     const dir = app.targetDir();
-    const name = await this.dialogs.ask({ message: t.folderName, value: '', confirmLabel: t.ok });
+    const name = await this.dialogs.ask({ message: t.folderName, value: '', confirmLabel: t.create });
     if (name === null) return;
     await this.queue.run(async () => {
       const path = await createFolder(app.storage!, dir, name);
