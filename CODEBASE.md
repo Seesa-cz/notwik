@@ -151,7 +151,7 @@ notwik/
 | `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `copyNote`, `renameEntry`, `moveEntry`, `remapPath` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently |
 | `app/src/main.ts` | Chooses UI or self-test |
-| `app/src/App.svelte` | UI state; autosave; serializes file operations and watcher events |
+| `app/src/App.svelte` | UI state; File actions and tree expand/collapse icons; autosave; serializes file operations and watcher events |
 | `app/src/selftest.ts` | CSP checks, editor round-trip, storage steps |
 | `app/src/i18n/cs.ts` | UI strings and `errorText` |
 | `app/src/ui/Navigation.svelte` | Navigation panel width and collapsing (also in a narrow window); parts named: App menu, Navigation toggle |

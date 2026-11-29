@@ -6,6 +6,12 @@
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
+  import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+  import FilePlus from '@lucide/svelte/icons/file-plus';
+  import FolderPlus from '@lucide/svelte/icons/folder-plus';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Trash from '@lucide/svelte/icons/trash';
   import {
     NoteIndex, fold, addAsset, assetsDirFor, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
@@ -569,6 +575,10 @@
     for (let dir = dirname(path); dir; dir = dirname(dir)) expanded.add(dir);
   }
 
+  function expandAll() {
+    for (const entry of entries) if (entry.kind === 'dir') expanded.add(entry.path);
+  }
+
   async function newNote() {
     const dir = targetDir();
     const title = await ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
@@ -972,17 +982,30 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#snippet action(label: string, Icon: typeof FilePlus, run: () => void, disabled: boolean)}
+  <button type="button" onclick={run} {disabled} aria-label={label} title={label}><Icon size={16} /></button>
+{/snippet}
+
+{#snippet fileActions()}
+  <div class="actions" role="toolbar" aria-label={t.fileActions}>
+    {@render action(t.newNote, FilePlus, () => void newNote(), !docRoot)}
+    {@render action(t.newFolder, FolderPlus, () => void newFolder(), !docRoot)}
+    {@render action(t.rename, Pencil, () => void rename(), !selected)}
+    {@render action(t.delete, Trash, () => void remove(), !selected)}
+    <span class="gap"></span>
+    <!-- The tree is hidden while search results are shown. -->
+    {@render action(t.expandAll, ChevronsUpDown, expandAll, results !== null || !entries.some((e) => e.kind === 'dir'))}
+    {@render action(t.collapseAll, ChevronsDownUp, () => expanded.clear(), results !== null || !expanded.size)}
+  </div>
+{/snippet}
+
 <div class="app">
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
     menuDisabled={!ready} menuTitle={docRoot ?? ''} dragOutside={() => dragOutside()}>
-    <div class="bar">
-      <button type="button" onclick={newNote} disabled={!docRoot}>{t.newNote}</button>
-      <button type="button" onclick={newFolder} disabled={!docRoot}>{t.newFolder}</button>
-      <button type="button" onclick={rename} disabled={!selected}>{t.rename}</button>
-      <button type="button" onclick={remove} disabled={!selected}>{t.delete}</button>
-    </div>
     {#if docRoot}
-      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} />
+      <SearchPanel bind:query bind:selected={tagFilter} tags={allTags} {results} {openPath} open={showNote} actions={fileActions} />
+    {:else}
+      {@render fileActions()}
     {/if}
     <!-- Clicking empty space selects the DocRoot; dropping there moves an entry to it. -->
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -1088,6 +1111,9 @@
   .app { display: flex; height: 100%; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
+  .actions { display: flex; gap: 2px; padding: 0 8px 4px; }
+  .actions button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
+  .actions .gap { flex: 1; }
   .tree { flex: 1; overflow: auto; }
   .tree.hidden { display: none; }
   .tree.over { outline: 2px solid #3b7dd8; outline-offset: -2px; }

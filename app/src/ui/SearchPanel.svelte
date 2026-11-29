@@ -1,9 +1,10 @@
 <!-- Search box, tag filter and results; the results take the place of the tree while a search is active. -->
 <script lang="ts">
   import { fold, type SearchHit } from '@notwik/core';
+  import type { Snippet } from 'svelte';
   import { t } from '../i18n/cs';
 
-  let { query = $bindable(), selected = $bindable(), tags, results, openPath, open }: {
+  let { query = $bindable(), selected = $bindable(), tags, results, openPath, open, actions }: {
     query: string;
     selected: string[];
     tags: { tag: string; count: number }[];
@@ -11,6 +12,8 @@
     openPath: string | null;
     /** `newTab` = Ctrl or middle click, Ctrl+Enter. */
     open: (path: string, newTab?: boolean) => void;
+    /** Shown between the search controls and the results or the tree. */
+    actions: Snippet;
   } = $props();
 
   const isSelected = (tag: string) => selected.some((s) => fold(s) === fold(tag));
@@ -38,6 +41,7 @@
     </div>
   {/if}
 </div>
+{@render actions()}
 {#if results}
   <ul class="results">
     {#each results as hit (hit.path)}
