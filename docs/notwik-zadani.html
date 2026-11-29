@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <title>notwik — zadání projektu</title>
+  <meta name="generator" content="notwik">
+  <meta name="keywords" content="notwik, zadání, design">
+  <meta name="status" content="active">
+  <meta name="created" content="2026-11-29">
+  <meta name="modified" content="2026-11-29">
+</head>
+<body>
+<h1>notwik — zadání projektu</h1>
+<p>Verze k 2026-11-29. Popisuje, <em>co</em> aplikace dělá; neurčuje programovací jazyky, knihovny ani rozdělení na moduly.</p>
+<p>Sloupec <strong>Stav</strong>: <em>hotovo</em> = je v desktopové verzi pro Linux; <em>plán</em> = zatím není.</p>
+<h2>1. Účel a zásady</h2>
+<p>Samostatná aplikace pro osobní znalostní bázi, inspirovaná Obsidianem, která ukládá poznámky jako <strong>HTML</strong> místo Markdownu.</p>
+<ul>
+<li>Poznámky jsou obyčejné soubory, čitelné v libovolném prohlížeči i bez aplikace.</li>
+<li>Uživatel vidí a upravuje výsledný vzhled (WYSIWYG).</li>
+<li>To, co uživatel neupravil, zůstane při uložení beze změny.</li>
+<li>Nikdy se tiše nepřepíše cizí změna a bez potvrzení se nic nesmaže.</li>
+<li>Data zůstávají u uživatele; synchronizaci mezi zařízeními zajišťuje externí klient.</li>
+</ul>
+<h2>2. Platformy</h2>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Platforma</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Pořadí</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Poznámka</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Linux (desktop)</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">vyvíjí se jako první</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hlavní vývojové prostředí; část rozhraní (navigace, štítky, Note bar) ještě ověřit</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Windows (desktop)</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">později</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">průběžné sestavení existovalo, aktuální verze neověřena</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Android</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">později</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">rozhraní pro dotyk, úložiště a synchronizace zatím nerozhodnuty</td></tr>
+</tbody>
+</table>
+<p>Jedna aplikace se stejným formátem dat na všech platformách. Uživatelské rozhraní je česky.</p>
+<h2>3. Data</h2>
+<h3>3.1 DocRoot</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Poznámky leží v běžné složce na disku zvolené uživatelem (DocRoot); poslední se otevře po spuštění.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Jedna poznámka = jeden soubor <code>.html</code> v kódování UTF-8; složky tvoří hierarchii.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Rastrové obrázky poznámky jsou ve složce <code>&lt;název&gt;.assets</code> vedle ní; SVG je vloženo přímo v poznámce.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Vlastnosti jsou v hlavičce souboru: název, štítky, autor, status, datum vytvoření a poslední změny.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Cizí obsah hlavičky, styly, třídy a neznámé prvky se zachovají.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D6</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Názvy souborů a složek splňují pravidla Windows a OneDrive na všech platformách; kontroluje se i obsazený název.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">D7</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Skryté položky (začínající tečkou) a složky příloh se ve stromu nezobrazují.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+</tbody>
+</table>
+<h3>3.2 Synchronizace</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">S1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Aplikace sama nesynchronizuje; DocRoot synchronizuje externí klient (např. Insync).</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">S2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Ověřit chování se synchronizačním klientem: dočasné soubory, konfliktní kopie, změny z jiného zařízení, přesun s přílohami.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h2>4. Funkční části</h2>
+<h3>4.1 Správa souborů</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Strom složek a poznámek; rozbalení a sbalení všech složek.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Nová poznámka, nová složka, přejmenování, přesun, kopie poznámky, smazání.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Smazání po potvrzení do systémového koše.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Přesun tažením se zřetelným cílem; sbalená složka se po chvíli nad ní otevře.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Nabídka na pravé tlačítko, včetně zkopírování cesty v systému a v rámci DocRoot.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F6</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Přejmenování a přesun upraví odkazy v ostatních poznámkách a přesune přílohy.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">F7</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Změny provedené mimo aplikaci se projeví samy.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+</tbody>
+</table>
+<h3>4.2 Editor</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Nadpisy a styly odstavce, tučné, kurzíva, podtržené, přeškrtnuté.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Barva textu a pozadí.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Odrážkový, číslovaný a zaškrtávací seznam; stav zaškrtnutí se ukládá.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Tabulky, odkazy, obrázky, zobrazení a úprava zdrojového kódu, zpět a znovu.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Vložení obrázku ze schránky a tažením; rastry do příloh, SVG přímo do poznámky.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E6</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Vložený obsah z webu si zachová formátování.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">E7</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Styly, které vidí editor, uložit i do souboru, aby prohlížeč zobrazil poznámku stejně.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h3>4.3 Ukládání a konflikty</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Uložení tlačítkem a klávesou Ctrl+S.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Volitelné automatické ukládání po nečinnosti (1–600 s, výchozí zapnuto po 2 s).</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Při vypnutém automatickém ukládání se aplikace před ztrátou změn zeptá.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Neuložená poznámka je označena na záložce.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Byl-li soubor změněn nebo smazán jinde a jsou neuložené změny: uložit jako kopii, přepsat/obnovit, nebo zahodit.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U6</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Porovnání obou verzí při konfliktu.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">U7</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Obnova neuložených změn po pádu aplikace.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h3>4.4 Záložky a dva dokumenty</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Z1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Více otevřených poznámek v záložkách; každá si pamatuje historii úprav a pozici.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Z2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Klik otevře v aktuální záložce, Ctrl nebo prostřední tlačítko v nové.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Z3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Zavření a přepínání klávesami, přeřazení tažením, obnovení po spuštění.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Z4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Dvě poznámky vedle sebe s posuvnou dělicí čárou a volitelným zamčením posunu.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Z5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Připnuté záložky.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h3>4.5 Vlastnosti a štítky</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">V1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Panel vlastností lze sbalit; upravit lze status, autora a štítky.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">V2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Status je volný text s nabídkou hodnot z ostatních poznámek.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">V3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Datum vytvoření a poslední změny doplňuje aplikace.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">V4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Autor se u nových poznámek předvyplní.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+</tbody>
+</table>
+<h3>4.6 Vyhledávání</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">H1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Fulltext v názvu, textu a štítcích bez ohledu na velikost písmen a diakritiku; název a štítky mají přednost.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">H2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Výsledky s úryvkem nahradí strom.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">H3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Filtr podle štítků v dialogu: hledání štítku, řazení podle abecedy nebo četnosti (volba se pamatuje), více sloupců, Použít / Zrušit.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">H4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Při více vybraných štítcích musí mít poznámka všechny.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">H5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Hledání a filtr podle statusu a autora.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h3>4.7 Odkazy</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">O1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Odkazy mezi poznámkami jsou běžné relativní odkazy, funkční i v prohlížeči.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">O2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Vložení odkazu výběrem poznámky; otevření pomocí Ctrl+klik nebo Alt+Enter.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">O3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Webové a e-mailové odkazy se otevírají v systémových aplikacích.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">O4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Zpětné odkazy, nefunkční odkazy a nepoužité přílohy otevřené poznámky.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">O5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Graf odkazů a závislostí.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h3>4.8 Nastavení a zapamatovaný stav</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">N1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Nastavení automatického ukládání.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">N2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Po spuštění se obnoví DocRoot, záložky, šířka a stav navigace a řazení štítků.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">N3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Volba jazyka a vzhledu (motivu).</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h3>4.9 Další formáty a export</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">X1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Otevírání a úpravy prostého textu a Markdownu (způsob úprav není rozhodnut).</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">X2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Export poznámky do jednoho souboru.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h2>5. Nefunkční požadavky</h2>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">ID</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Požadavek</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Stav</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q1</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Skripty a jiný aktivní obsah poznámek se nikdy nespustí.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q2</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Vzdálený obsah (obrázky z internetu) se bez souhlasu nenačítá.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q3</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Styly poznámky neovlivní vzhled aplikace.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q4</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Přístup k souborům je omezen na DocRoot; výjimkou je čtení obrázku přetaženého uživatelem.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q5</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Zápis souboru nesmí při selhání zanechat poškozenou poznámku.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q6</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Aplikace funguje bez připojení k internetu.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hotovo</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q7</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Jednotný styl ikon v celé aplikaci (editor a ostatní rozhraní).</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Q8</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Instalační balíčky a návod pro uživatele.</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">plán</td></tr>
+</tbody>
+</table>
+<h2>6. Rozložení GUI — desktop</h2>
+<p>Anglické názvy částí se používají při domlouvání úprav.</p>
+<h3>6.1 Hlavní okno</h3>
+<p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" style="max-width: 100%; height: auto; font-family: sans-serif;" role="img" aria-label="Blokové rozložení hlavního okna">
+<rect x="0" y="0" width="900" height="620" fill="#eeeeee" stroke="#333333" stroke-width="1"></rect>
+<rect x="10" y="10" width="250" height="600" fill="#dde6f2" stroke="#333333" stroke-width="1"></rect>
+<rect x="20" y="20" width="40" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="40.0" y="43.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">M</text>
+<rect x="210" y="20" width="40" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="230.0" y="43.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">&lt;</text>
+<text x="135" y="43" text-anchor="middle" font-size="12" fill="#333333">Navigation</text>
+<rect x="20" y="66" width="230" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="135.0" y="89.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Search</text>
+<rect x="20" y="110" width="230" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="135.0" y="125.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Tag filter</text><text x="135.0" y="142.0" text-anchor="middle" font-size="11" fill="#555555">tlačítko „Štítky (n)“</text>
+<rect x="20" y="154" width="230" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="135.0" y="169.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">File actions</text><text x="135.0" y="186.0" text-anchor="middle" font-size="11" fill="#555555">ikony + rozbalit/sbalit vše</text>
+<rect x="20" y="198" width="230" height="402" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="135.0" y="396.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Navigation tree</text><text x="135.0" y="413.0" text-anchor="middle" font-size="11" fill="#555555">při hledání: Search results</text>
+<rect x="262" y="10" width="6" height="600" fill="#9aa4b2"></rect>
+<rect x="270" y="10" width="620" height="600" fill="#e6f0e2" stroke="#333333" stroke-width="1"></rect>
+<rect x="280" y="20" width="600" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="580.0" y="41.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Tab bar</text>
+<rect x="280" y="56" width="600" height="42" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="580.0" y="74.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Note bar</text><text x="580.0" y="91.0" text-anchor="middle" font-size="11" fill="#555555">uložit · cesta a stav · zámek posunu</text>
+<rect x="280" y="102" width="600" height="62" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="580.0" y="130.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Document properties</text><text x="580.0" y="147.0" text-anchor="middle" font-size="11" fill="#555555">status · autor · vytvořeno · aktualizováno · štítky (sbalitelné)</text>
+<rect x="280" y="168" width="600" height="42" fill="#fff3cd" stroke="#333333" stroke-width="1"></rect><text x="580.0" y="186.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Warnings</text><text x="580.0" y="203.0" text-anchor="middle" font-size="11" fill="#555555">jen je-li co hlásit</text>
+<rect x="280" y="214" width="600" height="40" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="580.0" y="231.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Edit toolbar</text><text x="580.0" y="248.0" text-anchor="middle" font-size="11" fill="#555555">společná pro oba panely</text>
+<rect x="280" y="258" width="296" height="288" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="428.0" y="399.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Left pane</text><text x="428.0" y="416.0" text-anchor="middle" font-size="11" fill="#555555">jediný nebo levý dokument</text>
+<rect x="576" y="258" width="8" height="288" fill="#9aa4b2"></rect>
+<rect x="584" y="258" width="296" height="288" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="732.0" y="399.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Right pane</text><text x="732.0" y="416.0" text-anchor="middle" font-size="11" fill="#555555">volitelný druhý dokument</text>
+<rect x="280" y="550" width="600" height="50" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="580.0" y="572.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Links panel</text><text x="580.0" y="589.0" text-anchor="middle" font-size="11" fill="#555555">odkazuje sem · nefunkční odkazy · nepoužité přílohy</text>
+</svg></p>
+<h3>6.2 Sbalená navigace</h3>
+<p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 200" width="900" height="200" style="max-width: 100%; height: auto; font-family: sans-serif;" role="img" aria-label="Okno se sbalenou navigací">
+<rect x="0" y="0" width="900" height="200" fill="#eeeeee" stroke="#333333" stroke-width="1"></rect>
+<rect x="10" y="10" width="50" height="180" fill="#dde6f2" stroke="#333333" stroke-width="1"></rect>
+<rect x="17" y="20" width="36" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="35.0" y="43.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">M</text>
+<rect x="17" y="62" width="36" height="36" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="35.0" y="85.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">&gt;</text>
+<rect x="62" y="10" width="6" height="180" fill="#9aa4b2"></rect>
+<rect x="70" y="10" width="820" height="180" fill="#e6f0e2" stroke="#333333" stroke-width="1"></rect><text x="480.0" y="97.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Content</text><text x="480.0" y="114.0" text-anchor="middle" font-size="11" fill="#555555">stejné části jako výše, přes uvolněnou šířku</text>
+</svg></p>
+<ul>
+<li>Šířka navigace 200–600 px, mění se tažením za pravý okraj.</li>
+<li>Sbalí se tlačítkem, tažením pod 200 px nebo samočinně v okně užším než 800 px.</li>
+</ul>
+<h3>6.3 Dialog filtru štítků</h3>
+<p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" width="900" height="320" style="max-width: 100%; height: auto; font-family: sans-serif;" role="img" aria-label="Dialog filtru štítků">
+<rect x="0" y="0" width="900" height="320" fill="#ffffff" stroke="#333333" stroke-width="1"></rect>
+<text x="16" y="28" font-size="15" font-weight="bold" fill="#111111">Filtr podle štítků</text>
+<rect x="16" y="44" width="320" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="176.0" y="65.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Hledat štítek</text>
+<rect x="344" y="44" width="40" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="364.0" y="65.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">A–Z</text>
+<rect x="392" y="44" width="90" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="437.0" y="65.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">četnost</text>
+<rect x="16" y="88" width="868" height="170" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="450.0" y="170.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Štítky se zaškrtávacími poli a počty</text><text x="450.0" y="187.0" text-anchor="middle" font-size="11" fill="#555555">ve více sloupcích, řazené shora dolů</text>
+<rect x="16" y="272" width="130" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="81.0" y="293.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Vybráno: n</text>
+<rect x="154" y="272" width="130" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="219.0" y="293.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Zrušit výběr</text>
+<rect x="668" y="272" width="100" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="718.0" y="293.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Zrušit</text>
+<rect x="784" y="272" width="100" height="32" fill="#ffffff" stroke="#333333" stroke-width="1"></rect><text x="834.0" y="293.0" text-anchor="middle" font-size="14" font-weight="bold" fill="#111111">Použít</text>
+</svg></p>
+<h3>6.4 Popis částí</h3>
+<table style="border-collapse: collapse; width: 100%;">
+<thead>
+<tr><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Část</th><th style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top; background-color: #eef1f4; text-align: left;">Obsah</th></tr>
+</thead>
+<tbody>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">App menu (M)</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Vybrat DocRoot, Nastavení</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Navigation toggle (&lt; / &gt;)</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">sbalí a rozbalí navigaci</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Search, Search results</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">hledání (Ctrl+Shift+F); výsledky nahradí strom</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Tag filter</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">tlačítko s počtem vybraných štítků, otevírá dialog</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">File actions</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">nová poznámka, nová složka, přejmenovat, smazat; rozbalit a sbalit vše</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Navigation tree</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">složky a poznámky</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Tab bar</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">otevřené poznámky</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Note bar</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">uložit, cesta a stav uložení; dvojklik na cestu přejmenuje, pravé tlačítko: přejmenovat a kopírovat cestu; u dvou panelů zámek posunu a zavření pravého</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Document properties</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">status, autor, data, štítky</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Warnings</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">blokovaný vzdálený obsah, konflikt souboru, chybová hlášení</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Edit toolbar</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">nástroje editoru, patří aktivnímu panelu</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Content window</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Left pane, Pane divider, volitelný Right pane</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Links panel</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">zpětné odkazy, nefunkční odkazy, nepoužité přílohy</td></tr>
+<tr><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">Context menu, Dialogs</td><td style="border: 1px solid #c7ced8; padding: 4px 8px; vertical-align: top;">nabídky na pravé tlačítko; nastavení, přejmenování, potvrzení, výběr složky a poznámky, neuložené změny, filtr štítků</td></tr>
+</tbody>
+</table>
+<h2>7. Otevřené otázky</h2>
+<ul>
+<li>Markdown: úpravy zdroje s náhledem, vizuální úpravy, nebo jen čtení? Jaký zápis vlastností?</li>
+<li>Android: rozsah první verze, umístění poznámek a způsob synchronizace.</li>
+<li>Pořadí: další formáty, Android, graf odkazů.</li>
+</ul>
+</body>
+</html>
