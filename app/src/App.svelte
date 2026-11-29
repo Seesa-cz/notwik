@@ -12,9 +12,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    addAsset, assetsDirFor, copyNote, createFolder, createNote, dirname, fold, imageTypeOfName, isHiddenName,
-    isNotePath, moveEntry, noteStem, relativeHref, remapPath, removeEntry, renameEntry, renameProblem,
-    resolveHref, searchNotes, updateLinksAfterMove, type TreeNode,
+    addAsset, dirname, imageTypeOfName, isNotePath, relativeHref, remapPath, resolveHref, searchNotes, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
@@ -23,6 +21,7 @@
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
   import { DocRoot } from './doc-root';
+  import { entryLabel, FileOps, filterFolders, folderLabel } from './file-ops';
   import { Queue } from './queue';
   import type { Tab } from './tab';
   import { Saving } from './saving';
@@ -47,6 +46,7 @@
   const tabs: Tabs = new Tabs(app, queue, { releaseCurrent: () => saving.releaseCurrent(), leave: (which) => saving.leave(which) }, convertFileSrc('', 'docroot'));
   const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
   const docRoot = new DocRoot(app, queue, tabs, saving);
+  const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
 
@@ -62,8 +62,6 @@
   let navigationPanel = $state<Navigation>();
   /** Running drag of a tree entry; target null = a drop here would do nothing. */
   let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
-  /** Note remembered by "copy"; pasting works only inside the app. */
-  let copied = $state<string | null>(null);
 
   function dragDivider(e: PointerEvent) {
     if (!resizing) return;
@@ -101,167 +99,36 @@
     };
   }
 
-  async function newNote() {
-    const dir = app.targetDir();
-    const title = await dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
-    if (title === null) return;
-    await queue.run(async () => {
-      if (!(await saving.releaseCurrent())) return;
-      const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
-      await docRoot.refresh();
-      await tabs.openNote(path);
-      app.selectNote(path);
-      await tick();
-      app.leftTab()?.editor?.focus();
-    });
-  }
-
-  async function newFolder() {
-    const dir = app.targetDir();
-    const name = await dialogs.ask({ message: t.folderName, value: '', confirmLabel: t.ok });
-    if (name === null) return;
-    await queue.run(async () => {
-      const path = await createFolder(app.storage!, dir, name);
-      await docRoot.refresh();
-      app.reveal(path);
-      app.selected = { name, path, kind: 'dir', children: [] };
-    });
-  }
-
-  /** After a rename or move: updates links, the open note, the selection and the expanded folders. */
-  async function relocated(node: TreeNode, to: string) {
-    let linkError: unknown = null;
-    try {
-      await updateLinksAfterMove(app.storage!, node.path, to);
-    } catch (e) {
-      linkError = e;
-    }
-    for (const tab of app.tabs) {
-      await tab.session.renamed(node.path, to);
-      // An open note may link to the moved one.
-      await tab.session.checkExternal();
-    }
-    if (linkError) app.message = errorText(linkError);
-    for (const dir of [...app.expanded]) {
-      const next = remapPath(dir, node.path, to);
-      if (next !== dir) { app.expanded.delete(dir); app.expanded.add(next); }
-    }
-    if (app.selected) app.selected = { ...app.selected, path: remapPath(app.selected.path, node.path, to) };
-    await docRoot.refresh();
-    app.reveal(to);
-  }
-
-  async function rename(node = app.selected) {
-    if (!node) return;
-    const current = entryLabel(node);
-    const name = await dialogs.ask({
-      message: t.newName, value: current, confirmLabel: t.rename,
-      check: (next) => {
-        const problem = next === current ? null : renameProblem(app.entries, node.path, node.kind, next);
-        return problem && errorText(problem);
-      },
-    });
-    if (name === null || name === current) return;
-    await queue.run(async () => {
-      if (!(await saving.savedFirst())) return;
-      await relocated(node, await renameEntry(app.storage!, node.path, node.kind, name));
-    });
-  }
-
-  async function move(node: TreeNode, dir: string) {
-    await queue.run(async () => {
-      if (!(await saving.savedFirst())) return;
-      const to = await moveEntry(app.storage!, node.path, dir);
-      if (to !== node.path) await relocated(node, to);
-    });
-  }
-
-  async function remove() {
-    const node = app.selected;
-    if (!node) return;
-    const inside = app.entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
-    const hasAssets = node.kind === 'note' && app.entries.some((e) => e.path === assetsDirFor(node.path));
-    const lost = !app.autosave.enabled && app.tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);
-    const text = (node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets))
-      + (lost ? ` ${t.unsavedWillBeLost}` : '');
-    if ((await dialogs.ask({ message: text, confirmLabel: t.delete })) === null) return;
-    await queue.run(async () => {
-      const affected = app.tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
-      // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
-      if (app.autosave.enabled && !(await saving.saveTabs(affected))) return;
-      await removeEntry(app.storage!, node.path, node.kind);
-      for (const tab of affected) tabs.dropTab(tab);
-      await docRoot.refresh();
-    });
-  }
-
-  /** Absolute path in the form of the operating system. */
-  function fsPath(path: string): string {
-    const root = app.docRoot!.replace(/^\\\\\?\\/, '');
-    return root.includes('\\') ? `${root}\\${path.replace(/\//g, '\\')}` : `${root}/${path}`;
-  }
-
-  function copyText(text: string) {
-    navigator.clipboard.writeText(text).catch(() => (app.message = t.clipboardFailed));
-  }
-
-  const folderLabel = (folder: string) => folder || t.docRootFolder;
-  const filterFolders = (folders: string[], query: string) => folders.filter((f) => fold(folderLabel(f)).includes(fold(query.trim())));
-
-  async function moveTo(node: TreeNode) {
-    const parent = dirname(node.path);
-    const folders = ['', ...app.entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
-      .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => isHiddenName(s, 'dir')));
-    const folder = await dialogs.pickFolder(folders);
-    if (folder !== null) await move(node, folder);
-  }
-
-  async function paste(dir: string) {
-    const source = copied;
-    if (!source) return;
-    await queue.run(async () => {
-      if (!app.entries.some((e) => e.path === source)) {
-        app.message = t.copiedMissing(source);
-        return;
-      }
-      // The copy takes what is in the file, so unsaved text goes there first.
-      if (!(await saving.savedFirst(app.tabs.filter((tab) => tab.session.path === source)))) return;
-      const path = await copyNote(app.storage!, source, dir);
-      await docRoot.refresh();
-      app.selectNote(path);
-    });
-  }
-
   /** The items that copy where an entry is. */
   const copyPathItems = (path: string): MenuItem[] => [
-    { label: t.copyPathFs, run: () => copyText(fsPath(path)) },
-    { label: t.copyPathDocRoot, run: () => copyText(path) },
+    { label: t.copyPathFs, run: () => fileOps.copyText(fileOps.fsPath(path)) },
+    { label: t.copyPathDocRoot, run: () => fileOps.copyText(path) },
   ];
 
   function openPathMenu(path: string, x: number, y: number) {
-    dialogs.menu = { x, y, items: [{ label: t.rename, run: () => void rename(noteNode(path)) }, ...copyPathItems(path)] };
+    dialogs.menu = { x, y, items: [{ label: t.rename, run: () => void fileOps.rename(noteNode(path)) }, ...copyPathItems(path)] };
   }
 
   function openMenu(node: TreeNode | null, x: number, y: number) {
     app.selected = node;
     const dir = app.targetDir();
-    const create: MenuItem[] = [{ label: t.newNote, run: () => void newNote() }, { label: t.newFolder, run: () => void newFolder() }];
-    const pasteItem: MenuItem = { label: t.pasteNote, run: () => void paste(dir), disabled: !copied };
+    const create: MenuItem[] = [{ label: t.newNote, run: () => void fileOps.newNote() }, { label: t.newFolder, run: () => void fileOps.newFolder() }];
+    const pasteItem: MenuItem = { label: t.pasteNote, run: () => void fileOps.paste(dir), disabled: !fileOps.copied };
     if (!node) {
       dialogs.menu = { x, y, items: [...create, pasteItem] };
       return;
     }
     const shared: MenuItem[] = [
-      { label: t.rename, run: () => void rename() },
+      { label: t.rename, run: () => void fileOps.rename() },
       ...copyPathItems(node.path),
-      { label: t.moveTo, run: () => void moveTo(node) },
+      { label: t.moveTo, run: () => void fileOps.moveTo(node) },
     ];
-    const last: MenuItem = { label: t.delete, run: () => void remove() };
+    const last: MenuItem = { label: t.delete, run: () => void fileOps.remove() };
     dialogs.menu = {
       x, y,
       items: node.kind === 'note'
         ? [{ label: t.openInNewTab, run: () => showNote(node.path, true) }, ...shared,
-          { label: t.copyNote, run: () => (copied = node.path) }, pasteItem, last]
+          { label: t.copyNote, run: () => (fileOps.copied = node.path) }, pasteItem, last]
         : [...create, ...shared, pasteItem, last],
     };
   }
@@ -382,8 +249,6 @@
     drag = { ...drag, target: null, visible: false };
   }
 
-  const entryLabel = (node: TreeNode) => (node.kind === 'note' ? noteStem(node.path) : node.name);
-
   const actions: TreeActions = {
     menu: openMenu,
     select(node, newTab) {
@@ -411,7 +276,7 @@
       const node = drag?.node;
       const valid = drag?.target === dir;
       endDrag();
-      if (node && valid) void move(node, dir);
+      if (node && valid) void fileOps.move(node, dir);
     },
   };
 
@@ -427,12 +292,12 @@
   }
 
   function treeKey(e: KeyboardEvent) {
-    if (e.key === 'F2') void rename();
-    if (e.key === 'Delete') void remove();
+    if (e.key === 'F2') void fileOps.rename();
+    if (e.key === 'Delete') void fileOps.remove();
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (key === 'c' && app.selected?.kind === 'note') copied = app.selected.path;
-    else if (key === 'v' && copied) void paste(app.targetDir());
+    if (key === 'c' && app.selected?.kind === 'note') fileOps.copied = app.selected.path;
+    else if (key === 'v' && fileOps.copied) void fileOps.paste(app.targetDir());
     else return;
     e.preventDefault();
   }
@@ -491,10 +356,10 @@
 
 {#snippet fileActions()}
   <div class="actions" role="toolbar" aria-label={t.fileActions}>
-    {@render action(t.newNote, FilePlus, () => void newNote(), !app.docRoot)}
-    {@render action(t.newFolder, FolderPlus, () => void newFolder(), !app.docRoot)}
-    {@render action(t.rename, Pencil, () => void rename(), !app.selected)}
-    {@render action(t.delete, Trash, () => void remove(), !app.selected)}
+    {@render action(t.newNote, FilePlus, () => void fileOps.newNote(), !app.docRoot)}
+    {@render action(t.newFolder, FolderPlus, () => void fileOps.newFolder(), !app.docRoot)}
+    {@render action(t.rename, Pencil, () => void fileOps.rename(), !app.selected)}
+    {@render action(t.delete, Trash, () => void fileOps.remove(), !app.selected)}
     <span class="gap"></span>
     <!-- The tree is hidden while search results are shown. -->
     {@render action(t.expandAll, ChevronsUpDown, app.expandAll, app.results !== null || !app.entries.some((e) => e.kind === 'dir'))}
@@ -535,7 +400,7 @@
       <span class="status">
         {#if app.openPath}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <span class="path" title={t.pathHint} ondblclick={() => void rename(noteNode(app.openPath!))}
+          <span class="path" title={t.pathHint} ondblclick={() => void fileOps.rename(noteNode(app.openPath!))}
             oncontextmenu={(e) => { e.preventDefault(); openPathMenu(app.openPath!, e.clientX, e.clientY); }}>{app.openPath}</span>
           — {app.dirty ? t.unsaved : t.saved}
         {/if}
