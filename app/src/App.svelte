@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, basename, buildTree, childNames, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
+    NoteIndex, fold, addAsset, assetsDirFor, basename, buildTree, childNames, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, isoTimestamp, joinDocRootPath, moveEntry, noteStem, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -862,9 +862,9 @@
       const session = currentTab()!.session;
       const path = session.path!;
       const dir = dirname(path);
-      const d = new Date();
-      const two = (n: number) => String(n).padStart(2, '0');
-      const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}`;
+      // '2026-11-28T18:30:00+01:00' → '2026-11-28 1830'
+      const iso = isoTimestamp(new Date());
+      const stamp = `${iso.slice(0, 10)} ${iso.slice(11, 13)}${iso.slice(14, 16)}`;
       const taken = childNames(await storage!.list(), dir);
       const copy = joinDocRootPath(dir, uniqueName(`${noteStem(path)} ${t.conflictCopySuffix(stamp)}.html`, taken));
       await session.saveAs(copy);
