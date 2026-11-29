@@ -56,7 +56,7 @@ notwik/
     ├── e2e/                          # harness.html + harness.ts (editor without Tauri), editor.spec.ts
     ├── src/
     │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
-    │   ├── App.svelte                # Main window: tree, tabs, toolbar, editors, conflict banner
+    │   ├── App.svelte                # Main window: wires the window modules; note bar, banners, dialogs, window keys, startup
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
@@ -81,6 +81,7 @@ notwik/
     │   ├── ui/
     │   │   ├── Navigation.svelte # Left panel: App menu, toggle, resize and collapse
     │   │   ├── Tree.svelte           # Recursive tree with drag & drop
+    │   │   ├── TreePanel.svelte      # Tree container: selection, keys, menu, drag & drop state and label
     │   │   ├── TabBar.svelte         # Tabs of the open notes
     │   │   ├── PropertiesPanel.svelte  # Collapsible note properties: author, status, tags, dates
     │   │   ├── TagDialog.svelte  # Tag filter: narrow, sort, check in columns, apply
@@ -170,11 +171,12 @@ notwik/
 | `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `copyNote`, `renameEntry`, `renameProblem`, `moveEntry`, `removeEntry` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently |
 | `app/src/main.ts` | Chooses UI or self-test |
-| `app/src/App.svelte` | UI state; File actions and tree expand/collapse icons; autosave; serializes file operations and watcher events |
+| `app/src/App.svelte` | Creates and wires AppState, Dialogs, Queue, Tabs, Saving, DocRoot, FileOps, Editors, Menus; File actions icons, note bar, banners, dialogs, window keys, startup and window close |
 | `app/src/selftest.ts` | CSP checks, editor round-trip, storage steps |
 | `app/src/i18n/cs.ts` | UI strings and `errorText` |
 | `app/src/ui/Navigation.svelte` | Navigation panel width and collapsing (also in a narrow window); parts named: App menu, Navigation toggle |
 | `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop |
+| `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open` |
 | `app/src/ui/EditorArea.svelte` | Editor frames in creation order (hidden ones stay mounted), divider and split, shared toolbar height and `:global(.tox-…)` CSS (D27); props `app`, `mount` |
 | `app/src/ui/Dialog.svelte` | Modal prompt (with an optional check of the value) and confirmation |
 | `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `TagSort`, `TabView` |

@@ -1,5 +1,5 @@
-<!-- Main window: navigation (search, tree), tabs with one or two notes side by side, properties, links panel, dialogs;
-     its state lives in AppState; runs all file operations through one queue (D16). -->
+<!-- Main window: navigation (search, tree), tabs with one or two notes side by side, properties, links panel, dialogs.
+     Wires the window modules (state in AppState, one queue for all file operations, D16), window keys and startup. -->
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -10,13 +10,13 @@
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
-  import { dirname, remapPath, searchNotes, type TreeNode } from '@notwik/core';
+  import { searchNotes } from '@notwik/core';
   import { errorText, t } from './i18n/cs';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
   import { DocRoot } from './doc-root';
   import { Editors } from './editors';
-  import { entryLabel, FileOps, filterFolders, folderLabel } from './file-ops';
+  import { FileOps, filterFolders, folderLabel } from './file-ops';
   import { Menus } from './menus';
   import { Queue } from './queue';
   import { Saving } from './saving';
@@ -34,7 +34,7 @@
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
   import type { Autosave, NavigationState, TagSort } from './ui/types';
-  import Tree, { type TreeActions } from './ui/Tree.svelte';
+  import TreePanel from './ui/TreePanel.svelte';
 
   const app = new AppState();
   const dialogs = new Dialogs();
@@ -45,16 +45,13 @@
   const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
   const editors = new Editors(app, dialogs, queue, tabs, saving, docRoot, { onKey: (e) => onKey(e), focusSearch: () => focusSearch() });
   const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote);
-  let springTimer: ReturnType<typeof setTimeout> | undefined;
-  let springPath: string | null = null;
 
   let ready = $state(false);
   let propertiesOpen = $state(true);
   let tagSort = $state<TagSort>('name');
   let navigation = $state.raw<NavigationState>({ width: 280, collapsed: false });
   let navigationPanel = $state<Navigation>();
-  /** Running drag of a tree entry; target null = a drop here would do nothing. */
-  let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
+  let treePanel = $state<TreePanel>();
 
   function changeNavigation(next: NavigationState) {
     navigation = next;
@@ -75,58 +72,6 @@
     input?.select();
   }
 
-  /** A collapsed folder opens when the pointer rests on it. */
-  function spring(node: TreeNode | null) {
-    const path = node?.kind === 'dir' && !app.expanded.has(node.path) ? node.path : null;
-    if (path === springPath) return;
-    clearTimeout(springTimer);
-    springPath = path;
-    if (path) springTimer = setTimeout(() => app.expanded.add(path), 700);
-  }
-
-  function endDrag() {
-    spring(null);
-    drag = null;
-  }
-
-  /** The label and the highlight disappear while the pointer is outside the tree. */
-  function dragOutside() {
-    if (!drag) return;
-    spring(null);
-    drag = { ...drag, target: null, visible: false };
-  }
-
-  const actions: TreeActions = {
-    menu: menus.openMenu,
-    select(node, newTab) {
-      app.selected = node;
-      if (node.kind === 'dir') {
-        if (!app.expanded.delete(node.path)) app.expanded.add(node.path);
-      } else {
-        void queue.run(() => tabs.openNote(node.path, newTab));
-      }
-    },
-    dragStart(node) { drag = { node, x: 0, y: 0, target: null, visible: false }; },
-    dragEnd: endDrag,
-    dragOver(e, dir, node) {
-      if (!drag) return;
-      spring(node);
-      const source = drag.node.path;
-      const valid = dir !== dirname(source) && remapPath(dir, source, '\n') === dir;
-      drag = { node: drag.node, x: e.clientX, y: e.clientY, target: valid ? dir : null, visible: true };
-      // Without preventDefault the system shows the forbidden cursor and no drop happens.
-      if (!valid) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    },
-    drop(dir) {
-      const node = drag?.node;
-      const valid = drag?.target === dir;
-      endDrag();
-      if (node && valid) void fileOps.move(node, dir);
-    },
-  };
-
   function onKey(e: KeyboardEvent) {
     if (dialogs.anyOpen || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
@@ -134,17 +79,6 @@
     else if (key === 's') saving.save();
     else if (key === 'w' && app.currentId !== null) void tabs.closeTab(app.currentId);
     else if (key === 'tab') tabs.cycleTab(e.shiftKey ? -1 : 1);
-    else return;
-    e.preventDefault();
-  }
-
-  function treeKey(e: KeyboardEvent) {
-    if (e.key === 'F2') void fileOps.rename();
-    if (e.key === 'Delete') void fileOps.remove();
-    if (!(e.ctrlKey || e.metaKey)) return;
-    const key = e.key.toLowerCase();
-    if (key === 'c' && app.selected?.kind === 'note') fileOps.copied = app.selected.path;
-    else if (key === 'v' && fileOps.copied) void fileOps.paste(app.targetDir());
     else return;
     e.preventDefault();
   }
@@ -193,27 +127,13 @@
 
 <div class="app">
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
-    menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => dragOutside()}>
+    menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => treePanel?.dragOutside()}>
     {#if app.docRoot}
       <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
-    <!-- Clicking empty space selects the DocRoot; dropping there moves an entry to it. -->
-    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-    <div
-      class="tree"
-      class:hidden={app.results !== null}
-      onkeydown={treeKey}
-      onclick={(e) => { if (e.target === e.currentTarget) app.selected = null; }}
-      oncontextmenu={(e) => { e.preventDefault(); if (app.docRoot) menus.openMenu(null, e.clientX, e.clientY); }}
-      class:over={drag?.target === ''}
-      ondragover={(e) => actions.dragOver(e, '', null)}
-      ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
-    >
-      <Tree nodes={app.tree} selected={app.selected?.path ?? null} openPath={app.openPath} expanded={app.expanded} dropTarget={drag?.target ?? null} {actions} />
-      {#if app.docRoot && app.tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
-    </div>
+    <TreePanel bind:this={treePanel} {app} {fileOps} menu={menus.openMenu} open={(path, newTab) => void queue.run(() => tabs.openNote(path, newTab))} />
   </Navigation>
   <main>
     {#if app.tabViews.length}
@@ -268,11 +188,6 @@
 {#if dialogs.question}
   <Dialog {...dialogs.question} />
 {/if}
-{#if drag?.visible}
-  <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
-    {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {folderLabel(drag.target)}{:else}&nbsp;⃠{/if}
-  </div>
-{/if}
 {#if dialogs.tagDialogOpen}
   <TagDialog tags={app.allTags} selected={app.tagFilter} sort={tagSort} changeSort={changeTagSort}
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
@@ -302,16 +217,10 @@
   .actions { display: flex; gap: 2px; padding: 0 8px 4px; }
   .actions button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
   .actions .gap { flex: 1; }
-  .tree { flex: 1; overflow: auto; }
-  .tree.hidden { display: none; }
-  .tree.over { outline: 2px solid #3b7dd8; outline-offset: -2px; }
-  .drag-label { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: #24364f; color: #fff; font-size: 13px; white-space: nowrap; }
-  .drag-label.invalid { background: #8a2c2c; }
   .status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A double click must open the dialog, not select a word. */
   .path { user-select: none; cursor: default; }
   .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: #fff3cd; }
   .push { margin-left: auto; }
   button.on { background: #dbe7f5; }
-  .hint { color: #777; padding: 0 12px; }
 </style>
