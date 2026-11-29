@@ -14,7 +14,7 @@ const followed: string[] = [];
 const editor = await createHugeRte(document.querySelector<HTMLElement>('#editor')!, {
   paste: (html) => note.paste(html),
   images: { save: async (file) => { stored.push({ name: file.name, type: file.type, size: file.size }); return `n.assets/${file.name}`; }, read: async (uri) => { reads.push(uri); return new File(['f'], uri.slice(uri.lastIndexOf('/') + 1), { type: 'image/png' }); } },
-  placeholder: { label: 'Načíst vzdálený obsah', load: () => note.allowRemote() },
+  placeholder: { label: 'Load remote content', load: () => note.allowRemote() },
   links: { insertLabel: 'Link to note', insert: () => insertLink(editor, 'a%20b.html', 'A <b>'), follow: (href) => followed.push(href) },
 });
 note.attach(editor);
