@@ -22,6 +22,7 @@
   import { Dialogs } from './dialogs.svelte';
   import { DocRoot } from './doc-root';
   import { entryLabel, FileOps, filterFolders, folderLabel } from './file-ops';
+  import { Menus } from './menus';
   import { Queue } from './queue';
   import type { Tab } from './tab';
   import { Saving } from './saving';
@@ -37,7 +38,7 @@
   import TagDialog from './ui/TagDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
-  import type { Autosave, MenuItem, NavigationState, TagSort } from './ui/types';
+  import type { Autosave, NavigationState, TagSort } from './ui/types';
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
   const app = new AppState();
@@ -47,6 +48,7 @@
   const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
   const docRoot = new DocRoot(app, queue, tabs, saving);
   const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
+  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, (path, newTab) => showNote(path, newTab));
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
 
@@ -84,54 +86,6 @@
     });
     return () => { live = false; observer?.disconnect(); };
   });
-
-  function openTabMenu(id: number, x: number, y: number) {
-    const tab = app.tabById(id);
-    if (!tab) return;
-    dialogs.menu = {
-      x, y,
-      items: [
-        tab.id === app.sideId
-          ? { label: t.closeSide, run: tabs.closeSide }
-          : { label: t.openRight, run: () => void tabs.openRight(tab), disabled: app.tabs.length < 2 },
-        { label: t.closeThisTab, run: () => void tabs.closeTab(tab.id) },
-      ],
-    };
-  }
-
-  /** The items that copy where an entry is. */
-  const copyPathItems = (path: string): MenuItem[] => [
-    { label: t.copyPathFs, run: () => fileOps.copyText(fileOps.fsPath(path)) },
-    { label: t.copyPathDocRoot, run: () => fileOps.copyText(path) },
-  ];
-
-  function openPathMenu(path: string, x: number, y: number) {
-    dialogs.menu = { x, y, items: [{ label: t.rename, run: () => void fileOps.rename(noteNode(path)) }, ...copyPathItems(path)] };
-  }
-
-  function openMenu(node: TreeNode | null, x: number, y: number) {
-    app.selected = node;
-    const dir = app.targetDir();
-    const create: MenuItem[] = [{ label: t.newNote, run: () => void fileOps.newNote() }, { label: t.newFolder, run: () => void fileOps.newFolder() }];
-    const pasteItem: MenuItem = { label: t.pasteNote, run: () => void fileOps.paste(dir), disabled: !fileOps.copied };
-    if (!node) {
-      dialogs.menu = { x, y, items: [...create, pasteItem] };
-      return;
-    }
-    const shared: MenuItem[] = [
-      { label: t.rename, run: () => void fileOps.rename() },
-      ...copyPathItems(node.path),
-      { label: t.moveTo, run: () => void fileOps.moveTo(node) },
-    ];
-    const last: MenuItem = { label: t.delete, run: () => void fileOps.remove() };
-    dialogs.menu = {
-      x, y,
-      items: node.kind === 'note'
-        ? [{ label: t.openInNewTab, run: () => showNote(node.path, true) }, ...shared,
-          { label: t.copyNote, run: () => (fileOps.copied = node.path) }, pasteItem, last]
-        : [...create, ...shared, pasteItem, last],
-    };
-  }
 
   async function insertNoteLink(tab: Tab) {
     const from = tab.session.path;
@@ -209,16 +163,6 @@
     void invoke('settings_set_tag_sort', { sort: next }).catch((e) => (app.message = errorText(e)));
   }
 
-  function openAppMenu(x: number, y: number) {
-    dialogs.menu = {
-      x, y,
-      items: [
-        { label: t.chooseDocRoot, run: () => void docRoot.chooseDocRoot() },
-        { label: t.settings, run: () => (dialogs.settingsOpen = true) },
-      ],
-    };
-  }
-
   async function focusSearch() {
     // A hidden field cannot take the focus.
     navigationPanel?.show();
@@ -250,7 +194,7 @@
   }
 
   const actions: TreeActions = {
-    menu: openMenu,
+    menu: menus.openMenu,
     select(node, newTab) {
       app.selected = node;
       if (node.kind === 'dir') {
@@ -368,7 +312,7 @@
 {/snippet}
 
 <div class="app">
-  <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
+  <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => dragOutside()}>
     {#if app.docRoot}
       <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
@@ -382,7 +326,7 @@
       class:hidden={app.results !== null}
       onkeydown={treeKey}
       onclick={(e) => { if (e.target === e.currentTarget) app.selected = null; }}
-      oncontextmenu={(e) => { e.preventDefault(); if (app.docRoot) openMenu(null, e.clientX, e.clientY); }}
+      oncontextmenu={(e) => { e.preventDefault(); if (app.docRoot) menus.openMenu(null, e.clientX, e.clientY); }}
       class:over={drag?.target === ''}
       ondragover={(e) => actions.dragOver(e, '', null)}
       ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
@@ -393,7 +337,7 @@
   </Navigation>
   <main>
     {#if app.tabViews.length}
-      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }} close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab} />
+      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={menus.openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }} close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab} />
     {/if}
     <div class="bar">
       <button type="button" onclick={saving.save} disabled={!app.openPath}>{t.save}</button>
@@ -401,7 +345,7 @@
         {#if app.openPath}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <span class="path" title={t.pathHint} ondblclick={() => void fileOps.rename(noteNode(app.openPath!))}
-            oncontextmenu={(e) => { e.preventDefault(); openPathMenu(app.openPath!, e.clientX, e.clientY); }}>{app.openPath}</span>
+            oncontextmenu={(e) => { e.preventDefault(); menus.openPathMenu(app.openPath!, e.clientX, e.clientY); }}>{app.openPath}</span>
           — {app.dirty ? t.unsaved : t.saved}
         {/if}
       </span>

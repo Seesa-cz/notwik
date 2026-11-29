@@ -61,6 +61,7 @@ notwik/
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
+    │   ├── menus.ts                  # Menus: context menus of tree, note bar path, tabs and the App menu
     │   ├── queue.ts                  # Queue: the one queue of file operations and watcher handling (D16)
     │   ├── saving.ts                 # Saving: autosave, unsaved dialogs, Save, conflict actions, property edits
     │   ├── tab.ts                    # One open tab: editor, note session, autosave timer
@@ -148,6 +149,7 @@ notwik/
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
 | `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `chooseDocRoot`, `close`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
 | `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`; `entryLabel`, `folderLabel`, `filterFolders` |
+| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot), `openPathMenu`, `openTabMenu`, `openAppMenu` |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
