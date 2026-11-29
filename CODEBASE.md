@@ -179,7 +179,7 @@ notwik/
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)` |
-| Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)`, `selftest_finish(report, ok)` |
+| Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 
 ## How to Add X

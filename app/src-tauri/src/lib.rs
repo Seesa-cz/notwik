@@ -24,13 +24,29 @@ fn load_note() -> Result<Option<LoadedNote>, String> {
   Ok(Some(LoadedNote { path, content, selftest_out }))
 }
 
+/// The self-test file commands work outside the DocRoot, so they accept only the output file named by
+/// NOTWIK_SELFTEST; in a normal run they refuse everything.
+fn selftest_path(selftest_out: Option<&str>, path: &str) -> Result<(), String> {
+  match selftest_out {
+    Some(out) if !out.is_empty() && out == path => Ok(()),
+    Some(_) => Err(format!("not the self-test output file: {path}")),
+    None => Err("available only in the self-test".into()),
+  }
+}
+
+fn check_selftest_path(path: &str) -> Result<(), String> {
+  selftest_path(env::var("NOTWIK_SELFTEST").ok().as_deref(), path)
+}
+
 #[tauri::command]
 fn read_note(path: String) -> Result<String, String> {
+  check_selftest_path(&path)?;
   fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))
 }
 
 #[tauri::command]
 fn write_note(path: String, content: String) -> Result<(), String> {
+  check_selftest_path(&path)?;
   fs::write(&path, content).map_err(|e| format!("{path}: {e}"))
 }
 
@@ -81,4 +97,15 @@ pub fn run() {
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+  #[test]
+  fn self_test_file_commands_accept_only_the_output_file() {
+    assert!(super::selftest_path(None, "/tmp/out.html").is_err());
+    assert!(super::selftest_path(Some(""), "").is_err());
+    assert!(super::selftest_path(Some("/tmp/out.html"), "/etc/passwd").is_err());
+    assert!(super::selftest_path(Some("/tmp/out.html"), "/tmp/out.html").is_ok());
+  }
 }
