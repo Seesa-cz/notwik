@@ -1,0 +1,89 @@
+// The open DocRoot: opening and choosing it, its listing and note index (with the cache), and watcher events (D16).
+import { invoke } from '@tauri-apps/api/core';
+import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
+import { fold, NoteIndex } from '@notwik/core';
+import type { AppState } from './app-state.svelte';
+import { t } from './i18n/cs';
+import type { Queue } from './queue';
+import type { Saving } from './saving';
+import { LocalFsStorage } from './storage/local-fs';
+import type { Tabs } from './tabs';
+
+export class DocRoot {
+  private unwatch: (() => void) | null = null;
+  private indexTimer: ReturnType<typeof setTimeout> | undefined;
+  private changeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly app: AppState,
+    private readonly queue: Queue,
+    private readonly tabs: Tabs,
+    private readonly saving: Saving,
+  ) {}
+
+  /** Re-reads the listing and updates the index, the tag lists and the selection. */
+  refresh = async () => {
+    const app = this.app;
+    app.entries = app.storage ? await app.storage.list() : [];
+    if (app.storage && (await app.noteIndex.update(app.storage, app.entries))) this.saveIndexLater();
+    app.allTags = app.noteIndex.tags();
+    app.statuses = app.noteIndex.statuses();
+    // A selected tag that no note has any more could not be unselected.
+    const kept = app.tagFilter.filter((tag) => app.allTags.some((a) => fold(a.tag) === fold(tag)));
+    if (kept.length !== app.tagFilter.length) app.tagFilter = kept;
+    app.indexVersion++;
+    if (app.selected && !app.entries.some((e) => e.path === app.selected!.path)) app.selected = null;
+  };
+
+  private saveIndexLater() {
+    clearTimeout(this.indexTimer);
+    const [root, index] = [this.app.storage!.root, this.app.noteIndex];
+    // The cache only speeds up the next start; a failure is reported but changes nothing else.
+    this.indexTimer = setTimeout(() => void invoke('index_save', { docRoot: root, data: index.serialize() }).catch(this.app.report), 2000);
+  }
+
+  private onDocRootChange = () => {
+    clearTimeout(this.changeTimer);
+    this.changeTimer = setTimeout(() => void this.queue.run(async () => {
+      await this.refresh();
+      for (const tab of this.app.tabs) await tab.session.checkExternal();
+    }), 200);
+  };
+
+  /** Runs inside the queue. */
+  openDocRoot = async (root: string) => {
+    const app = this.app;
+    if (!(await this.saving.leave(app.tabs))) return;
+    const next = await LocalFsStorage.open(root);
+    this.unwatch?.();
+    this.tabs.keepStoredTabs = true;
+    for (const tab of [...app.tabs]) this.tabs.dropTab(tab);
+    app.storage = next;
+    app.noteIndex = new NoteIndex();
+    app.noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
+    app.query = '';
+    app.tagFilter = [];
+    app.docRoot = next.root;
+    app.selected = null;
+    app.expanded.clear();
+    app.message = null;
+    await this.refresh();
+    this.unwatch = await next.watch(this.onDocRootChange);
+    await invoke('settings_set_doc_root', { path: next.root });
+    try {
+      await this.tabs.restoreTabs();
+    } finally {
+      this.tabs.keepStoredTabs = false;
+    }
+  };
+
+  chooseDocRoot = async () => {
+    const root = await openFolderDialog({ directory: true, title: t.chooseDocRoot });
+    if (typeof root === 'string') await this.queue.run(() => this.openDocRoot(root));
+  };
+
+  /** The window is going away. */
+  close = () => {
+    this.unwatch?.();
+  };
+}

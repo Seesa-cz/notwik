@@ -4,7 +4,6 @@
   import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-  import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
   import type { Editor } from 'hugerte';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
@@ -14,16 +13,16 @@
   import Trash from '@lucide/svelte/icons/trash';
   import {
     addAsset, assetsDirFor, copyNote, createFolder, createNote, dirname, fold, imageTypeOfName, isHiddenName,
-    isNotePath, moveEntry, NoteIndex, noteStem, relativeHref, remapPath, removeEntry, renameEntry, renameProblem,
+    isNotePath, moveEntry, noteStem, relativeHref, remapPath, removeEntry, renameEntry, renameProblem,
     resolveHref, searchNotes, updateLinksAfterMove, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
   import { insertLink } from './editor/links';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { errorText, t } from './i18n/cs';
-  import { LocalFsStorage } from './storage/local-fs';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
+  import { DocRoot } from './doc-root';
   import { Queue } from './queue';
   import type { Tab } from './tab';
   import { Saving } from './saving';
@@ -46,8 +45,8 @@
   const dialogs = new Dialogs();
   const queue = new Queue(app.report, () => { tabs.dropClosed(); app.sync(); tabs.storeTabs(); });
   const tabs: Tabs = new Tabs(app, queue, { releaseCurrent: () => saving.releaseCurrent(), leave: (which) => saving.leave(which) }, convertFileSrc('', 'docroot'));
-  const saving: Saving = new Saving(app, dialogs, queue, tabs, () => refresh());
-  let unwatch: (() => void) | null = null;
+  const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
+  const docRoot = new DocRoot(app, queue, tabs, saving);
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
 
@@ -102,65 +101,6 @@
     };
   }
 
-  async function refresh() {
-    app.entries = app.storage ? await app.storage.list() : [];
-    if (app.storage && (await app.noteIndex.update(app.storage, app.entries))) saveIndexLater();
-    app.allTags = app.noteIndex.tags();
-    app.statuses = app.noteIndex.statuses();
-    // A selected tag that no note has any more could not be unselected.
-    const kept = app.tagFilter.filter((tag) => app.allTags.some((a) => fold(a.tag) === fold(tag)));
-    if (kept.length !== app.tagFilter.length) app.tagFilter = kept;
-    app.indexVersion++;
-    if (app.selected && !app.entries.some((e) => e.path === app.selected!.path)) app.selected = null;
-  }
-
-  let indexTimer: ReturnType<typeof setTimeout> | undefined;
-  function saveIndexLater() {
-    clearTimeout(indexTimer);
-    const [root, index] = [app.storage!.root, app.noteIndex];
-    // The cache only speeds up the next start; a failure is reported but changes nothing else.
-    indexTimer = setTimeout(() => void invoke('index_save', { docRoot: root, data: index.serialize() }).catch((e) => (app.message = errorText(e))), 2000);
-  }
-
-  let changeTimer: ReturnType<typeof setTimeout> | undefined;
-  function onDocRootChange() {
-    clearTimeout(changeTimer);
-    changeTimer = setTimeout(() => void queue.run(async () => {
-      await refresh();
-      for (const tab of app.tabs) await tab.session.checkExternal();
-    }), 200);
-  }
-
-  async function openDocRoot(root: string) {
-    if (!(await saving.leave(app.tabs))) return;
-    const next = await LocalFsStorage.open(root);
-    unwatch?.();
-    tabs.keepStoredTabs = true;
-    for (const tab of [...app.tabs]) tabs.dropTab(tab);
-    app.storage = next;
-    app.noteIndex = new NoteIndex();
-    app.noteIndex.restore((await invoke<string | null>('index_load', { docRoot: next.root })) ?? '');
-    app.query = '';
-    app.tagFilter = [];
-    app.docRoot = next.root;
-    app.selected = null;
-    app.expanded.clear();
-    app.message = null;
-    await refresh();
-    unwatch = await next.watch(onDocRootChange);
-    await invoke('settings_set_doc_root', { path: next.root });
-    try {
-      await tabs.restoreTabs();
-    } finally {
-      tabs.keepStoredTabs = false;
-    }
-  }
-
-  async function chooseDocRoot() {
-    const root = await openFolderDialog({ directory: true, title: t.chooseDocRoot });
-    if (typeof root === 'string') await queue.run(() => openDocRoot(root));
-  }
-
   async function newNote() {
     const dir = app.targetDir();
     const title = await dialogs.ask({ message: t.noteTitle, value: t.untitled, confirmLabel: t.ok });
@@ -168,7 +108,7 @@
     await queue.run(async () => {
       if (!(await saving.releaseCurrent())) return;
       const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
-      await refresh();
+      await docRoot.refresh();
       await tabs.openNote(path);
       app.selectNote(path);
       await tick();
@@ -182,7 +122,7 @@
     if (name === null) return;
     await queue.run(async () => {
       const path = await createFolder(app.storage!, dir, name);
-      await refresh();
+      await docRoot.refresh();
       app.reveal(path);
       app.selected = { name, path, kind: 'dir', children: [] };
     });
@@ -207,7 +147,7 @@
       if (next !== dir) { app.expanded.delete(dir); app.expanded.add(next); }
     }
     if (app.selected) app.selected = { ...app.selected, path: remapPath(app.selected.path, node.path, to) };
-    await refresh();
+    await docRoot.refresh();
     app.reveal(to);
   }
 
@@ -251,7 +191,7 @@
       if (app.autosave.enabled && !(await saving.saveTabs(affected))) return;
       await removeEntry(app.storage!, node.path, node.kind);
       for (const tab of affected) tabs.dropTab(tab);
-      await refresh();
+      await docRoot.refresh();
     });
   }
 
@@ -287,7 +227,7 @@
       // The copy takes what is in the file, so unsaved text goes there first.
       if (!(await saving.savedFirst(app.tabs.filter((tab) => tab.session.path === source)))) return;
       const path = await copyNote(app.storage!, source, dir);
-      await refresh();
+      await docRoot.refresh();
       app.selectNote(path);
     });
   }
@@ -346,7 +286,7 @@
     if (!note) return null;
     const src = await queue.run(async () => {
       const asset = await addAsset(app.storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
-      await refresh();
+      await docRoot.refresh();
       return relativeHref(note, asset);
     });
     // Another note may have been opened while the file was being written.
@@ -406,7 +346,7 @@
     dialogs.menu = {
       x, y,
       items: [
-        { label: t.chooseDocRoot, run: () => void chooseDocRoot() },
+        { label: t.chooseDocRoot, run: () => void docRoot.chooseDocRoot() },
         { label: t.settings, run: () => (dialogs.settingsOpen = true) },
       ],
     };
@@ -527,7 +467,7 @@
     tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
     if (remembered) {
-      await queue.run(() => openDocRoot(remembered));
+      await queue.run(() => docRoot.openDocRoot(remembered));
       if (!app.storage) app.message = `${t.docRootUnavailable(remembered)} (${app.message})`;
     }
     ready = true;
@@ -539,7 +479,7 @@
     const closing = getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await queue.run(() => saving.leave(app.tabs)))) event.preventDefault();
     });
-    return () => { void closing.then((off) => off()); unwatch?.(); };
+    return () => { void closing.then((off) => off()); docRoot.close(); };
   });
 </script>
 
