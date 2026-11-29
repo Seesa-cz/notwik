@@ -23,6 +23,7 @@ export const t = {
   noteTitle: 'Název poznámky',
   folderName: 'Název složky',
   newName: 'Nový název',
+  pathHint: 'Dvojklik: přejmenovat',
   untitled: 'Bez názvu',
   confirmDeleteNote: (name: string, assets: boolean) =>
     `Přesunout poznámku „${name}“${assets ? ' i se složkou příloh' : ''} do koše?`,

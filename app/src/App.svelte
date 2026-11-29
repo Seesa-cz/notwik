@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import {
-    NoteIndex, fold, addAsset, assetsDirFor, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry,
+    NoteIndex, fold, addAsset, assetsDirFor, buildTree, copyNote, removeEntry, isNotePath, relativeHref, resolveHref, updateLinksAfterMove, type IndexedNote, type SearchHit, createFolder, createNote, dirname, joinDocRootPath, moveEntry, remapPath, renameEntry, renameProblem,
     uniqueName, type Conflict, type NoteProperties, type StorageEntry, type TreeNode,
   } from '@notwik/core';
   import { createHugeRte } from './editor/hugerte-setup';
@@ -38,7 +38,7 @@
   import Tree, { type TreeActions } from './ui/Tree.svelte';
 
 
-  interface Question { message: string; value?: string; confirmLabel: string; done: (result: string | null) => void }
+  interface Question { message: string; value?: string; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
 
   let storage: LocalFsStorage | null = null;
   const docRootUrl = convertFileSrc('', 'docroot');
@@ -157,7 +157,7 @@
   /** The tree selection follows the shown note, so that rename and delete act on it. */
   function selectNote(path: string) {
     reveal(path);
-    selected = { name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] };
+    selected = noteNode(path);
   }
 
   /** Shows the tab where it belongs: the right one on the right, any other on the left. */
@@ -632,11 +632,16 @@
     reveal(to);
   }
 
-  async function rename() {
-    const node = selected;
+  async function rename(node = selected) {
     if (!node) return;
     const current = node.kind === 'note' ? node.name.replace(/\.html?$/i, '') : node.name;
-    const name = await ask({ message: t.newName, value: current, confirmLabel: t.rename });
+    const name = await ask({
+      message: t.newName, value: current, confirmLabel: t.rename,
+      check: (next) => {
+        const problem = next === current ? null : renameProblem(entries, node.path, node.kind, next);
+        return problem && errorText(problem);
+      },
+    });
     if (name === null || name === current) return;
     await run(async () => {
       if (!(await savedFirst())) return;
@@ -707,6 +712,19 @@
     });
   }
 
+  /** The items that copy where an entry is. */
+  const copyPathItems = (path: string): MenuItem[] => [
+    { label: t.copyPathFs, run: () => copyText(fsPath(path)) },
+    { label: t.copyPathDocRoot, run: () => copyText(path) },
+  ];
+
+  /** The note shown in the note bar, in the form the file operations take. */
+  const noteNode = (path: string): TreeNode => ({ name: path.slice(path.lastIndexOf('/') + 1), path, kind: 'note', children: [] });
+
+  function openPathMenu(path: string, x: number, y: number) {
+    menu = { x, y, items: [{ label: t.rename, run: () => void rename(noteNode(path)) }, ...copyPathItems(path)] };
+  }
+
   function openMenu(node: TreeNode | null, x: number, y: number) {
     selected = node;
     const dir = targetDir();
@@ -718,8 +736,7 @@
     }
     const shared: MenuItem[] = [
       { label: t.rename, run: () => void rename() },
-      { label: t.copyPathFs, run: () => copyText(fsPath(node.path)) },
-      { label: t.copyPathDocRoot, run: () => copyText(node.path) },
+      ...copyPathItems(node.path),
       { label: t.moveTo, run: () => void moveTo(node) },
     ];
     const last: MenuItem = { label: t.delete, run: () => void remove() };
@@ -1038,7 +1055,14 @@
     {/if}
     <div class="bar">
       <button type="button" onclick={save} disabled={!openPath}>{t.save}</button>
-      <span class="status">{openPath ? `${openPath} — ${dirty ? t.unsaved : t.saved}` : ''}</span>
+      <span class="status">
+        {#if openPath}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <span class="path" title={t.pathHint} ondblclick={() => void rename(noteNode(openPath!))}
+            oncontextmenu={(e) => { e.preventDefault(); openPathMenu(openPath!, e.clientX, e.clientY); }}>{openPath}</span>
+          — {dirty ? t.unsaved : t.saved}
+        {/if}
+      </span>
       {#if sideId !== null}
         <button type="button" class="push" aria-pressed={locked} class:on={locked} onclick={toggleLock}>{locked ? '🔒' : '🔓'} {t.lockScroll}</button>
         <button type="button" onclick={closeSide}>{t.closeSide}</button>
@@ -1133,6 +1157,8 @@
   .drag-label { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: #24364f; color: #fff; font-size: 13px; white-space: nowrap; }
   .drag-label.invalid { background: #8a2c2c; }
   .status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A double click must open the dialog, not select a word. */
+  .path { user-select: none; cursor: default; }
   .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: #fff3cd; }
   .editor-area { flex: 1; position: relative; min-height: 0; }
   .editor { position: absolute; inset: 0; }

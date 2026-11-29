@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, createFolder, copyNote, createNote, moveEntry, newNoteDocument, readTitle, remapPath, renameEntry, type TreeNode } from '../src';
+import { buildTree, createFolder, copyNote, createNote, moveEntry, newNoteDocument, readTitle, remapPath, renameEntry, renameProblem, type TreeNode } from '../src';
 import { MemoryStorage } from './memory-storage';
 
 const flat = (nodes: TreeNode[]): string[] => nodes.flatMap((n) => [`${n.kind}:${n.path}`, ...flat(n.children)]);
@@ -78,5 +78,20 @@ describe('copyNote', () => {
     expect(await s.readText(`${dir}/p.png`)).toBe('img');
     expect(await s.readText(copy)).toContain(`src="${encodeURIComponent(dir)}/p.png"`);
     expect(await s.readText(copy)).toContain(`href="${encodeURIComponent(copy)}#x"`);
+  });
+});
+
+describe('renameProblem', () => {
+  const file = (path: string) => ({ path, kind: 'file' as const, size: 0, modified: 0 });
+  const entries = [file('d/a.html'), file('d/b.html')];
+
+  it('reports what renameEntry would refuse', () => {
+    expect(renameProblem(entries, 'd/a.html', 'note', 'a:b')?.code).toBe('invalid-name');
+    expect(renameProblem(entries, 'd/a.html', 'note', '.a')?.code).toBe('hidden-name');
+    expect(renameProblem(entries, 'd/a.html', 'note', 'B')?.code).toBe('exists');
+  });
+
+  it('accepts a free name, the same name and a change of case', () => {
+    for (const name of ['c', 'a', 'A']) expect(renameProblem(entries, 'd/a.html', 'note', name)).toBeNull();
   });
 });

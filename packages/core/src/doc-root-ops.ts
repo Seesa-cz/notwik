@@ -108,15 +108,36 @@ export async function createFolder(storage: Storage, dir: string, name: string):
   return path;
 }
 
+const noteExtension = (name: string) => (isNotePath(name) ? name.slice(name.lastIndexOf('.')) : NOTE_EXT);
+
+/** The path a rename would lead to; rejects a name that is not allowed. */
+function renameTarget(path: string, kind: 'dir' | 'note', newName: string): string {
+  assertName(newName, kind === 'note' ? 'file' : 'dir');
+  return joinDocRootPath(dirname(path), newName + (kind === 'note' ? noteExtension(basename(path)) : ''));
+}
+
+/** Why `renameEntry` would refuse the name, or null; lets a dialog report it while the name can still be changed. */
+export function renameProblem(entries: StorageEntry[], path: string, kind: 'dir' | 'note', newName: string): DocRootOpError | null {
+  try {
+    const target = renameTarget(path, kind, newName);
+    if (target === path) return null;
+    assertFree(entries, target, path);
+    if (kind === 'note') ownAssets(entries, path, target);
+    return null;
+  } catch (e) {
+    if (e instanceof DocRootOpError) return e;
+    throw e;
+  }
+}
+
 /**
  * Renames a note or folder in place; for a note `newName` is given without extension.
  * A <title> that matched the old file name follows the new one. Returns the new path.
  */
 export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 'note', newName: string): Promise<string> {
   const oldName = basename(path);
-  const ext = kind === 'note' ? (isNotePath(oldName) ? oldName.slice(oldName.lastIndexOf('.')) : NOTE_EXT) : '';
-  assertName(newName, kind === 'note' ? 'file' : 'dir');
-  const target = joinDocRootPath(dirname(path), newName + ext);
+  const ext = kind === 'note' ? noteExtension(oldName) : '';
+  const target = renameTarget(path, kind, newName);
   if (target === path) return path;
   const entries = await storage.list();
   assertFree(entries, target, path);

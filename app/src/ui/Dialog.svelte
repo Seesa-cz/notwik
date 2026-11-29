@@ -2,10 +2,12 @@
 <script lang="ts">
   import { t } from '../i18n/cs';
 
-  let { message, value, confirmLabel, done }: {
+  let { message, value, confirmLabel, check, done }: {
     message: string;
     value?: string;
     confirmLabel: string;
+    /** Why the value cannot be used, or null; the dialog stays open and shows the reason. */
+    check?: (value: string) => string | null;
     /** null = cancelled. */
     done: (result: string | null) => void;
   } = $props();
@@ -13,6 +15,13 @@
   // The dialog is recreated for every question, so the initial value is enough.
   // svelte-ignore state_referenced_locally
   let text = $state(value ?? '');
+  let problem = $state<string | null>(null);
+
+  function submit(e: SubmitEvent) {
+    e.preventDefault();
+    problem = check?.(text) ?? null;
+    if (!problem) done(text);
+  }
 
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
@@ -21,11 +30,12 @@
 </script>
 
 <dialog use:show oncancel={(e) => { e.preventDefault(); done(null); }}>
-  <form onsubmit={(e) => { e.preventDefault(); done(text); }}>
+  <form onsubmit={submit}>
     <label>
       <span>{message}</span>
-      {#if value !== undefined}<input type="text" bind:value={text} />{/if}
+      {#if value !== undefined}<input type="text" bind:value={text} oninput={() => (problem = null)} />{/if}
     </label>
+    {#if problem}<p role="alert">{problem}</p>{/if}
     <div>
       <button type="button" onclick={() => done(null)}>{t.cancel}</button>
       <button type="submit">{confirmLabel}</button>
@@ -37,5 +47,6 @@
   dialog { border: 1px solid #bbb; border-radius: 6px; padding: 16px; min-width: 320px; max-width: 480px; }
   label span { display: block; margin-bottom: 8px; }
   input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
+  p { margin: 8px 0 0; color: #a4262c; }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>
