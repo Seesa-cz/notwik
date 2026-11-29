@@ -87,9 +87,6 @@
   let propertiesOpen = $state(true);
   /** Author of new notes; remembered from the first author the user fills in. */
   let defaultAuthor = '';
-  let backlinks = $state.raw<IndexedNote[]>([]);
-  let brokenLinks = $state.raw<string[]>([]);
-  let orphans = $state.raw<string[]>([]);
   let linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
   let message = $state<string | null>(null);
   let query = $state('');
@@ -101,6 +98,10 @@
     void indexVersion;
     return query.trim() || tagFilter.length ? noteIndex.search(query, tagFilter) : null;
   });
+  // Each of these walks the whole index, so they follow the shown note and the index, not every edit.
+  let backlinks = $derived.by<IndexedNote[]>(() => { void indexVersion; return openPath ? noteIndex.backlinks(openPath) : []; });
+  let brokenLinks = $derived.by<string[]>(() => { void indexVersion; return openPath ? noteIndex.broken(openPath) : []; });
+  let orphans = $derived.by<string[]>(() => { void indexVersion; return openPath ? noteIndex.orphans(openPath) : []; });
   let question = $state.raw<Question | null>(null);
   /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
   let autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
@@ -136,9 +137,6 @@
     tags = session?.tags ?? [];
     canTag = session?.canTag ?? false;
     properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
-    backlinks = openPath ? noteIndex.backlinks(openPath) : [];
-    brokenLinks = openPath ? noteIndex.broken(openPath) : [];
-    orphans = openPath ? noteIndex.orphans(openPath) : [];
   }
 
   /** Remembers the open notes of this DocRoot for the next start. */
