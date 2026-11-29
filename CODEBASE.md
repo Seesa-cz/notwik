@@ -60,6 +60,7 @@ notwik/
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
+    │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
     │   ├── menus.ts                  # Menus: context menus of tree, note bar path, tabs and the App menu
     │   ├── queue.ts                  # Queue: the one queue of file operations and watcher handling (D16)
@@ -148,6 +149,7 @@ notwik/
 | `app/src/app-state.svelte.ts` | `AppState` — reactive window state (`$state`/`$derived`), `sync()`, `report(e)`, tree selection (`reveal`, `selectNote`, `targetDir`, `expandAll`), scroll lock (`toggleLock`, `unlock`); `noteNode(path)` |
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
 | `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `chooseDocRoot`, `close`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
+| `app/src/editors.ts` | `Editors(app, dialogs, queue, tabs, saving, docRoot, keys)` — `mountEditor` (Svelte action), `showNote(path, newTab?)`; insert/follow note links, images to assets; `WindowKeys` forwarded from the editor frame |
 | `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`; `entryLabel`, `folderLabel`, `filterFolders` |
 | `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot), `openPathMenu`, `openTabMenu`, `openAppMenu` |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |

@@ -4,27 +4,21 @@
   import { onMount, tick } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-  import type { Editor } from 'hugerte';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
-  import {
-    addAsset, dirname, imageTypeOfName, isNotePath, relativeHref, remapPath, resolveHref, searchNotes, type TreeNode,
-  } from '@notwik/core';
-  import { createHugeRte } from './editor/hugerte-setup';
-  import { insertLink } from './editor/links';
-  import { openUrl } from '@tauri-apps/plugin-opener';
+  import { dirname, remapPath, searchNotes, type TreeNode } from '@notwik/core';
   import { errorText, t } from './i18n/cs';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
   import { DocRoot } from './doc-root';
+  import { Editors } from './editors';
   import { entryLabel, FileOps, filterFolders, folderLabel } from './file-ops';
   import { Menus } from './menus';
   import { Queue } from './queue';
-  import type { Tab } from './tab';
   import { Saving } from './saving';
   import { Tabs } from './tabs';
   import ContextMenu from './ui/ContextMenu.svelte';
@@ -48,7 +42,8 @@
   const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
   const docRoot = new DocRoot(app, queue, tabs, saving);
   const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
-  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, (path, newTab) => showNote(path, newTab));
+  const editors = new Editors(app, dialogs, queue, tabs, saving, docRoot, { onKey: (e) => onKey(e), focusSearch: () => focusSearch() });
+  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote);
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let springPath: string | null = null;
 
@@ -86,72 +81,6 @@
     });
     return () => { live = false; observer?.disconnect(); };
   });
-
-  async function insertNoteLink(tab: Tab) {
-    const from = tab.session.path;
-    if (!from) return;
-    const editor = tab.editor!;
-    const bookmark = editor.selection.getBookmark(2, true);
-    const note = await dialogs.pickNote(app.noteIndex.notes);
-    // The note may have been closed or replaced while the dialog was up.
-    if (!app.tabs.includes(tab) || tab.session.path !== from) return;
-    editor.focus();
-    editor.selection.moveToBookmark(bookmark);
-    if (!note) return;
-    insertLink(editor, relativeHref(from, note.path), note.title);
-    saving.changed(tab);
-  }
-
-  async function saveImage(tab: Tab, file: File): Promise<string | null> {
-    const note = tab.session.path;
-    if (!note) return null;
-    const src = await queue.run(async () => {
-      const asset = await addAsset(app.storage!, note, file.name, file.type, new Uint8Array(await file.arrayBuffer()));
-      await docRoot.refresh();
-      return relativeHref(note, asset);
-    });
-    // Another note may have been opened while the file was being written.
-    return src !== undefined && app.tabs.includes(tab) && tab.session.path === note ? src : null;
-  }
-
-  async function readImageFile(uri: string): Promise<File | null> {
-    try {
-      const data = await invoke<ArrayBuffer>('read_dropped_image', { uri });
-      const name = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1));
-      // Rust has checked that the content matches the extension.
-      return new File([data], name, { type: imageTypeOfName(name) ?? '' });
-    } catch (e) {
-      app.message = errorText(e);
-      return null;
-    }
-  }
-
-  function showNote(path: string, newTab = false) {
-    void queue.run(async () => {
-      await tabs.openNote(path, newTab);
-      if (app.currentTab()?.session.path === path) app.selectNote(path);
-    });
-  }
-
-  /** Links in the text are followed with Ctrl+click, which opens a new tab. */
-  function followLink(tab: Tab, href: string) {
-    if (href.startsWith('#')) {
-      const id = href.slice(1);
-      const doc = tab.editor!.getDoc();
-      (doc.getElementById(id) ?? doc.getElementsByName(id)[0])?.scrollIntoView();
-      return;
-    }
-    if (/^(https?|mailto):/i.test(href)) {
-      void openUrl(href).catch((e) => (app.message = errorText(e)));
-      return;
-    }
-    const from = tab.session.path;
-    const target = from ? resolveHref(from, href) : null;
-    if (!target) app.message = t.linkUnsupported(href);
-    else if (!app.entries.some((e) => e.path === target.path)) app.message = t.linkMissing(target.path);
-    else if (!isNotePath(target.path)) app.message = t.linkNotNote(target.path);
-    else showNote(target.path, true);
-  }
 
   function changeNavigation(next: NavigationState) {
     navigation = next;
@@ -246,29 +175,6 @@
     e.preventDefault();
   }
 
-  function mountEditor(target: HTMLElement, tab: Tab) {
-    void (async () => {
-      const editor = await createHugeRte(target.appendChild(document.createElement('div')), {
-        height: '100%',
-        paste: (html) => tab.noteEditor.paste(html),
-        checklistLabel: t.checklist,
-        placeholder: { label: t.loadRemote, load: () => tab.noteEditor.allowRemote() },
-        images: { save: (file) => saveImage(tab, file), read: readImageFile },
-        links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(tab), follow: (href) => followLink(tab, href) },
-      });
-      editor.addShortcut('ctrl+s', t.save, saving.save);
-      editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); void focusSearch(); });
-      // Keys pressed in the editor frame do not reach the window.
-      editor.on('keydown', (e) => {
-        const key = e.key.toLowerCase();
-        if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab')) onKey(e);
-      });
-      editor.on('input change undo redo ExecCommand AddUndo', () => saving.changed(tab));
-      editor.on('focus mousedown input', () => tabs.focusPane(tab));
-      tab.attach(editor);
-    })().catch((e) => (app.message = errorText(e)));
-  }
-
   async function start() {
     app.defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
     app.autosave = await invoke<Autosave>('settings_autosave');
@@ -315,7 +221,7 @@
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => dragOutside()}>
     {#if app.docRoot}
-      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
+      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
@@ -386,7 +292,7 @@
       <!-- Hidden editors stay in place: moving an editor frame in the page would reload it. -->
       {#each app.mounted as tab (tab.id)}
         <div class="editor" class:hidden={tab.id !== app.activeId && tab.id !== app.sideId} class:right={tab.id === app.sideId}
-          class:focused={tab.id === app.currentId} use:mountEditor={tab}></div>
+          class:focused={tab.id === app.currentId} use:editors.mountEditor={tab}></div>
       {/each}
       {#if app.sideId !== null}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -398,7 +304,7 @@
       {/if}
       {#if !app.openPath}<p class="hint placeholder">{app.docRoot ? t.noNote : t.noDocRoot}</p>{/if}
     </div>
-    {#if app.openPath}<LinksPanel backlinks={app.backlinks} broken={app.brokenLinks} orphans={app.orphans} open={showNote} />{/if}
+    {#if app.openPath}<LinksPanel backlinks={app.backlinks} broken={app.brokenLinks} orphans={app.orphans} open={editors.showNote} />{/if}
   </main>
 </div>
 
