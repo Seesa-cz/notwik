@@ -63,6 +63,8 @@ pub fn run() {
       settings::settings_set_tabs,
       settings::settings_autosave,
       settings::settings_set_autosave,
+      settings::settings_navigation,
+      settings::settings_set_navigation,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,

@@ -1,4 +1,4 @@
-// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs and autosave.
+// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave and navigation panel.
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -13,6 +13,27 @@ struct Settings {
   tabs: BTreeMap<String, Tabs>,
   #[serde(default)]
   autosave: Autosave,
+  #[serde(default)]
+  navigation: Navigation,
+}
+
+/** Left panel; the width is kept while it is collapsed. */
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
+pub struct Navigation {
+  width: u32,
+  collapsed: bool,
+}
+
+impl Default for Navigation {
+  fn default() -> Self {
+    Navigation { width: 280, collapsed: false }
+  }
+}
+
+impl Navigation {
+  fn new(width: u32, collapsed: bool) -> Self {
+    Navigation { width: width.clamp(200, 600), collapsed }
+  }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
@@ -114,6 +135,17 @@ pub fn settings_set_autosave(app: AppHandle, enabled: bool, seconds: u32) -> Res
   update(&app, |s| s.autosave = Autosave::new(enabled, seconds))
 }
 
+#[tauri::command]
+pub fn settings_navigation(app: AppHandle) -> Result<Navigation, String> {
+  let stored = load(&app)?.navigation;
+  Ok(Navigation::new(stored.width, stored.collapsed))
+}
+
+#[tauri::command]
+pub fn settings_set_navigation(app: AppHandle, width: u32, collapsed: bool) -> Result<(), String> {
+  update(&app, |s| s.navigation = Navigation::new(width, collapsed))
+}
+
 #[cfg(test)]
 mod tests {
   #[test]
@@ -122,6 +154,14 @@ mod tests {
     assert_eq!((s.autosave.enabled, s.autosave.seconds), (true, 2));
     assert_eq!(super::Autosave::new(false, 0).seconds, 1);
     assert_eq!(super::Autosave::new(true, 9999).seconds, 600);
+  }
+
+  #[test]
+  fn navigation_is_open_by_default_and_its_width_stays_in_range() {
+    let s: super::Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!((s.navigation.width, s.navigation.collapsed), (280, false));
+    assert_eq!(super::Navigation::new(0, true).width, 200);
+    assert_eq!(super::Navigation::new(9999, false).width, 600);
   }
 
   #[test]

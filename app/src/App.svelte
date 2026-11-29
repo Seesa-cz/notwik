@@ -24,6 +24,7 @@
   import LinksPanel from './ui/LinksPanel.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
+  import Navigation, { type NavigationState } from './ui/Navigation.svelte';
   import SettingsDialog, { type Autosave } from './ui/SettingsDialog.svelte';
   import TabBar, { type TabView } from './ui/TabBar.svelte';
   import UnsavedDialog, { type UnsavedChoice, type UnsavedQuestion } from './ui/UnsavedDialog.svelte';
@@ -98,6 +99,8 @@
   /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
   let autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
   let settingsOpen = $state(false);
+  let navigation = $state.raw<NavigationState>({ width: 280, collapsed: false });
+  let navigationPanel = $state<Navigation>();
   let unsaved = $state.raw<UnsavedQuestion | null>(null);
   /** Running drag of a tree entry; target null = a drop here would do nothing. */
   let drag = $state.raw<{ node: TreeNode; x: number; y: number; target: string | null; visible: boolean } | null>(null);
@@ -789,7 +792,25 @@
     else showNote(target.path, true);
   }
 
-  function focusSearch() {
+  function changeNavigation(next: NavigationState) {
+    navigation = next;
+    void invoke('settings_set_navigation', { ...next }).catch((e) => (message = errorText(e)));
+  }
+
+  function openAppMenu(x: number, y: number) {
+    menu = {
+      x, y,
+      items: [
+        { label: t.chooseDocRoot, run: () => void chooseDocRoot() },
+        { label: t.settings, run: () => (settingsOpen = true) },
+      ],
+    };
+  }
+
+  async function focusSearch() {
+    // A hidden field cannot take the focus.
+    navigationPanel?.show();
+    await tick();
     const input = document.querySelector<HTMLInputElement>('#search');
     input?.focus();
     input?.select();
@@ -885,7 +906,7 @@
   function onKey(e: KeyboardEvent) {
     if (question || linkChoice || folderChoice || menu || settingsOpen || unsaved || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (e.shiftKey && key === 'f') focusSearch();
+    if (e.shiftKey && key === 'f') void focusSearch();
     else if (key === 's') save();
     else if (key === 'w' && currentId !== null) void closeTab(currentId);
     else if (key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
@@ -915,7 +936,7 @@
         links: { insertLabel: t.insertNoteLink, insert: () => void insertNoteLink(tab), follow: (href) => followLink(tab, href) },
       });
       editor.addShortcut('ctrl+s', t.save, save);
-      editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); focusSearch(); });
+      editor.addShortcut('ctrl+shift+f', t.search, () => { window.focus(); void focusSearch(); });
       // Keys pressed in the editor frame do not reach the window.
       editor.on('keydown', (e) => {
         const key = e.key.toLowerCase();
@@ -930,6 +951,7 @@
   async function start() {
     defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
     autosave = await invoke<Autosave>('settings_autosave');
+    navigation = await invoke<NavigationState>('settings_navigation');
     const remembered = await invoke<string | null>('settings_doc_root');
     if (remembered) {
       await run(() => openDocRoot(remembered));
@@ -951,12 +973,8 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="app">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <aside ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragOutside(); }}>
-    <div class="bar">
-      <button type="button" onclick={chooseDocRoot} disabled={!ready} title={docRoot ?? ''}>{t.chooseDocRoot}</button>
-      <button type="button" onclick={() => (settingsOpen = true)} disabled={!ready}>⚙ {t.settings}</button>
-    </div>
+  <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={openAppMenu}
+    menuDisabled={!ready} menuTitle={docRoot ?? ''} dragOutside={() => dragOutside()}>
     <div class="bar">
       <button type="button" onclick={newNote} disabled={!docRoot}>{t.newNote}</button>
       <button type="button" onclick={newFolder} disabled={!docRoot}>{t.newFolder}</button>
@@ -981,7 +999,7 @@
       <Tree nodes={tree} selected={selected?.path ?? null} {openPath} {expanded} dropTarget={drag?.target ?? null} {actions} />
       {#if docRoot && tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
     </div>
-  </aside>
+  </Navigation>
   <main>
     {#if tabViews.length}
       <TabBar tabs={tabViews} active={activeId} side={sideId} current={currentId} menu={openTabMenu} activate={(id) => { const tab = tabs.find((t) => t.id === id); if (tab) void activate(tab, true); }} close={(id) => void closeTab(id)} reorder={reorderTab} />
@@ -1067,9 +1085,8 @@
 {/if}
 
 <style>
-  .app { display: grid; grid-template-columns: 280px 1fr; height: 100%; }
-  aside { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #d0d4d9; background: #f7f8fa; }
-  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .app { display: flex; height: 100%; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
   .tree { flex: 1; overflow: auto; }
   .tree.hidden { display: none; }
