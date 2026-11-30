@@ -86,6 +86,8 @@ export const t = {
   search: 'Hledat (Ctrl+Shift+F)',
   tagFilter: 'Filtr podle štítků',
   tagButton: (n: number) => (n ? `Štítky (${n})` : 'Štítky'),
+  indexing: 'Indexování poznámek',
+  indexingCount: (done: number, total: number) => `${done} / ${total}`,
   searchTag: 'Hledat štítek',
   sortByName: 'Řadit podle abecedy',
   sortByCount: 'Řadit podle četnosti',

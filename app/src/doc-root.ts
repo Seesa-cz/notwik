@@ -9,6 +9,8 @@ import type { Saving } from './saving';
 import { LocalFsStorage } from './storage/local-fs';
 import type { Tabs } from './tabs';
 
+const INDEXING_SHOWN_AFTER_MS = 300;
+
 export class DocRoot {
   private unwatch: (() => void) | null = null;
   private indexTimer: ReturnType<typeof setTimeout> | undefined;
@@ -25,7 +27,18 @@ export class DocRoot {
   refresh = async () => {
     const app = this.app;
     app.entries = app.storage ? await app.storage.list() : [];
-    if (app.storage && (await app.noteIndex.update(app.storage, app.entries))) this.saveIndexLater();
+    if (app.storage) {
+      const started = Date.now();
+      // Shown only when reading takes a while, so that a watcher refresh of one note does not flicker.
+      const progress = (done: number, total: number) => {
+        app.indexing = done < total && Date.now() - started > INDEXING_SHOWN_AFTER_MS ? { done, total } : null;
+      };
+      try {
+        if (await app.noteIndex.update(app.storage, app.entries, progress)) this.saveIndexLater();
+      } finally {
+        app.indexing = null;
+      }
+    }
     app.allTags = app.noteIndex.tags();
     app.statuses = app.noteIndex.statuses();
     // A selected tag that no note has any more could not be unselected.

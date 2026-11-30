@@ -129,7 +129,7 @@
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => treePanel?.dragOutside()}>
     {#if app.docRoot}
-      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
+      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} indexing={app.indexing} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}

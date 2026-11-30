@@ -67,6 +67,18 @@ describe('search', () => {
     expect(restored.search('jehla')).toEqual([]);
   });
 
+  it('reports progress over the notes it re-reads only', async () => {
+    const s = storage();
+    const calls: string[] = [];
+    const index = new NoteIndex();
+    await index.update(s, await s.list(), (done, total) => calls.push(`${done}/${total}`));
+    expect(calls).toEqual(['0/3', '1/3', '2/3', '3/3']);
+    calls.length = 0;
+    s.put('a.html', doc('Plán zahrady', '<p>Okurky.</p>'));
+    await index.update(s, await s.list(), (done, total) => calls.push(`${done}/${total}`));
+    expect(calls).toEqual(['0/1', '1/1']);
+  });
+
   it('ignores a damaged or foreign cache', () => {
     for (const cache of ['', '{', '{"version":0,"notes":[]}', '{"version":1,"notes":[{"path":1}]}', 'null']) {
       const index = new NoteIndex();

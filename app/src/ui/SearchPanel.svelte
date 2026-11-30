@@ -4,10 +4,12 @@
   import type { Snippet } from 'svelte';
   import { t } from '../i18n/cs';
 
-  let { query = $bindable(), selected = $bindable(), tags, results, openPath, open, actions, chooseTags }: {
+  let { query = $bindable(), selected = $bindable(), tags, indexing, results, openPath, open, actions, chooseTags }: {
     query: string;
     selected: string[];
     tags: { tag: string; count: number }[];
+    /** Index build progress; shown instead of the tag button. */
+    indexing: { done: number; total: number } | null;
     results: SearchHit[] | null;
     openPath: string | null;
     /** `newTab` = Ctrl or middle click, Ctrl+Enter. */
@@ -30,7 +32,12 @@
 
 <div class="search">
   <input type="search" id="search" aria-label={t.search} placeholder={t.search} bind:value={query} {onkeydown} />
-  {#if tags.length}
+  {#if indexing}
+    <div class="indexing" role="progressbar" aria-label={t.indexing} aria-valuemin={0} aria-valuemax={indexing.total} aria-valuenow={indexing.done}>
+      <span>{t.indexing}</span><span>{t.indexingCount(indexing.done, indexing.total)}</span>
+      <div class="bar"><div style:width="{(indexing.done / indexing.total) * 100}%"></div></div>
+    </div>
+  {:else if tags.length}
     <button type="button" class="tags" class:on={selected.length} aria-haspopup="dialog" title={t.tagFilter} onclick={chooseTags}>
       {t.tagButton(selected.length)}
     </button>
@@ -61,6 +68,9 @@
   input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
   .tags { margin-top: 6px; }
   .tags.on { background: #dbe7f5; }
+  .indexing { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: space-between; color: #6b7480; font-size: 12px; }
+  .bar { flex-basis: 100%; height: 3px; margin-top: 3px; background: #e3e6ea; }
+  .bar div { height: 100%; background: #3b7dd8; transition: width 0.15s; }
   .results { flex: 1; overflow: auto; list-style: none; margin: 0; padding: 0; }
   .results button { display: block; width: 100%; border: 0; border-top: 1px solid #e3e6ea; background: none; text-align: left; padding: 5px 8px; font: inherit; cursor: pointer; }
   .results button:hover { background: #eef1f4; }

@@ -21,25 +21,31 @@ export class NoteIndex {
   private index = new Map<string, Indexed>();
   private files = new Set<string>();
 
-  /** Re-reads only notes whose size or time changed. Returns true when the indexed content changed. */
-  async update(storage: Storage, entries: StorageEntry[]): Promise<boolean> {
+  /**
+   * Re-reads only notes whose size or time changed. Returns true when the indexed content changed.
+   * `progress` is called with (read, toRead) before the first and after every re-read note.
+   */
+  async update(storage: Storage, entries: StorageEntry[], progress?: (done: number, total: number) => void): Promise<boolean> {
     this.files = new Set(entries.map((e) => e.path));
     const next = new Map<string, Indexed>();
+    const toRead: { path: string; stamp: string }[] = [];
     let changed = false;
     for (const e of entries) {
       if (e.kind !== 'file' || !isNotePath(e.path)) continue;
       const stamp = `${e.modified}:${e.size}`;
       const known = this.index.get(e.path);
-      if (known?.stamp === stamp) {
-        next.set(e.path, known);
-        continue;
-      }
+      if (known?.stamp === stamp) next.set(e.path, known);
+      else toRead.push({ path: e.path, stamp });
+    }
+    progress?.(0, toRead.length);
+    for (const [i, { path, stamp }] of toRead.entries()) {
       try {
-        next.set(e.path, this.parse(e.path, stamp, await storage.readText(e.path)));
+        next.set(path, this.parse(path, stamp, await storage.readText(path)));
         changed = true;
       } catch {
         // Unreadable (e.g. not UTF-8) or removed meanwhile: leave it out and retry next time.
       }
+      progress?.(i + 1, toRead.length);
     }
     changed ||= [...this.index.keys()].some((path) => !next.has(path));
     this.index = next;

@@ -48,6 +48,8 @@ export class AppState {
   query = $state('');
   tagFilter = $state.raw<string[]>([]);
   allTags = $state.raw<{ tag: string; count: number }[]>([]);
+  /** Notes read so far while the index is being built; null when idle or still too short to show. */
+  indexing = $state.raw<{ done: number; total: number } | null>(null);
   /** Bumped when the index changes, so that the results are recomputed. */
   indexVersion = $state(0);
   results = $derived.by<SearchHit[] | null>(() => {
