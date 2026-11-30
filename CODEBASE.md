@@ -11,7 +11,9 @@ notwik/
 │   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
-├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri scripts
+├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
+├── scripts/
+│   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta)
 ├── packages/
 │   └── core/                         # @notwik/core — reusable TS module, no Tauri imports (D1)
 │       ├── package.json              # Source exports (src/index.ts), vitest + jsdom
@@ -124,12 +126,14 @@ notwik/
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
+| `npm run import:obsidian -- <vault> <docRoot> <folder>...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
 | `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
 
 ## Module Responsibilities
 
 | Module | Responsibility |
 |--------|----------------|
+| `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox |
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
 | `packages/core/src/sanitize.ts` | `sanitizeBody` — strip scripts, handlers, iframes; keep style/class/data-*/SVG/custom elements |
 | `packages/core/src/normalize.ts` | `canonical`, `diffLines`, `diffHtml` — attribute order, CSS and boolean-attr normalization |
