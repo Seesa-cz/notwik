@@ -90,7 +90,7 @@ notwik/
     │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
     │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
     │   │   ├── PickerDialog.svelte   # Pick one item by typing and arrows: target folder for "move to", note for a link
-    │   │   ├── SettingsDialog.svelte # Application settings (autosave)
+    │   │   ├── SettingsDialog.svelte # Application settings (autosave), index rebuild button
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
     │   │   ├── SearchPanel.svelte    # Search box, tag filter or indexing progress, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
@@ -154,7 +154,7 @@ notwik/
 | `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
 | `app/src/app-state.svelte.ts` | `AppState` — reactive window state (`$state`/`$derived`), `sync()`, `report(e)`, tree selection (`reveal`, `selectNote`, `targetDir`, `expandAll`), scroll lock (`toggleLock`, `unlock`); `noteNode(path)` |
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
-| `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `chooseDocRoot`, `close`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
+| `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `rebuildIndex` (queued), `chooseDocRoot`, `close`; indexing progress in `app.indexing`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
 | `app/src/editors.ts` | `Editors(app, dialogs, queue, tabs, saving, docRoot, keys)` — `mountEditor` (Svelte action), `showNote(path, newTab?)`; insert/follow note links, images to assets; `WindowKeys` forwarded from the editor frame |
 | `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`; `entryLabel`, `folderLabel`, `filterFolders` |
 | `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot), `openPathMenu`, `openTabMenu`, `openAppMenu` |
@@ -162,7 +162,7 @@ notwik/
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
-| `app/src/ui/SettingsDialog.svelte` | Edit application settings |
+| `app/src/ui/SettingsDialog.svelte` | Edit application settings; rebuild the note index |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |

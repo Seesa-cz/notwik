@@ -90,6 +90,13 @@ export class DocRoot {
     }
   };
 
+  /** Drops the index and reads every note again; the cache is rewritten afterwards. */
+  rebuildIndex = () => this.queue.run(async () => {
+    if (!this.app.storage) return;
+    this.app.noteIndex = new NoteIndex();
+    await this.refresh();
+  });
+
   chooseDocRoot = async () => {
     const root = await openFolderDialog({ directory: true, title: t.chooseDocRoot });
     if (typeof root === 'string') await this.queue.run(() => this.openDocRoot(root));

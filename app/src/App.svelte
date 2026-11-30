@@ -193,7 +193,8 @@
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} save={(next) => void saving.applySettings(next)} cancel={() => (dialogs.settingsOpen = false)} />
+  <SettingsDialog autosave={app.autosave} save={(next) => void saving.applySettings(next)} cancel={() => (dialogs.settingsOpen = false)}
+    rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}
   <UnsavedDialog {...dialogs.unsaved} />
