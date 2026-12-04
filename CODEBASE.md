@@ -11,6 +11,7 @@ notwik/
 │   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
+├── run.cmd                           # Windows: pull the %LOCALAPPDATA%\notwik-win clone, npm ci when needed, tauri dev
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
 ├── scripts/
 │   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta)
@@ -129,6 +130,7 @@ notwik/
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
+| `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, `git pull --ff-only`, `npm ci` only if `node_modules` is missing or the lock file changed |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
 | `npm run import:obsidian -- <vault> <docRoot> <folder>...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
 | `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
