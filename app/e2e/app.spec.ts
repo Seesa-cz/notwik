@@ -1,0 +1,200 @@
+// The whole app (App.svelte and its window modules) over the fake backend of app-harness.ts.
+import { expect, test, type Page } from '@playwright/test';
+import type { FakeSeed } from './app-harness';
+
+const note = (title: string, body: string, tags = '') =>
+  `<!DOCTYPE html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n${tags ? `<meta name="keywords" content="${tags}">\n` : ''}</head>\n<body>\n${body}\n</body>\n</html>\n`;
+
+const SEED: FakeSeed = {
+  files: {
+    'Alpha.html': note('Alpha', '<p>First note about apples.</p>\n<p><a href="Projekty/Beta.html">Beta</a></p>', 'fruit'),
+    'Projekty/Beta.html': note('Beta', '<p>Second note about bananas.</p>', 'fruit, yellow'),
+    'Projekty/Gamma.html': note('Gamma', '<p>Third note.</p>'),
+  },
+};
+
+let errors: string[];
+
+async function start(page: Page, seed: FakeSeed = SEED) {
+  errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript((s) => { window.notwikSeed = s; }, seed);
+  await page.goto('/e2e/app.html');
+}
+
+test.afterEach(() => expect(errors).toEqual([]));
+
+const tree = (page: Page) => page.getByRole('tree');
+/** Tree entry by its label; folders carry a ▸/▾ marker before the name. */
+const item = (page: Page, name: string) => tree(page).getByRole('button', { name: new RegExp(`^([▸▾] )?${name}$`) });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(name) });
+const dialog = (page: Page) => page.locator('dialog[open]');
+const file = (page: Page, path: string) => page.evaluate((p) => window.fake!.files.get(p) ?? null, path);
+const paths = (page: Page) => page.evaluate(() => [...window.fake!.files.keys()].sort());
+/** The body of the shown editor (HugeRTE iframe). */
+const editorBody = (page: Page) => page.locator('iframe').filter({ visible: true }).first().contentFrame().locator('body');
+
+async function openNote(page: Page, name: string, newTab = false) {
+  await item(page, name).click({ modifiers: newTab ? ['ControlOrMeta'] : [] });
+  await expect(tab(page, name)).toBeVisible();
+  await expect(editorBody(page)).toBeVisible();
+}
+
+async function typeAtEnd(page: Page, text: string) {
+  await editorBody(page).locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(text);
+}
+
+async function answer(page: Page, value: string | null, confirm: string) {
+  await expect(dialog(page)).toBeVisible();
+  if (value !== null) await dialog(page).getByRole('textbox').fill(value);
+  await dialog(page).getByRole('button', { name: confirm }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+test('opens the remembered DocRoot and shows its tree', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await item(page, 'Projekty').click();
+  await expect(item(page, 'Beta')).toBeVisible();
+  await expect(item(page, 'Gamma')).toBeVisible();
+});
+
+test('without a remembered DocRoot the user chooses one', async ({ page }) => {
+  await start(page, { ...SEED, docRoot: null });
+  await expect(page.getByText('Vyberte složku, ve které budou poznámky.')).toBeVisible();
+  await page.getByRole('button', { name: 'Nabídka' }).click();
+  await page.getByRole('menuitem', { name: 'Vybrat DocRoot…' }).click();
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await page.evaluate(() => window.fake!.settings.docRoot)).toBe('/fake/DocRoot');
+});
+
+test('opens a note and saves an edit with Ctrl+S', async ({ page }) => {
+  await start(page);
+  await openNote(page, 'Alpha');
+  await expect(editorBody(page)).toContainText('First note about apples.');
+  await typeAtEnd(page, ' Edited');
+  await expect(tab(page, 'Alpha')).toContainText('neuloženo');
+  await page.keyboard.press('Control+s');
+  await expect(tab(page, 'Alpha')).not.toContainText('neuloženo');
+  const saved = (await file(page, 'Alpha.html'))!;
+  expect(saved).toContain('apples. Edited</p>');
+  // Only the edited paragraph changes; head and the link stay as they were.
+  expect(saved).toContain('<meta name="keywords" content="fruit">');
+  expect(saved).toContain('<a href="Projekty/Beta.html">Beta</a>');
+});
+
+test('autosave writes the note after the delay', async ({ page }) => {
+  await start(page, { ...SEED, autosave: { enabled: true, seconds: 1 } });
+  await openNote(page, 'Alpha');
+  await typeAtEnd(page, ' Auto');
+  await expect.poll(() => file(page, 'Alpha.html'), { timeout: 5000 }).toContain('apples. Auto</p>');
+});
+
+test('creates a note and a folder', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.getByRole('button', { name: 'Nová složka' }).click();
+  await answer(page, 'Archiv', 'Vytvořit');
+  await expect(item(page, 'Archiv')).toBeVisible();
+  expect(await page.evaluate(() => window.fake!.dirs.has('Archiv'))).toBe(true);
+
+  await item(page, 'Alpha').click();
+  await page.getByRole('button', { name: 'Nová poznámka' }).click();
+  await answer(page, 'Delta', 'Vytvořit');
+  await expect(tab(page, 'Delta')).toBeVisible();
+  expect(await paths(page)).toContain('Delta.html');
+  expect(await file(page, 'Delta.html')).toContain('<title>Delta</title>');
+});
+
+test('a new note with a taken title gets a unique file name', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.getByRole('button', { name: 'Nová poznámka' }).click();
+  await answer(page, 'Alpha', 'Vytvořit');
+  await expect.poll(() => paths(page)).toHaveLength(4);
+  expect(await file(page, 'Alpha.html')).toContain('First note about apples.');
+});
+
+test('rename refuses a taken name and keeps the dialog open', async ({ page }) => {
+  await start(page);
+  await item(page, 'Projekty').click();
+  await item(page, 'Beta').click();
+  await page.getByRole('button', { name: 'Přejmenovat' }).click();
+  await dialog(page).getByRole('textbox').fill('Gamma');
+  await dialog(page).getByRole('button', { name: 'Přejmenovat' }).click();
+  await expect(dialog(page).getByRole('alert')).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Zrušit' }).click();
+  expect(await paths(page)).toEqual(['Alpha.html', 'Projekty/Beta.html', 'Projekty/Gamma.html']);
+});
+
+test('renaming a note rewrites links to it', async ({ page }) => {
+  await start(page);
+  await item(page, 'Projekty').click();
+  await item(page, 'Beta').click();
+  await page.getByRole('button', { name: 'Přejmenovat' }).click();
+  await answer(page, 'Bravo', 'Přejmenovat');
+  await expect(item(page, 'Bravo')).toBeVisible();
+  expect(await paths(page)).toEqual(['Alpha.html', 'Projekty/Bravo.html', 'Projekty/Gamma.html']);
+  await expect.poll(() => file(page, 'Alpha.html')).toContain('href="Projekty/Bravo.html"');
+});
+
+test('deleting a folder moves it to the trash after confirmation', async ({ page }) => {
+  await start(page);
+  await item(page, 'Projekty').click();
+  await page.getByRole('button', { name: 'Smazat' }).click();
+  await expect(dialog(page)).toContainText('Počet souborů uvnitř: 2');
+  await answer(page, null, 'Smazat');
+  await expect(item(page, 'Projekty')).toHaveCount(0);
+  expect(await page.evaluate(() => window.fake!.trashed)).toEqual(['Projekty']);
+  expect(await paths(page)).toEqual(['Alpha.html']);
+});
+
+test('search finds a note by its text and opens it', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.getByRole('searchbox').fill('bananas');
+  const hit = page.locator('.results').getByText('Beta', { exact: true });
+  await expect(hit).toBeVisible();
+  await expect(page.locator('.results')).not.toContainText('Alpha');
+  await hit.click();
+  await expect(tab(page, 'Beta')).toBeVisible();
+  await expect(editorBody(page)).toContainText('Second note about bananas.');
+});
+
+test('an external change reloads an unedited note', async ({ page }) => {
+  await start(page);
+  await openNote(page, 'Alpha');
+  await page.evaluate(() => window.fake!.externalWrite('Alpha.html',
+    (window.fake!.files.get('Alpha.html') ?? '').replace('apples', 'pears')));
+  await expect(editorBody(page)).toContainText('First note about pears.');
+});
+
+test('restores the remembered tabs', async ({ page }) => {
+  await start(page);
+  await openNote(page, 'Alpha');
+  await item(page, 'Projekty').click();
+  await openNote(page, 'Gamma', true);
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.tabs))
+    .toMatchObject({ tabs: ['Alpha.html', 'Projekty/Gamma.html'], active: 'Projekty/Gamma.html', side: null });
+
+  const tabs = await page.evaluate(() => window.fake!.settings.tabs);
+  await start(page, { ...SEED, tabs: tabs as FakeSeed['tabs'] });
+  await expect(tab(page, 'Alpha')).toBeVisible();
+  await expect(tab(page, 'Gamma')).toHaveAttribute('aria-selected', 'true');
+  await expect(editorBody(page)).toContainText('Third note.');
+});
+
+test('settings: rebuilding the index reads every note again', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  // Wait until the first indexing is done, then count reads made by the rebuild alone.
+  await expect.poll(() => page.evaluate(() => window.fake!.calls.filter((c) => c === 'doc_root_read').length)).toBe(3);
+  await page.getByRole('button', { name: 'Nabídka' }).click();
+  await page.getByRole('menuitem', { name: 'Nastavení' }).click();
+  await expect(dialog(page)).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Znovu sestavit index' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.fake!.calls.filter((c) => c === 'doc_root_read').length)).toBe(6);
+});

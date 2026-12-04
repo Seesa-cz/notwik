@@ -54,8 +54,12 @@ notwik/
     ├── tsconfig.json                 # Strict TS, noEmit
     ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await)
     ├── index.html                    # App page: mount point
-    ├── playwright.config.ts          # Editor tests in Chromium and WebKit (dev server :5181)
-    ├── e2e/                          # harness.html + harness.ts (editor without Tauri), editor.spec.ts
+    ├── playwright.config.ts          # Editor and app UI tests in Chromium and WebKit (dev server :5181)
+    ├── e2e/
+    │   ├── harness.html, harness.ts  # Editor without Tauri, exposed on window
+    │   ├── editor.spec.ts            # Editor round-trip, checklist, links, images, remote blocking
+    │   ├── app.html, app-harness.ts  # Whole app over an in-memory fake Tauri backend (mockIPC); seed via window.notwikSeed
+    │   └── app.spec.ts               # App UI: tree, open/edit/save, autosave, create/rename/delete, search, watcher, tabs, settings
     ├── src/
     │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
     │   ├── App.svelte                # Main window: wires the window modules; note bar, banners, dialogs, window keys, startup
@@ -122,7 +126,7 @@ notwik/
 | `npm run typecheck` | `tsc` in every workspace, `svelte-check` in app (TypeScript 6) |
 | `npm test` | vitest in packages/core |
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
-| `npm run test:e2e` | Playwright editor tests (`-- --project=chromium`; WebKit needs system libraries) |
+| `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
@@ -216,5 +220,6 @@ notwik/
 | Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
 | Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
 | UI text | Add to `app/src/i18n/cs.ts`; never inline in components |
+| App UI test | Test in `app/e2e/app.spec.ts`; a new `invoke` command needs a handler in `commands` of `app/e2e/app-harness.ts`, new seed data a field in `FakeSeed` |
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |
 | Windows build | Clone repo to a Windows-local folder, `npm ci`, `npm run tauri -- build --debug --no-bundle` (do not share node_modules with WSL) |
