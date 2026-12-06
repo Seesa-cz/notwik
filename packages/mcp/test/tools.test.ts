@@ -141,3 +141,28 @@ describe('NotwikTools semantic search', () => {
     semantic.stop();
   });
 });
+
+describe('NotwikTools write scope', () => {
+  it('reads the whole DocRoot but writes only below the write folder', async () => {
+    const limited = new NotwikTools(new NodeStorage(root), undefined, { writeDir: 'sub/' });
+    expect(limited.writeDir).toBe('sub');
+    expect((await limited.list()).map((n) => n.path)).toContain('A.html');
+    const before = (await limited.read('A.html')).content;
+    expect((await limited.search('beta')).length).toBeGreaterThan(0);
+    // Inside the folder: fine.
+    expect((await limited.write('sub/B.html', '<p>Updated cheese</p>')).path).toBe('sub/B.html');
+    expect((await limited.create('sub', 'Scoped note')).path).toMatch(/^sub\//);
+    await limited.setProperties('sub/B.html', { status: 'active' });
+    // Outside: refused, and nothing is written.
+    await expect(limited.write('A.html', '<p>no</p>')).rejects.toThrow(/limited to the folder "sub"/);
+    await expect(limited.setProperties('A.html', { title: 'No' })).rejects.toThrow(/limited/);
+    await expect(limited.create('', 'Outside')).rejects.toThrow(/limited/);
+    await expect(limited.create('subx', 'Sibling with the same prefix')).rejects.toThrow(/limited/);
+    expect((await limited.read('A.html')).content).toBe(before);
+  });
+
+  it("'.' and an empty value mean the whole DocRoot", () => {
+    expect(new NotwikTools(new NodeStorage(root), undefined, { writeDir: '.' }).writeDir).toBe('');
+    expect(new NotwikTools(new NodeStorage(root)).writeDir).toBe('');
+  });
+});

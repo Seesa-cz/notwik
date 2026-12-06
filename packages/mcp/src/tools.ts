@@ -19,8 +19,20 @@ export class NotwikTools {
   constructor(
     private storage: Storage,
     private semantic: SemanticIndex = new NullSemanticIndex(),
-    private options: { debounceMs?: number; retryMs?: number } = {},
-  ) {}
+    private options: { debounceMs?: number; retryMs?: number; writeDir?: string } = {},
+  ) {
+    const dir = (options.writeDir ?? '').trim();
+    this.writeDir = dir === '' || dir === '.' ? '' : normalizeDocRootPath(dir);
+  }
+
+  /** Writes (create, write, set_properties) are limited to this DocRoot folder; '' = the whole DocRoot. Reading is never limited. */
+  readonly writeDir: string;
+
+  private assertWritable(path: string): void {
+    const dir = this.writeDir.toLowerCase();
+    const target = path.toLowerCase();
+    if (dir && target !== dir && !target.startsWith(`${dir}/`)) throw new Error(`writes are limited to the folder "${this.writeDir}": ${path}`);
+  }
 
   /**
    * Keeps the indexes current in the background (D49): one sync now, then after every change of the DocRoot (debounced) and again
@@ -129,7 +141,9 @@ export class NotwikTools {
 
   /** Creates a note (a taken file name gets a number). `body` is checked against the HTML profile; the issues come back with the path. */
   async create(dir: string, title: string, body?: string, tags: string[] = [], author = ''): Promise<{ path: string; issues: ProfileIssue[] }> {
-    const path = await createNote(this.storage, dir ? normalizeDocRootPath(dir) : '', title, author);
+    const folder = dir ? normalizeDocRootPath(dir) : '';
+    this.assertWritable(folder);
+    const path = await createNote(this.storage, folder, title, author);
     const parts = splitNote(await this.storage.readText(path));
     const checked = body === undefined ? null : checkHtmlProfile(body);
     if (checked) parts.body = `\n${checked.html}\n`;
@@ -140,7 +154,7 @@ export class NotwikTools {
 
   /** Replaces the body of a note; the head (title, tags, properties) stays, `modified` is updated. */
   async write(path: string, body: string): Promise<{ path: string; issues: ProfileIssue[] }> {
-    const clean = this.existingNote(path);
+    const clean = this.writableNote(path);
     const parts = splitNote(await this.storage.readText(await clean));
     const checked = checkHtmlProfile(body);
     parts.body = `\n${checked.html}\n`;
@@ -151,7 +165,7 @@ export class NotwikTools {
 
   /** Changes title, tags, status or author; omitted values stay, an empty string clears status or author. */
   async setProperties(path: string, changes: { title?: string; tags?: string[]; status?: string; author?: string }): Promise<{ path: string }> {
-    const clean = await this.existingNote(path);
+    const clean = await this.writableNote(path);
     const parts = splitNote(await this.storage.readText(clean));
     if (changes.title !== undefined) parts.prefix = setTitle(parts.prefix, changes.title);
     if (changes.tags !== undefined) parts.prefix = setTags(parts.prefix, changes.tags);
@@ -160,6 +174,11 @@ export class NotwikTools {
     parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
     await this.storage.writeText(clean, joinNote(parts));
     return { path: clean };
+  }
+
+  private async writableNote(path: string): Promise<string> {
+    this.assertWritable(normalizeDocRootPath(path));
+    return this.existingNote(path);
   }
 
   private async existingNote(path: string): Promise<string> {

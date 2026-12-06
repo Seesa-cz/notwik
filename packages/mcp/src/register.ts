@@ -45,12 +45,12 @@ export function buildServer(tools: NotwikTools): McpServer {
     description: `Create a note. ${PROFILE}`,
     inputSchema: {
       title: z.string(),
-      dir: z.string().optional().describe('DocRoot-relative folder; default: the DocRoot itself'),
+      dir: z.string().optional().describe('DocRoot-relative folder; default: the folder writes are limited to (the DocRoot itself unless limited)'),
       body: z.string().optional(),
       tags: z.array(z.string()).optional(),
       author: z.string().optional(),
     },
-  }, ({ title, dir, body, tags, author }) => respond(() => tools.create(dir ?? '', title, body, tags, author)));
+  }, ({ title, dir, body, tags, author }) => respond(() => tools.create(dir ?? tools.writeDir, title, body, tags, author)));
 
   server.registerTool('notwik_write', {
     description: `Replace the body of an existing note; title, tags and properties stay. ${PROFILE}`,

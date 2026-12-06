@@ -1,5 +1,5 @@
 // Headless notwik MCP server: the notwik_* tools over a DocRoot folder, no GUI needed (D44, D49).
-// Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
+// Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>; NOTWIK_WRITE_DIR limits the writes to a folder); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
 import './dom';
 import { readFileSync } from 'node:fs';
 import { HttpSemanticIndex, NullSemanticIndex } from '@notwik/core';
@@ -19,7 +19,8 @@ if (!root) {
 const tokenFile = process.env.NOTWIK_SEMANTIC_TOKEN_FILE;
 const semanticToken = process.env.NOTWIK_SEMANTIC_TOKEN ?? (tokenFile ? readFileSync(tokenFile, 'utf8').trim() : '');
 const semantic = semanticToken ? new HttpSemanticIndex(process.env.NOTWIK_SEMANTIC_URL ?? 'http://127.0.0.1:7731', semanticToken) : new NullSemanticIndex();
-const tools = new NotwikTools(new NodeStorage(root), semantic);
+// Reading covers the whole DocRoot; writes only go below NOTWIK_WRITE_DIR (default '.' = everywhere).
+const tools = new NotwikTools(new NodeStorage(root), semantic, { writeDir: process.env.NOTWIK_WRITE_DIR });
 await tools.start();
 if (process.argv.includes('--http')) {
   const port = Number(process.env.NOTWIK_MCP_PORT ?? DEFAULT_PORT);
