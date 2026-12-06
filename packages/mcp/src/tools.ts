@@ -109,27 +109,53 @@ export class NotwikTools {
       .sort((a, b) => a.path.localeCompare(b.path));
   }
 
-  /** The whole note file and what a format reads from it. */
-  async read(path: string): Promise<{ path: string; content: string; title: string; tags: string[]; properties: Record<string, string> }> {
+  /**
+   * The note file and what a format reads from it. `offset` (1-based line, negative = from the end, like `tail`) and `limit` (lines) read a part
+   * of a long note; `total_lines` says how long it is.
+   */
+  async read(path: string, offset?: number, limit?: number): Promise<{ path: string; content: string; title: string; tags: string[]; properties: Record<string, string>; total_lines: number; from_line: number; to_line: number }> {
     const clean = normalizeDocRootPath(path);
     const format = formatFor(clean);
     if (!format) throw new Error(`not a note: ${path}`);
-    const content = await this.storage.readText(clean);
-    const info = format.read(clean, content);
-    return { path: clean, content, title: info.title, tags: info.tags, properties: info.properties };
+    const whole = await this.storage.readText(clean);
+    const info = format.read(clean, whole);
+    const lines = whole.split('\n');
+    const total = whole.endsWith('\n') ? lines.length - 1 : lines.length;
+    const start = offset === undefined || offset === 0 ? 0 : offset < 0 ? Math.max(0, total + offset) : Math.min(total, offset - 1);
+    const end = limit === undefined ? total : Math.min(total, start + Math.max(0, limit));
+    const part = offset === undefined && limit === undefined ? whole : lines.slice(start, end).map((l) => `${l}\n`).join('');
+    return { path: clean, content: part, title: info.title, tags: info.tags, properties: info.properties, total_lines: total, from_line: end > start ? start + 1 : 0, to_line: end };
   }
 
   /**
    * `fulltext` (default) works always. `semantic` (meaning) and `hybrid` (meaning + words) need the notwik-semantic service and fail with a clear
    * error when it is off or unreachable; the service is kept up to date in the background (start), so a search answers at once, from what it already has.
+   * An empty query with `tags` or `dir` lists the matching notes (fulltext only). `dir` limits the search to a folder, `k` caps the hits (default 20, at most 100).
    */
-  async search(query: string, tags: string[] = [], mode: 'fulltext' | 'semantic' | 'hybrid' = 'fulltext'): Promise<{ path: string; title: string; tags: string[]; snippet: string; score?: number }[]> {
+  async search(query = '', tags: string[] = [], mode: 'fulltext' | 'semantic' | 'hybrid' = 'fulltext', dir?: string, k = 20): Promise<{ path: string; title: string; tags: string[]; snippet: string; score?: number }[]> {
+    const limit = Math.min(100, Math.max(1, Math.floor(k)));
+    const folder = dir ? normalizeDocRootPath(dir) : undefined;
     if (mode === 'fulltext') {
       await this.refresh();
-      return this.index.search(query, tags).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
+      return this.index.search(query, tags, { folder, limit }).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
     }
-    const hits = await this.semantic.search(query, { mode: mode === 'semantic' ? 'dense' : 'hybrid', tags: tags.length ? tags : undefined, k: 20 });
+    if (!query.trim()) throw new Error(`mode ${mode} needs a query (use fulltext to list notes by tags or folder)`);
+    const hits = await this.semantic.search(query, { mode: mode === 'semantic' ? 'dense' : 'hybrid', tags: tags.length ? tags : undefined, folder, k: limit });
     return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet, score: h.score }));
+  }
+
+  /** All tags with the number of notes using them. */
+  async tags(): Promise<{ tag: string; count: number }[]> {
+    await this.refresh();
+    return this.index.tags();
+  }
+
+  /** Drops the fulltext index and builds it again from the files; the semantic service is brought up to date right after, in the background. */
+  async reindex(): Promise<{ notes: number }> {
+    this.index = new NoteIndex();
+    await this.refresh();
+    this.syncLater(0);
+    return { notes: this.index.notes.length };
   }
 
   /** Outgoing note links, notes linking here, and links that point nowhere. */

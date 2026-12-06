@@ -29,14 +29,34 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   }, ({ dir }) => respond('notwik_list', { dir }, () => tools.list(dir)));
 
   server.registerTool('notwik_read', {
-    description: 'Read a note: the whole HTML file plus title, tags and properties.',
-    inputSchema: { path: z.string().describe("DocRoot-relative path, e.g. 'projects/x/Plan.html'") },
-  }, ({ path }) => respond('notwik_read', { path }, () => tools.read(path)));
+    description: 'Read a note: the HTML file plus title, tags and properties. A long note can be read in parts: offset is the first line (1-based; negative = from the end, -30 = the last 30 lines), limit the number of lines; total_lines says how long the note is.',
+    inputSchema: {
+      path: z.string().describe("DocRoot-relative path, e.g. 'projects/x/Plan.html'"),
+      offset: z.number().int().optional(),
+      limit: z.number().int().min(0).optional(),
+    },
+  }, ({ path, offset, limit }) => respond('notwik_read', { path, offset, limit }, () => tools.read(path, offset, limit)));
 
   server.registerTool('notwik_search', {
-    description: "Search notes. mode 'fulltext' (default): every word must match, title and tags rank higher. 'semantic': by meaning; 'hybrid': meaning and words — both need the optional notwik-semantic service and return an error when it is off. Optionally limited to tags.",
-    inputSchema: { query: z.string(), tags: z.array(z.string()).optional(), mode: z.enum(['fulltext', 'semantic', 'hybrid']).optional() },
-  }, ({ query, tags, mode }) => respond('notwik_search', { query, tags, mode }, async () => ({ hits: await tools.search(query, tags, mode), indexing: tools.indexingNote() ?? undefined })));
+    description: "Search notes. mode 'fulltext' (default): every word must match, title and tags rank higher. 'semantic': by meaning; 'hybrid': meaning and words — both need the optional notwik-semantic service and return an error when it is off. Optionally limited to tags (all must match) and to a folder (dir); k = number of hits (default 20, at most 100). Without a query, fulltext lists the notes matching tags and dir.",
+    inputSchema: {
+      query: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+      mode: z.enum(['fulltext', 'semantic', 'hybrid']).optional(),
+      dir: z.string().optional().describe("DocRoot-relative folder, e.g. 'projects/x'"),
+      k: z.number().int().min(1).max(100).optional(),
+    },
+  }, ({ query, tags, mode, dir, k }) => respond('notwik_search', { query, tags, mode, dir, k }, async () => ({ hits: await tools.search(query, tags, mode, dir, k), indexing: tools.indexingNote() ?? undefined })));
+
+  server.registerTool('notwik_tags', {
+    description: 'All tags with the number of notes using them.',
+    inputSchema: {},
+  }, () => respond('notwik_tags', {}, () => tools.tags()));
+
+  server.registerTool('notwik_reindex', {
+    description: 'Rebuild the fulltext index from the files and bring the semantic index up to date (in the background). Use it when the index seems out of step with the folder.',
+    inputSchema: {},
+  }, () => respond('notwik_reindex', {}, () => tools.reindex()));
 
   server.registerTool('notwik_status', {
     description: 'State of the indexes: number of notes and, for the semantic service, whether it is enabled and how many notes it still has to take over.',

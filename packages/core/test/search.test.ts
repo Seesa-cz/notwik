@@ -88,6 +88,20 @@ describe('search', () => {
   });
 });
 
+describe('search filters', () => {
+  it('limits a search to a folder (whole path segments) and caps the hits', async () => {
+    const s = new MemoryStorage();
+    for (const path of ['a.html', 'proj/b.html', 'proj/dev/c.html', 'project/d.html']) s.put(path, newNoteDocument(path, [], 'cs', {}));
+    const index = await indexed(s);
+    const paths = (hits: { path: string }[]) => hits.map((h) => h.path).sort();
+    expect(paths(index.search('', [], { folder: 'proj' }))).toEqual(['proj/b.html', 'proj/dev/c.html']);
+    expect(paths(index.search('', [], { folder: 'proj/' }))).toEqual(['proj/b.html', 'proj/dev/c.html']);
+    expect(paths(index.search('', [], { folder: 'proj/dev' }))).toEqual(['proj/dev/c.html']);
+    expect(index.search('', [], { limit: 2 })).toHaveLength(2);
+    expect(index.search('', [])).toHaveLength(4);
+  });
+});
+
 describe('statuses', () => {
   it('lists each used status once, also from a restored cache', async () => {
     const s = storage();

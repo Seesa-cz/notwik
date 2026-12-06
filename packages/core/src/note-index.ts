@@ -71,8 +71,11 @@ export class NoteIndex {
     return [...this.index.values()].map(({ path, title }) => ({ path, title }));
   }
 
-  search(query: string, tags: string[] = []): SearchHit[] {
-    return search(this.index.values(), query, tags);
+  /** `folder` limits the search to the notes below it; `limit` caps the hits (default 100). */
+  search(query: string, tags: string[] = [], options: { folder?: string; limit?: number } = {}): SearchHit[] {
+    const prefix = options.folder ? `${options.folder.replace(/\/+$/, '')}/` : '';
+    const documents = prefix ? [...this.index.values()].filter((n) => n.path.startsWith(prefix)) : this.index.values();
+    return search(documents, query, tags, options.limit);
   }
 
   /** All tags with the number of notes using them; spellings differing in case or accents count together. */
