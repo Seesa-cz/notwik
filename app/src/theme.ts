@@ -3,6 +3,8 @@
 import { colorIsDark, themeFileText } from '@notwik/core';
 import { setEditorSkin } from './editor/skin';
 
+// Palette (D43): per name text `palette-<name>`, highlight `-bg` and the text on it `-on`. `black` and `white` swap in Dark.
+// Contrast: text on the background and -on on -bg are at least 4.5 : 1 (the exception is `white` text in Light and Dark).
 export const defaultTheme = {
   'background': '#ffffff',
   'text': '#000000',
@@ -32,6 +34,60 @@ export const defaultTheme = {
   'drag-text': '#ffffff',
   'drag-refused-background': '#8a2c2c',
   'shadow': '#0000002e',
+  'palette-black': '#1a1d21',
+  'palette-black-bg': '#1a1d21',
+  'palette-black-on': '#ffffff',
+  'palette-white': '#ffffff',
+  'palette-white-bg': '#ffffff',
+  'palette-white-on': '#1a1d21',
+  'palette-gray': '#676f79',
+  'palette-gray-bg': '#e3e5e8',
+  'palette-gray-on': '#363a3f',
+  'palette-brown': '#946338',
+  'palette-brown-bg': '#eedfd3',
+  'palette-brown-on': '#4a311c',
+  'palette-red': '#d42525',
+  'palette-red-bg': '#f6cbcb',
+  'palette-red-on': '#5f1111',
+  'palette-orange': '#b84f0a',
+  'palette-orange-bg': '#fcdbc5',
+  'palette-orange-on': '#5c2805',
+  'palette-amber': '#906604',
+  'palette-amber-bg': '#fdecc3',
+  'palette-amber-on': '#503802',
+  'palette-yellow': '#796e06',
+  'palette-yellow-bg': '#fcf6c5',
+  'palette-yellow-on': '#494204',
+  'palette-lime': '#517915',
+  'palette-lime-bg': '#e5f6cb',
+  'palette-lime-on': '#2f450c',
+  'palette-green': '#207e37',
+  'palette-green-bg': '#cef3d7',
+  'palette-green-on': '#11451e',
+  'palette-teal': '#15796f',
+  'palette-teal-bg': '#cbf6f2',
+  'palette-teal-on': '#0c4540',
+  'palette-cyan': '#10798e',
+  'palette-cyan-bg': '#c8f1f9',
+  'palette-cyan-on': '#09424e',
+  'palette-sky': '#0f72b8',
+  'palette-sky-bg': '#c6e5fa',
+  'palette-sky-on': '#07375a',
+  'palette-blue': '#195ee6',
+  'palette-blue-bg': '#c8d8f9',
+  'palette-blue-on': '#0c2d6e',
+  'palette-indigo': '#3333cc',
+  'palette-indigo-bg': '#cecef3',
+  'palette-indigo-on': '#1e1e76',
+  'palette-purple': '#8c33cc',
+  'palette-purple-bg': '#e3cef3',
+  'palette-purple-on': '#431862',
+  'palette-magenta': '#c229a8',
+  'palette-magenta-bg': '#f4cdee',
+  'palette-magenta-on': '#58134d',
+  'palette-pink': '#d21e69',
+  'palette-pink-bg': '#f7c9dd',
+  'palette-pink-on': '#5e0d2f',
 } as const;
 
 export type ThemeKey = keyof typeof defaultTheme;
@@ -66,9 +122,76 @@ export const darkTheme: Readonly<Record<ThemeKey, string>> = {
   'drag-text': '#ffffff',
   'drag-refused-background': '#a83a3a',
   'shadow': '#00000080',
+  'palette-black': '#e8eaee',
+  'palette-black-bg': '#e8eaee',
+  'palette-black-on': '#1a1d21',
+  'palette-white': '#1a1d21',
+  'palette-white-bg': '#1a1d21',
+  'palette-white-on': '#e8eaee',
+  'palette-gray': '#a1a7af',
+  'palette-gray-bg': '#383c42',
+  'palette-gray-on': '#e6e8ea',
+  'palette-brown': '#cb9e76',
+  'palette-brown-bg': '#593b22',
+  'palette-brown-on': '#f8f2ed',
+  'palette-red': '#ea8a8a',
+  'palette-red-bg': '#681212',
+  'palette-red-on': '#f7d4d4',
+  'palette-orange': '#f58a42',
+  'palette-orange-bg': '#743206',
+  'palette-orange-on': '#fef9f5',
+  'palette-amber': '#f9b81f',
+  'palette-amber-bg': '#775403',
+  'palette-amber-on': '#fffdfa',
+  'palette-yellow': '#f4df25',
+  'palette-yellow-bg': '#746906',
+  'palette-yellow-on': '#fffefa',
+  'palette-lime': '#9cdd3c',
+  'palette-lime-bg': '#466812',
+  'palette-lime-on': '#fdfefb',
+  'palette-green': '#47d16a',
+  'palette-green-bg': '#18622b',
+  'palette-green-on': '#fbfefc',
+  'palette-teal': '#3cddcd',
+  'palette-teal-bg': '#12685f',
+  'palette-teal-on': '#fbfefe',
+  'palette-cyan': '#30c9e8',
+  'palette-cyan-bg': '#0c5e6e',
+  'palette-cyan-on': '#fafefe',
+  'palette-sky': '#50aef1',
+  'palette-sky-bg': '#094671',
+  'palette-sky-on': '#ecf6fd',
+  'palette-blue': '#7ea5f1',
+  'palette-blue-bg': '#0c2d6e',
+  'palette-blue-on': '#c8d8f9',
+  'palette-indigo': '#a1a1e8',
+  'palette-indigo-bg': '#181862',
+  'palette-indigo-on': '#c2c2f0',
+  'palette-purple': '#c395e4',
+  'palette-purple-bg': '#431862',
+  'palette-purple-on': '#e1caf2',
+  'palette-magenta': '#e585d5',
+  'palette-magenta-bg': '#651558',
+  'palette-magenta-on': '#f8ddf3',
+  'palette-pink': '#ee87b2',
+  'palette-pink-bg': '#6b0f36',
+  'palette-pink-on': '#f9d7e5',
 };
 
 export const themeKeys = Object.keys(defaultTheme) as ThemeKey[];
+
+const paletteNames = ['black', 'white', 'gray', 'brown', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'purple', 'magenta', 'pink'] as const;
+type PaletteKey = Extract<ThemeKey, `palette-${string}`>;
+
+function paletteDescriptions(): Record<PaletteKey, string> {
+  const out: Record<string, string> = {};
+  for (const name of paletteNames) {
+    out[`palette-${name}`] = `Note text class nw-${name}`;
+    out[`palette-${name}-bg`] = `Note highlight class nw-bg-${name}: background`;
+    out[`palette-${name}-on`] = `Note highlight class nw-bg-${name}: text on that background`;
+  }
+  return out as Record<PaletteKey, string>;
+}
 
 /** One line of explanation per key, written above the key in a theme file. */
 const themeDescriptions: Record<ThemeKey, string> = {
@@ -100,6 +223,7 @@ const themeDescriptions: Record<ThemeKey, string> = {
   'drag-text': 'Text of that label',
   'drag-refused-background': 'That label over a forbidden target',
   'shadow': 'Shadow of menus',
+  ...paletteDescriptions(),
 };
 
 /** The text of a built-in theme file, installed as a template for the user to copy. */
