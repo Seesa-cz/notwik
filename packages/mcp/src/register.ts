@@ -104,7 +104,7 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     description: 'Delete a note: it is moved (with its assets folder) to .notwik-trash/<time>/ inside the DocRoot, never erased; it disappears from listing and search. The reply lists the notes whose links to it are now broken.',
     inputSchema: { path: z.string() },
   }, ({ path }) => respond('notwik_delete', { path }, () => tools.delete(path)));
-  const SLUG = z.string().describe('Project slug = lowercase project directory name; the notes are projects/<slug>/dev/{STATUS,TASK,PROGRESS,DECISIONS}.html (created when missing)');
+  const SLUG = z.string().describe('Project slug = lowercase project directory name; the notes are <write folder>/projects/<slug>/dev/{STATUS,TASK,PROGRESS,DECISIONS}.html (created when missing)');
 
   server.registerTool('notwik_dev_task', {
     description: "Add a task or change its state in the project's TASK note. Without id: adds '[ ] T<next>' from description (+ ac = acceptance criteria) and returns the ID. With id: sets state: ' ' todo, '~' in progress, '!' blocked (needs reason), 'x' done, '-' cancelled (needs reason or decision). decision links a D<n>.",

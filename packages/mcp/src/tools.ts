@@ -271,9 +271,14 @@ export class NotwikTools {
 
   private devQueue: Promise<unknown> = Promise.resolve();
 
+  /** The dev notes of a project live below the write folder, like Mimir's write_dir (D56). */
+  private devPath(project: string): string {
+    return this.writeDir ? `${this.writeDir}/${devDir(project)}` : devDir(project);
+  }
+
   /** Creates the four notes of a project when missing. */
   private async devScaffold(project: string): Promise<void> {
-    const dir = devDir(project);
+    const dir = this.devPath(project);
     const now = new Date();
     const today = isoTimestamp(now).slice(0, 10);
     const titles: Record<DevKind, string> = { STATUS: 'Status', TASK: 'Tasks', PROGRESS: 'Progress', DECISIONS: 'Decisions' };
@@ -291,7 +296,7 @@ export class NotwikTools {
   private devUpdate<T>(project: string, kind: DevKind, change: (body: string) => { body?: string; result: T }): Promise<{ path: string; result: T }> {
     const run = async () => {
       checkSlug(project);
-      const path = `${devDir(project)}/${kind}.html`;
+      const path = `${this.devPath(project)}/${kind}.html`;
       this.assertWritable(path);
       await this.devScaffold(project);
       const parts = splitNote(await this.storage.readText(path));
@@ -329,7 +334,7 @@ export class NotwikTools {
   /** Appends a row to PROGRESS under today's date; the tasks must exist in TASK. */
   async devLog(project: string, tasks: string[], summary: string, implementation: string): Promise<{ path: string; tasks: string[] }> {
     checkSlug(project);
-    this.assertWritable(`${devDir(project)}/PROGRESS.html`);
+    this.assertWritable(`${this.devPath(project)}/PROGRESS.html`);
     const { result: known } = await this.devUpdate(project, 'TASK', (body) => ({ result: parseTasks(body) }));
     const missing = tasks.filter((t) => !known.has(t));
     if (missing.length) throw new Error(`unknown task(s) ${missing.join(', ')}: add them with notwik_dev_task first`);

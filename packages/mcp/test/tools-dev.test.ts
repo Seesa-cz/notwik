@@ -64,13 +64,14 @@ describe('dev history tools', () => {
     expect(ids.map((r) => r.id).sort()).toEqual(['T2', 'T3', 'T4', 'T5']);
   });
 
-  it('is limited to the write folder', async () => {
-    const limited = new NotwikTools(new NodeStorage(root), undefined, { writeDir: 'elsewhere' });
-    await expect(limited.devTask('demo', { description: 'x' })).rejects.toThrow(/writes are limited/);
-    await expect(limited.devLog('demo', ['T1'], 's', 'i')).rejects.toThrow(/writes are limited/);
+  it('with a write folder the notes live below it, like Mimir\'s write_dir (D56)', async () => {
+    const below = new NotwikTools(new NodeStorage(root), undefined, { writeDir: 'mimir-kb' });
+    const r = await below.devTask('demo', { description: 'x' });
+    expect(r).toEqual({ path: 'mimir-kb/projects/demo/dev/TASK.html', id: 'T1' });
+    expect((await below.devLog('demo', ['T1'], 's', 'i')).path).toBe('mimir-kb/projects/demo/dev/PROGRESS.html');
+    await expect(stat(join(root, 'mimir-kb', 'projects', 'demo', 'dev', 'DECISIONS.html'))).resolves.toBeTruthy();
     await expect(stat(join(root, 'projects'))).rejects.toThrow();
-    const inside = new NotwikTools(new NodeStorage(root), undefined, { writeDir: 'projects' });
-    expect((await inside.devTask('demo', { description: 'x' })).id).toBe('T1');
+    await expect(below.devTask('../x', { description: 'x' })).rejects.toThrow(/Invalid project slug/);
   });
 
   it('keeps hand edits made in an editor (extra elements, spacing)', async () => {
