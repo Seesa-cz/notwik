@@ -1,6 +1,6 @@
 // UI theme: every color of the app window is a CSS variable --nw-<key>; this module holds the defaults.
 // Importing it applies the default theme to :root, so any entry point (app, tests) gets the colors.
-import { colorIsDark, paletteNames, themeFileText } from '@notwik/core';
+import { colorIsDark, paletteNames, themeFileText, type PaletteColors, type PaletteName } from '@notwik/core';
 import { setContentTheme } from './editor/content-theme';
 import { setEditorSkin } from './editor/skin';
 
@@ -178,6 +178,12 @@ export const darkTheme: Readonly<Record<ThemeKey, string>> = {
   'palette-pink-bg': '#6b0f36',
   'palette-pink-on': '#f9d7e5',
 };
+
+/** The palette of the default (Light) theme; pasted colors are matched against it. */
+export function lightPalette(): PaletteColors {
+  const pick = (suffix: string) => Object.fromEntries(paletteNames.map((n) => [n, defaultTheme[`palette-${n}${suffix}` as ThemeKey]])) as Record<PaletteName, string>;
+  return { text: pick(''), bg: pick('-bg') };
+}
 
 export const themeKeys = Object.keys(defaultTheme) as ThemeKey[];
 

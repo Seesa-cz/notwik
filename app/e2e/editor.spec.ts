@@ -298,3 +298,13 @@ test('the text color menu offers only the palette and applies a class', async ({
   await page.locator('.tox-swatch[aria-label="Red"]').click();
   expect(await body(page)).toContain('<span class="nw-red">plain</span>');
 });
+
+test('pasted inline colors become palette classes and body colors are dropped', async ({ page }) => {
+  await load(page, '<p>x</p>');
+  await page.evaluate(() => window.harness!.select('x'));
+  await page.evaluate(() => window.harness!.paste('<body style="color:#222;background:#fff"><p>a <span style="color:#ff0000">red</span> <span style="background-color:#ffff00">hi</span></p></body>'));
+  const saved = await body(page);
+  expect(saved).toContain('<span class="nw-red">red</span>');
+  expect(saved).toContain('<span class="nw-bg-yellow">hi</span>');
+  expect(saved).not.toContain('style=');
+});

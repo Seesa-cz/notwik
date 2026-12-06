@@ -36,6 +36,7 @@ notwik/
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
 │       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
 │       │   ├── palette.ts            # Palette names of the HTML note profile and block class aliases (D43)
+│       │   ├── color-classes.ts      # Inline colors of HTML → palette classes (OKLCH nearest name), drops body colors
 │       │   ├── search.ts             # Fulltext and tag search, note picker search
 │       │   └── links.ts              # Anchors and image refs in raw HTML, relative hrefs, rewrite on move
 │       └── test/
@@ -45,6 +46,7 @@ notwik/
 │           ├── paths.test.ts         # path normalization, name validation, file names from titles
 │           ├── sanitize.test.ts      # active content removed, foreign HTML/SVG kept
 │           ├── normalize.test.ts     # canonicalization and diff
+│           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
@@ -158,10 +160,11 @@ notwik/
 | `packages/core/src/note-index.ts` | `NoteIndex` — update, serialize/restore, search, tags, backlinks, broken, orphans |
 | `packages/core/src/search.ts` | `search`, `searchNotes`, `bodyText`, `fold` |
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
-| `app/src/theme.ts` | Default UI theme (`--nw-<key>` colors), `darkTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
+| `app/src/theme.ts` | `lightPalette()` for pasted colors; default UI theme (`--nw-<key>` colors), `darkTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
 | `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red) |
+| `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
 | `app/src/editor/content-theme.ts` | `contentThemeCss(values)`, `paletteSwatches(kind)`, `setContentTheme(values)` (called by `applyTheme`), `followContentTheme(editor)` keep a `<style>` in every editor iframe current |
 | `app/src/editor/palette-colors.ts` | `paletteColorOptions()` (color menus = palette swatches), `setupPaletteColors(editor)` overrides `mceApplyTextcolor` / `mceRemoveTextcolor` to apply and clear `nw-<name>` / `nw-bg-<name>`; an old inline color of the same kind is replaced |

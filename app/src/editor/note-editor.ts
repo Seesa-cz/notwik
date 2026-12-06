@@ -1,7 +1,8 @@
 // Editor side of the open note: remote content stays blocked until allowed for the current view (D11);
 // relative images are shown through the DocRoot URL and saved unchanged.
-import { blockRemote, dirname, localizeImages, restoreRemote, sanitizeBody, unlocalizeImages, type EditorPort } from '@notwik/core';
+import { blockRemote, dirname, localizeImages, normalizeColors, restoreRemote, sanitizeBody, unlocalizeImages, type EditorPort } from '@notwik/core';
 import type { Editor } from 'hugerte';
+import { lightPalette } from '../theme';
 
 export class NoteEditor implements EditorPort {
   private editor: Editor | null = null;
@@ -19,9 +20,9 @@ export class NoteEditor implements EditorPort {
     editor.on('BeforeSetContent', (e) => { e.content = this.filter(e.content); });
   }
 
-  /** For pasted HTML: copies from the editor carry the prefix, which the sanitizer would reject. */
+  /** For pasted HTML: copies from the editor carry the prefix, which the sanitizer would reject; inline colors become palette classes (D43). */
   paste(html: string): string {
-    return this.filter(sanitizeBody(this.original(html)));
+    return this.filter(normalizeColors(sanitizeBody(this.original(html)), lightPalette()).html);
   }
 
   load(body: string, path: string): void {

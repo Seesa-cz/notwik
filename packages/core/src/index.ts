@@ -20,6 +20,7 @@ export {
 } from './links';
 export { addAsset, imageTypeOfName, isRasterType, localizeImages, unlocalizeImages } from './assets';
 export { NoteIndex } from './note-index';
+export { normalizeColors, nearestPaletteName, parseCssColor, type PaletteColors, type ColorChange, type ColorNormalization } from './color-classes';
 export { paletteNames, blockAliases, type PaletteName } from './palette';
 export { parseThemeFile, themeFileText, colorIsDark, type ParsedTheme, type ThemeFileWarning, type ThemeWarningKind } from './theme-file';
 export { search, searchNotes, bodyText, fold, type IndexedNote, type SearchHit, type SearchDocument } from './search';
