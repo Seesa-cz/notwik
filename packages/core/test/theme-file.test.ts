@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseThemeFile, themeFileText } from '../src/theme-file';
+import { colorIsDark, parseThemeFile, themeFileText } from '../src/theme-file';
 
 const keys = ['background', 'accent', 'shadow'];
 
@@ -31,5 +31,22 @@ describe('parseThemeFile', () => {
     const text = themeFileText(['notwik - Test'], items);
     expect(text).toBe('# notwik - Test\n\n# Window\nbackground = #ffffff\n\n# Focus\naccent = #3b7dd8\n');
     expect(parseThemeFile(text, keys)).toEqual({ values: { background: '#ffffff', accent: '#3b7dd8' }, warnings: [] });
+  });
+});
+
+describe('colorIsDark', () => {
+  it('tells dark from light backgrounds, ignoring alpha', () => {
+    expect(colorIsDark('#000')).toBe(true);
+    expect(colorIsDark('#262a31')).toBe(true);
+    expect(colorIsDark('#7f7f7f')).toBe(true);
+    expect(colorIsDark('#808080')).toBe(false);
+    expect(colorIsDark('#ffffff')).toBe(false);
+    expect(colorIsDark('#fff3cd')).toBe(false);
+    expect(colorIsDark('#00000080')).toBe(true);
+  });
+
+  it('treats anything that is not a color as light', () => {
+    expect(colorIsDark('red')).toBe(false);
+    expect(colorIsDark('')).toBe(false);
   });
 });

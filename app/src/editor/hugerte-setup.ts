@@ -9,7 +9,7 @@ import 'hugerte/plugins/lists';
 import 'hugerte/plugins/link';
 import 'hugerte/plugins/image';
 import 'hugerte/plugins/code';
-import 'hugerte/skins/ui/oxide/skin.min.css';
+import './skin';
 import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';

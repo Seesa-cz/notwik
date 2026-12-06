@@ -41,3 +41,12 @@ export function themeFileText(header: string[], items: { key: string; value: str
   for (const { key, value, comment } of items) lines.push('', `# ${comment}`, `${key} = ${value}`);
   return `${lines.join('\n')}\n`;
 }
+
+/** True when a `#rgb`, `#rrggbb` or `#rrggbbaa` color is dark (perceived brightness below one half; alpha is ignored). */
+export function colorIsDark(value: string): boolean {
+  if (!COLOR.test(value)) return false;
+  let hex = value.slice(1);
+  if (hex.length === 3) hex = [...hex].map((c) => c + c).join('');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5;
+}

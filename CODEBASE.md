@@ -79,6 +79,7 @@ notwik/
     │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
     │   ├── editor/
     │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
+    │   │   ├── skin.ts               # HugeRTE UI skin as a <style>, light or dark
     │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
     │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
     │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
@@ -154,9 +155,10 @@ notwik/
 | `packages/core/src/note-index.ts` | `NoteIndex` — update, serialize/restore, search, tags, backlinks, broken, orphans |
 | `packages/core/src/search.ts` | `search`, `searchNotes`, `bodyText`, `fold` |
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
-| `app/src/theme.ts` | Default UI theme (`--nw-<key>` colors), `applyTheme` sets them on `:root`, `themeTemplate` builds the Light.txt template |
+| `app/src/theme.ts` | Default UI theme (`--nw-<key>` colors), `darkTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
-| `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText` |
+| `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
+| `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
 | `app/src/ui/PickerDialog.svelte` | Generic picker (`items`, `filter`, `key`, `label`, `detail?`, `done`); used for folders and notes |
 | `app/src/ui/LinksPanel.svelte` | Backlinks and broken links of the open note |
 | `packages/core/src/assets.ts` | `addAsset`, `imageTypeOfName`, `localizeImages`, `unlocalizeImages` |

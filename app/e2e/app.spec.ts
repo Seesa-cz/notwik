@@ -211,7 +211,7 @@ test('theme: the Light template is installed and applied', async ({ page }) => {
   await expect(item(page, 'Alpha')).toBeVisible();
   const light = await page.evaluate(() => window.fake!.themes.get('Light'));
   expect(light).toContain('background = #ffffff');
-  expect(light).toContain('# Dialogs, menus and the active tab');
+  expect(light).toContain('# Default text');
   expect(await cssVar(page, 'background')).toBe('#ffffff');
 });
 
@@ -247,4 +247,24 @@ test('theme: a missing theme file falls back to Light with a warning', async ({ 
   expect(await cssVar(page, 'background')).toBe('#ffffff');
   await openSettings(page);
   await expect(dialog(page).getByText('Téma „Gone“ nebylo nalezeno')).toBeVisible();
+});
+
+const skin = (page: Page) => page.evaluate(() => document.getElementById('nw-editor-skin')?.dataset.skin);
+
+test('theme: Dark is installed; a dark background switches the editor toolbar skin and back', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Dark' });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  const dark = await page.evaluate(() => window.fake!.themes.get('Dark'));
+  expect(dark).toContain('background = #2a2e35');
+  expect(await cssVar(page, 'text')).toBe('#d7dae0');
+  expect(await skin(page)).toBe('dark');
+  expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('dark');
+  await openNote(page, 'Alpha');
+  await expect(page.locator('.tox-hugerte').first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/dark-theme.png' });
+  await openSettings(page);
+  await dialog(page).getByRole('combobox').selectOption('Light');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => skin(page)).toBe('light');
+  expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
 });

@@ -221,6 +221,7 @@
 {/if}
 
 <style>
+  :global(body), :global(dialog) { background: var(--nw-background); color: var(--nw-text); }
   .app { display: flex; height: 100%; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
