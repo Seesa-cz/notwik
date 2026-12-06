@@ -268,3 +268,11 @@ test('theme: Dark is installed; a dark background switches the editor toolbar sk
   await expect.poll(() => skin(page)).toBe('light');
   expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
 });
+
+test('theme: Paper is installed and applies its warm background with the light toolbar skin', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Paper' });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await page.evaluate(() => window.fake!.themes.get('Paper'))).toContain('background = #e4dcc8');
+  expect(await cssVar(page, 'background')).toBe('#e4dcc8');
+  expect(await skin(page)).toBe('light');
+});

@@ -1,9 +1,9 @@
 // Loading themes from the app config folder (Rust: themes_*, settings_theme) and applying them.
 import { invoke } from '@tauri-apps/api/core';
 import { parseThemeFile, type ThemeFileWarning } from '@notwik/core';
-import { applyTheme, darkTheme, defaultTheme, themeKeys, themeTemplate, type ThemeKey } from './theme';
+import { applyTheme, darkTheme, defaultTheme, paperTheme, themeKeys, themeTemplate, type ThemeKey } from './theme';
 
-/** The default theme: its file is written on first start and it is the fallback for a missing file. Dark is written next to it. */
+/** The default theme: its file is written on first start and it is the fallback for a missing file. Dark and Paper are written next to it. */
 export const BUILT_IN_THEME = 'Light';
 
 export type ThemeWarning = ThemeFileWarning | { line: null; kind: 'missing-file'; key: string } | { line: null; kind: 'unreadable'; key: string };
@@ -35,7 +35,7 @@ async function names(): Promise<string[]> {
 
 /** Runs at startup and must never fail: a broken theme only yields warnings. */
 export async function startTheme(): Promise<ThemeState> {
-  for (const [name, values] of [[BUILT_IN_THEME, defaultTheme], ['Dark', darkTheme]] as const) {
+  for (const [name, values] of [[BUILT_IN_THEME, defaultTheme], ['Dark', darkTheme], ['Paper', paperTheme]] as const) {
     try {
       await invoke('theme_install', { name, text: themeTemplate(name, values) });
     } catch {
