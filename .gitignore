@@ -31,3 +31,9 @@ playwright-report/
 
 # Local test notes
 __vault/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/

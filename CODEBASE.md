@@ -67,6 +67,14 @@ notwik/
 │   │   ├── tools.ts                  # NotwikTools: list, read, search, links, create, write, setProperties as plain functions
 │   │   └── server.ts                 # McpServer + stdio transport, registers the notwik_* tools
 │   └── test/                         # tools over a temp folder; the bundled server over stdio with the SDK client
+├── packages/semantic/                # notwik-semantic — optional Python sidecar for semantic search (D44, spec T88)
+│   ├── pyproject.toml                # fastembed, sqlite-vec, starlette, uvicorn; script notwik-semantic; uv.lock
+│   ├── src/notwik_semantic/
+│   │   ├── store.py                  # VectorStore vendored from Mimir: sqlite-vec + FTS5 + RRF, embedding cache
+│   │   ├── service.py                # Service: sync, upsert, remove, search (tags/folder filter, one hit per note)
+│   │   ├── app.py                    # Starlette app: /health, /v1/sync|upsert|remove|search, bearer token, 503 while the model loads
+│   │   └── __main__.py               # CLI `serve --data --port --model`; token file; model warm-up in a thread
+│   └── tests/test_service.py         # pytest with a fake embedder (no model download)
 └── app/                              # @notwik/app — Tauri 2 desktop app
     ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
     ├── tsconfig.json                 # Strict TS, noEmit
@@ -153,6 +161,7 @@ notwik/
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `node packages/mcp/dist/notwik-mcp.mjs <DocRoot>` | Headless MCP server (stdio); build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
+| `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, `git pull --ff-only`, `npm ci` only if `node_modules` is missing or the lock file changed |
@@ -243,6 +252,7 @@ notwik/
 | `NoteParts` | `{ prefix: string; body: string; suffix: string }` |
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?, properties?)`, `readMeta(prefix, name)`, `setMeta(prefix, name, value)`, `readProperties(prefix)`, `isoTimestamp(date)`, `escapeText(s)`, `escapeAttr(s)` |
 | `@notwik/core` paths | `normalizeDocRootPath`, `joinDocRootPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, docRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `childNames`, `isNotePath`, `noteStem`, `assetsDirFor`, `remapPath` |
+| Sidecar HTTP | `GET /health`, `POST /v1/sync {notes:[{path,stamp}]} → {stale, removed}`, `/v1/upsert {notes:[{path,stamp,title,tags,chunks:[{heading,text}]}]}`, `/v1/remove {paths}`, `/v1/search {query,k?,mode?,tags?,folder?} → {hits}`; `Authorization: Bearer <token>` |
 | MCP tools | `notwik_list({dir?})`, `notwik_read({path})`, `notwik_search({query, tags?})`, `notwik_links({path})`, `notwik_create({title, dir?, body?, tags?, author?})`, `notwik_write({path, body})`, `notwik_set_properties({path, title?, tags?, status?, author?})` — writes return the profile issues; JSON text results, errors as `isError` |
 | `Storage` | `root?` (DocRoot location on disk, for the path length), `list()`, `readText(p)`, `writeText(p, s)`, `writeBinary(p, bytes)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `renameProblem(entries, path, kind, name, root?): DocRootOpError or null`, `assertPathLength(root, ...paths)` (throws `DocRootOpError` 'too-long'), `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries, progress?(done, total))`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
