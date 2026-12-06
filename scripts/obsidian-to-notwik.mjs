@@ -2,6 +2,8 @@
 // Usage: npm run import:obsidian -- <vaultDir> <destDocRoot> <folder>... [--exclude=<vault-relative folder>]...
 // <folder> = vault-relative folder to convert ('.' = the whole vault); non-.md files are skipped, unresolved wikilinks stay as [[...]] text.
 // --exclude leaves a folder (and everything below it) out; wikilinks to excluded notes stay as text.
+// Dev history notes (projects/<slug>/dev/TASK|PROGRESS|DECISIONS.md) are converted to the form the notwik_dev_* tools read and write (D55):
+// task states stay as text ([x] T1 ...), no automatic links, decision fields as separate paragraphs.
 import fs from 'node:fs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
@@ -39,7 +41,13 @@ for (const rel of notes) {
 }
 function resolveWiki(target) {
   const t = target.trim().replace(/\.md$/i, '').toLowerCase();
-  return byPath.get(t) ?? byName.get(path.posix.basename(t)) ?? null;
+  if (byPath.has(t)) return byPath.get(t);
+  // A path below a folder of the vault (Mimir paths start inside `mimir-kb/`): the one note whose path ends with it.
+  if (t.includes('/')) {
+    const tails = [...byPath].filter(([stem]) => stem.endsWith(`/${t}`));
+    if (tails.length === 1) return tails[0][1];
+  }
+  return byName.get(path.posix.basename(t)) ?? null;
 }
 
 const hrefFrom = (fromRel, toRel) => {
@@ -47,7 +55,7 @@ const hrefFrom = (fromRel, toRel) => {
   return r.split('/').map(encodeURIComponent).join('/');
 };
 
-const stats = { notes: 0, links: 0, unresolved: new Map(), callouts: 0, checkboxes: 0 };
+const stats = { notes: 0, links: 0, unresolved: new Map(), callouts: 0, checkboxes: 0, devNotes: 0 };
 
 function wikilinkPlugin(md) {
   md.inline.ruler.before('link', 'wikilink', (state, silent) => {
@@ -83,13 +91,33 @@ function wikilinkPlugin(md) {
 }
 
 const md = new MarkdownIt({ html: true, linkify: true, breaks: false }).use(wikilinkPlugin);
+// Dev notes are full of file names (README.md, run.sh) that linkify would turn into links, and of <placeholders> that must stay text, not tags.
+const devMd = new MarkdownIt({ html: false, linkify: false, breaks: false }).use(wikilinkPlugin);
+const DEV_NOTE = /(^|\/)projects\/[^/]+\/dev\/(TASK|PROGRESS|DECISIONS)\.md$/;
+const DECISION_FIELDS = /^(Context|Decision|Rejected|Consequences|Tasks):[ \t]*/;
+
+/** `<p>Context: a\nDecision: b</p>` -> one paragraph per field, the label in <strong>. */
+function splitDecisionFields(html) {
+  return html.replace(/<p>([\s\S]*?)<\/p>/g, (m, inner) => {
+    const lines = inner.split('\n');
+    if (!lines.some((l) => DECISION_FIELDS.test(l))) return m;
+    const paragraphs = [];
+    for (const line of lines) {
+      const label = DECISION_FIELDS.exec(line);
+      if (label) paragraphs.push(`<p><strong>${label[1]}:</strong>${line.slice(label[0].length) ? ` ${line.slice(label[0].length).trim()}` : ''}`);
+      else if (paragraphs.length) paragraphs[paragraphs.length - 1] += ` ${line.trim()}`;
+      else paragraphs.push(`<p>${line}`);
+    }
+    return paragraphs.map((p) => `${p}</p>`).join('\n');
+  });
+}
 
 const CALLOUT = {
   note: '#3b82f6', info: '#3b82f6', todo: '#3b82f6', tip: '#14b8a6', success: '#22c55e', question: '#eab308',
   warning: '#f59e0b', danger: '#ef4444', bug: '#ef4444', example: '#8b5cf6', quote: '#9ca3af', abstract: '#06b6d4',
 };
 
-function postProcess(html) {
+function postProcess(html, dev = false, rel = '') {
   html = html.replace(/<blockquote>\s*<p>\[!([a-z-]+)\]([+-]?)[ \t]*([^\n<]*)(\n|<\/p>)/gi, (m, type, _fold, title, end) => {
     stats.callouts++;
     const t = type.toLowerCase();
@@ -97,6 +125,7 @@ function postProcess(html) {
     const head = `<strong>${title.trim() || t[0].toUpperCase() + t.slice(1)}</strong>`;
     return `<blockquote class="callout" data-callout="${t}" style="border-left: 4px solid ${color}; background-color: ${color}1a; padding: 0.4em 0.8em;">\n<p>${head}${end === '\n' ? '<br>\n' : '</p>'}`;
   });
+  if (dev) return rel.endsWith('/DECISIONS.md') || rel === 'DECISIONS.md' ? splitDecisionFields(html) : html;
   html = html.replace(/<li>(\s*<p>)?\[([ xX])\] /g, (m, p, c) => {
     stats.checkboxes++;
     return `<li>${p ?? ''}<input type="checkbox"${c === ' ' ? '' : ' checked'}> `;
@@ -123,7 +152,11 @@ function convert(rel) {
     const content = metaValue(value);
     if (content) metas.push(`  <meta name="${escAttr(META_NAME[key] ?? key)}" content="${escAttr(content)}">`);
   }
-  const body = postProcess(md.render(text, { rel }));
+  const dev = DEV_NOTE.test(rel);
+  // A field line right after the Rejected list would be swallowed by its last item; a blank line before every field keeps them apart.
+  if (dev && rel.endsWith('/DECISIONS.md')) text = text.replace(/^(?=(?:Context|Decision|Rejected|Consequences|Tasks):)/gm, '\n');
+  const body = postProcess((dev ? devMd : md).render(text, { rel }), dev, rel);
+  if (dev) stats.devNotes++;
   const doc = [
     '<!DOCTYPE html>', '<html lang="cs">', '<head>', '  <meta charset="utf-8">', `  <title>${esc(title)}</title>`,
     ...metas, '  <meta name="generator" content="notwik">', '</head>', '<body>', body.trimEnd(), '</body>', '</html>', '',
@@ -136,6 +169,6 @@ function convert(rel) {
 
 notes.forEach(convert);
 console.log(JSON.stringify({
-  notes: stats.notes, links: stats.links, callouts: stats.callouts, checkboxes: stats.checkboxes,
+  notes: stats.notes, devNotes: stats.devNotes, links: stats.links, callouts: stats.callouts, checkboxes: stats.checkboxes,
   skippedNonMd: skipped, unresolvedTargets: Object.fromEntries([...stats.unresolved].sort((a, b) => b[1] - a[1])),
 }, null, 1));

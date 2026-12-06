@@ -191,7 +191,7 @@ notwik/
 
 | Module | Responsibility |
 |--------|----------------|
-| `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox |
+| `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox; `projects/<slug>/dev/{TASK,PROGRESS,DECISIONS}.md` → D55 form (states as text, no linkify/HTML, decision fields as paragraphs); wikilink paths resolve by tail (`projects/x/y` → `mimir-kb/projects/x/y`) |
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
 | `packages/core/src/note-format.ts` | `NoteFormat` (`handles`, `read` → `NoteInfo`, `newDocument`), `htmlFormat`, `noteFormats`, `formatFor(path)`; used by `NoteIndex` and `createNote` |
 | `packages/core/src/sanitize.ts` | `sanitizeBody` — strip scripts, handlers, iframes; keep style/class/data-*/SVG/custom elements |
