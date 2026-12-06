@@ -13,7 +13,8 @@ export interface FakeSeed {
   /** Theme files by name (without .txt) and the chosen theme. */
   themes?: Record<string, string>;
   theme?: string | null;
-  semantic?: { enabled: boolean; url: string; token: string };
+  semantic?: { enabled: boolean };
+  mcp?: { enabled: boolean; port: number; writeDir: string };
   language?: 'cs' | 'en';
   /** Remembered DocRoot; null starts without one. */
   docRoot?: string | null;
@@ -27,12 +28,14 @@ export interface Fake {
   dirs: Set<string>;
   /** Paths moved to the trash, in order. */
   trashed: string[];
-  settings: Record<string, unknown>;
+  settings: Record<string, unknown> & { semantic: { enabled: boolean }; mcp: { enabled: boolean; port: number; writeDir: string } };
   /** Theme files by name, as in the themes folder. */
   themes: Map<string, string>;
   /** Every invoked command, in order. */
   calls: string[];
   /** Changes a file as another program would and sends the watcher event. */
+  /** Why a service the app started is not running (set by a test). */
+  serviceProblems: { semantic?: string; mcp?: string };
   /** Delays every write of a note (a slow disk); the write is applied after the delay. */
   writeDelayMs: number;
   externalWrite(path: string, content: string): Promise<void>;
@@ -59,6 +62,7 @@ const fake: Fake = {
   trashed: [],
   calls: [],
   writeDelayMs: 0,
+  serviceProblems: {},
   themes,
   settings: {
     author: null,
@@ -67,7 +71,8 @@ const fake: Fake = {
     tagSort: 'name',
     theme: seed.theme ?? null,
     language: seed.language ?? 'cs',
-    semantic: seed.semantic ?? { enabled: false, url: 'http://127.0.0.1:7731', token: '' },
+    semantic: seed.semantic ?? { enabled: false },
+    mcp: seed.mcp ?? { enabled: false, port: 7732, writeDir: '.' },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
   },
@@ -133,7 +138,15 @@ const commands: Record<string, (a: Args) => unknown> = {
   app_restart: () => {},
   settings_set_language: (a) => { fake.settings.language = a.language; },
   settings_semantic: () => fake.settings.semantic,
-  settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled, url: a.url, token: a.token }; },
+  settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled }; },
+  settings_mcp: () => fake.settings.mcp,
+  settings_set_mcp: (a) => { fake.settings.mcp = { enabled: a.enabled, port: a.port, writeDir: a.writeDir }; },
+  // The app starts the processes; the fake reports them as running when enabled, or as the failure the test sets.
+  services_status: () => ({
+    semantic: fake.settings.semantic.enabled ? (fake.serviceProblems.semantic ? { state: 'failed', detail: fake.serviceProblems.semantic } : { state: 'running', detail: '' }) : { state: 'off', detail: '' },
+    mcp: fake.settings.mcp.enabled ? (fake.serviceProblems.mcp ? { state: 'failed', detail: fake.serviceProblems.mcp } : { state: 'running', detail: '' }) : { state: 'off', detail: '' },
+  }),
+  semantic_connection: () => (fake.settings.semantic.enabled ? { url: 'http://127.0.0.1:7731', token: 'tok' } : null),
   themes_list: () => [...themes.keys()].sort(),
   theme_read: (a) => themes.get(a.name) ?? fail(`${a.name}: not found`),
   // Like the real command, an existing file is kept.

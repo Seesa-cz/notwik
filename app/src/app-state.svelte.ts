@@ -8,7 +8,7 @@ import { lockScroll } from './editor/scroll-lock';
 import { errorText, type Language } from './i18n';
 import type { LocalFsStorage } from './storage/local-fs';
 import type { Tab } from './tab';
-import type { Autosave, SemanticSettings, SemanticStatus, TabView } from './ui/types';
+import type { Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus, TabView } from './ui/types';
 import { BUILT_IN_THEME, type ThemeState } from './theme-files';
 
 export class AppState {
@@ -54,7 +54,10 @@ export class AppState {
   /** Bumped when the index changes, so that the results are recomputed. */
   indexVersion = $state(0);
   /** Optional semantic search: settings, state of the service, the "by meaning" switch of the search box and its hits. */
-  semantic = $state.raw<SemanticSettings>({ enabled: false, url: 'http://127.0.0.1:7731', token: '' });
+  semantic = $state.raw<SemanticSettings>({ enabled: false });
+  /** The MCP server the app runs, and the state of both services (D51). */
+  mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.' });
+  services = $state.raw<ServicesStatus>({ semantic: { state: 'off', detail: '' }, mcp: { state: 'off', detail: '' } });
   /** The language saved in the settings; the shown one (`language` in i18n) changes after a restart. */
   storedLanguage = $state<Language>('cs');
   semanticStatus = $state<SemanticStatus>('off');

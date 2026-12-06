@@ -11,7 +11,12 @@ export interface UnsavedQuestion { files: string[]; saveLabel: string; canDiscar
 
 export interface Autosave { enabled: boolean; seconds: number }
 /** Optional semantic search service (notwik-semantic): address and the token from its data folder. */
-export interface SemanticSettings { enabled: boolean; url: string; token: string }
+/** The app starts and stops the service itself (D51); the address and the token come from the app. */
+export interface SemanticSettings { enabled: boolean }
+export interface McpSettings { enabled: boolean; port: number; writeDir: string }
+/** A background service the app runs; `detail` says why a service failed. */
+export interface ServiceState { state: 'off' | 'running' | 'failed'; detail: string }
+export interface ServicesStatus { semantic: ServiceState; mcp: ServiceState }
 export type SemanticStatus = 'off' | 'connecting' | 'indexing' | 'ready' | 'unreachable';
 
 export type TagSort = 'name' | 'count';

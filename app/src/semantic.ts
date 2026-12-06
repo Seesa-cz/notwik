@@ -5,6 +5,8 @@ import type { AppState } from './app-state.svelte';
 import type { SemanticSettings } from './ui/types';
 
 const SYNC_DELAY_MS = 2000;
+/** The service needs a moment after the app starts it (model loading); until it answers, the app asks again. */
+const RETRY_MS = 4000;
 
 export class Semantic {
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -13,9 +15,13 @@ export class Semantic {
 
   constructor(private readonly app: AppState) {}
 
-  private index(): SemanticIndex {
-    const { enabled, url, token } = this.app.semantic;
-    return enabled && token ? new HttpSemanticIndex(url, token) : new NullSemanticIndex();
+  /** Address and token of the service the app started; fetched once per start of the service. */
+  private connection: { url: string; token: string } | null = null;
+
+  private async index(): Promise<SemanticIndex> {
+    if (!this.app.semantic.enabled) return new NullSemanticIndex();
+    this.connection ??= await invoke<{ url: string; token: string } | null>('semantic_connection');
+    return this.connection ? new HttpSemanticIndex(this.connection.url, this.connection.token) : new NullSemanticIndex();
   }
 
   /** Reads the saved settings at startup. */
@@ -26,7 +32,8 @@ export class Semantic {
 
   /** Saves new settings and starts a sync when the service is on. */
   apply = async (next: SemanticSettings) => {
-    await invoke('settings_set_semantic', { ...next });
+    await invoke('settings_set_semantic', { enabled: next.enabled });
+    this.connection = null;
     this.app.semantic = next;
     this.app.semanticMode &&= next.enabled;
     this.syncSoon();
@@ -48,9 +55,11 @@ export class Semantic {
     this.running = true;
     try {
       app.semanticStatus = 'connecting';
-      const index = this.index();
+      const index = await this.index();
       if (!app.storage || !(await index.available())) {
         app.semanticStatus = 'unreachable';
+        // The service may still be starting.
+        if (app.semantic.enabled) this.timer = setTimeout(() => void this.run(), RETRY_MS);
         return;
       }
       app.semanticStatus = 'indexing';
@@ -67,7 +76,7 @@ export class Semantic {
   /** Notes closest in meaning to the query; an unreachable service gives no hits and sets the status. */
   search = async (query: string): Promise<SearchHit[]> => {
     try {
-      const hits = await this.index().search(query, { k: 20, tags: this.app.tagFilter.length ? this.app.tagFilter : undefined });
+      const hits = await (await this.index()).search(query, { k: 20, tags: this.app.tagFilter.length ? this.app.tagFilter : undefined });
       return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet }));
     } catch {
       this.app.semanticStatus = 'unreachable';

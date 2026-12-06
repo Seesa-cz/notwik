@@ -313,7 +313,7 @@ async function fakeSemantic(page: Page) {
 
 test('semantic search: notes are uploaded and the "by meaning" switch shows the service hits', async ({ page }) => {
   const seen = await fakeSemantic(page);
-  await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
+  await start(page, { ...SEED, semantic: { enabled: true } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await expect.poll(() => seen.upserts.sort(), { timeout: 8000 }).toEqual(['Alpha.html', 'Projekty/Beta.html', 'Projekty/Gamma.html']);
   expect([...seen.auth]).toEqual(['Bearer tok']);
@@ -328,7 +328,7 @@ test('semantic search: notes are uploaded and the "by meaning" switch shows the 
 test('semantic search: the "by meaning" switch keeps its size and its label stays inside the navigation panel', async ({ page }) => {
   // T109: the checkbox inherited width: 100% from the search field, which pushed its label into the right panel.
   await fakeSemantic(page);
-  await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
+  await start(page, { ...SEED, semantic: { enabled: true } });
   const checkbox = page.getByRole('checkbox', { name: 'Podle významu' });
   await expect(checkbox).toBeVisible();
   const [panel, box, label] = await Promise.all([page.locator('aside').first().boundingBox(), checkbox.boundingBox(), page.locator('label.meaning').boundingBox()]);
@@ -345,10 +345,12 @@ test('semantic search: off by default; the settings dialog turns it on and saves
   await openSettings(page);
   await expect(dialog(page).getByTestId('semantic-status')).toHaveText('Vypnuto');
   await dialog(page).getByRole('checkbox', { name: /Hledat také podle významu/ }).check();
-  await dialog(page).getByLabel(/Token/).fill('secret');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
-  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true, url: 'http://127.0.0.1:7731', token: 'secret' });
+  // The app starts the service itself and talks to it with the token it owns (no address or token in the settings).
+  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true });
+  expect([...seen.auth]).toEqual([]);
   await expect.poll(() => seen.upserts.length, { timeout: 8000 }).toBe(3);
+  expect([...seen.auth]).toEqual(['Bearer tok']);
   await expect(page.getByRole('checkbox', { name: 'Podle významu' })).toBeVisible();
   await openSettings(page);
   await expect(dialog(page).getByTestId('semantic-status')).toHaveText('Připraveno');
@@ -356,9 +358,46 @@ test('semantic search: off by default; the settings dialog turns it on and saves
 
 test('semantic search: an unreachable service is reported in the settings', async ({ page }) => {
   await page.route('http://127.0.0.1:7731/**', (route) => route.abort());
-  await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
+  await start(page, { ...SEED, semantic: { enabled: true } });
   await expect(item(page, 'Alpha')).toBeVisible();
-  await expect.poll(async () => { await openSettings(page); const text = await dialog(page).getByTestId('semantic-status').textContent(); await dialog(page).getByRole('button', { name: 'Zrušit' }).click(); return text; }, { timeout: 10000 }).toContain('Služba není dostupná');
+  await expect.poll(async () => { await openSettings(page); const text = await dialog(page).getByTestId('semantic-status').textContent(); await dialog(page).getByRole('button', { name: 'Zrušit' }).click(); return text; }, { timeout: 10000 }).toContain('Služba nereaguje');
+});
+
+test('semantic search: a service the app could not start shows the reason', async ({ page }) => {
+  await fakeSemantic(page);
+  await start(page, { ...SEED, semantic: { enabled: true } });
+  await page.evaluate(() => { window.fake!.serviceProblems.semantic = 'packages/semantic/.venv/bin/notwik-semantic not found: run `uv sync` in packages/semantic'; });
+  await openSettings(page);
+  await expect(dialog(page).getByTestId('semantic-status')).toContainText('run `uv sync`');
+});
+
+test('MCP server: off by default; the settings turn it on with a port and a write folder', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  await expect(dialog(page).getByTestId('mcp-status')).toHaveText('Vypnuto');
+  await expect(dialog(page).getByLabel('Port')).toBeDisabled();
+  await dialog(page).getByRole('checkbox', { name: /Spustit server MCP/ }).check();
+  await dialog(page).getByLabel('Port').fill('7800');
+  await dialog(page).getByLabel('Složka pro zápis').fill('Projekty');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp)).toEqual({ enabled: true, port: 7800, writeDir: 'Projekty' });
+  // MCP does not need the semantic service.
+  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: false });
+  await openSettings(page);
+  await expect(dialog(page).getByTestId('mcp-status')).toHaveText('Běží na http://127.0.0.1:7800/mcp');
+  await expect(dialog(page).getByLabel('Složka pro zápis')).toHaveValue('Projekty');
+});
+
+test('MCP server: an empty write folder means the whole DocRoot, and a start that failed shows why', async ({ page }) => {
+  await start(page, { ...SEED, mcp: { enabled: true, port: 7732, writeDir: 'Projekty' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.evaluate(() => { window.fake!.serviceProblems.mcp = 'stopped (exit status: 1): Error: listen EADDRINUSE: address already in use 127.0.0.1:7732'; });
+  await openSettings(page);
+  await expect(dialog(page).getByTestId('mcp-status')).toContainText('EADDRINUSE');
+  await dialog(page).getByLabel('Složka pro zápis').fill('  ');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp.writeDir)).toBe('.');
 });
 
 test('language: English UI texts, new notes get lang="en", the setting is saved and applies after a restart', async ({ page }) => {

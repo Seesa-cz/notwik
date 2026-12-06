@@ -1,17 +1,19 @@
 <!-- Application settings, one group per area; changes apply with Apply, actions (index rebuild) run at once. -->
 <script lang="ts">
-  import type { Autosave, SemanticSettings, SemanticStatus } from './types';
+  import type { Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
 
-  let { autosave, theme, semantic, semanticStatus, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
+  let { autosave, theme, semantic, semanticStatus, mcp, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
+    mcp: McpSettings;
+    services: ServicesStatus;
     semanticStatus: SemanticStatus;
     /** The language in the settings file (the shown one only changes after a restart). */
     storedLanguage: Language;
-    save: (next: Autosave, theme: string, semantic: SemanticSettings, language: Language) => void;
+    save: (next: Autosave, theme: string, semantic: SemanticSettings, mcp: McpSettings, language: Language) => void;
     cancel: () => void;
     /** Re-reads the themes folder and the applied theme; the dialog stays open. */
     reloadThemes: () => void;
@@ -32,9 +34,19 @@
   // svelte-ignore state_referenced_locally
   let semanticOn = $state(semantic.enabled);
   // svelte-ignore state_referenced_locally
-  let semanticUrl = $state(semantic.url);
+  let mcpOn = $state(mcp.enabled);
   // svelte-ignore state_referenced_locally
-  let semanticToken = $state(semantic.token);
+  let mcpPort = $state(mcp.port);
+  // svelte-ignore state_referenced_locally
+  let mcpWriteDir = $state(mcp.writeDir);
+
+  /** What the user sees about a service: the app's own state when the process failed, else the connection state. */
+  const semanticText = $derived(services.semantic.state === 'failed' && semanticOn ? services.semantic.detail : t.semanticStatus[semanticStatus]);
+  const mcpText = $derived(
+    !mcpOn ? t.mcpState.off
+      : services.mcp.state === 'running' ? t.mcpRunning(mcp.port)
+        : services.mcp.state === 'failed' ? services.mcp.detail : t.mcpState.starting,
+  );
 
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
@@ -43,7 +55,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, url: semanticUrl.trim(), token: semanticToken.trim() }, languageChoice); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.' }, languageChoice); }}>
     <h2>{t.settings}</h2>
     <fieldset>
       <legend>{t.saving}</legend>
@@ -77,9 +89,15 @@
     <fieldset>
       <legend>{t.semanticSearch}</legend>
       <label><input type="checkbox" bind:checked={semanticOn} /> {t.semanticEnabled}</label>
-      <label>{t.semanticUrl} <input type="url" disabled={!semanticOn} bind:value={semanticUrl} /></label>
-      <label>{t.semanticToken} <input type="password" autocomplete="off" disabled={!semanticOn} bind:value={semanticToken} /></label>
-      <small class:bad={semanticStatus === 'unreachable'} data-testid="semantic-status">{t.semanticStatus[semanticStatus]}</small>
+      <small class:bad={semanticOn && (services.semantic.state === 'failed' || semanticStatus === 'unreachable')} data-testid="semantic-status">{semanticText}</small>
+    </fieldset>
+    <fieldset>
+      <legend>{t.mcpServer}</legend>
+      <label><input type="checkbox" bind:checked={mcpOn} /> {t.mcpEnabled}</label>
+      <label>{t.mcpPort} <input type="number" min="1024" max="65535" step="1" required disabled={!mcpOn} bind:value={mcpPort} /></label>
+      <label>{t.mcpWriteDir} <input type="text" disabled={!mcpOn} placeholder="." bind:value={mcpWriteDir} /></label>
+      <small>{t.mcpHint}</small>
+      <small class:bad={mcpOn && services.mcp.state === 'failed'} data-testid="mcp-status">{mcpText}</small>
     </fieldset>
     <fieldset>
       <legend>{t.noteIndex}</legend>
@@ -97,9 +115,9 @@
   h2 { margin: 0 0 12px; font-size: 16px; }
   fieldset { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; border: 1px solid var(--nw-border); border-radius: 6px; }
   input[type='number'] { width: 70px; font: inherit; }
+  input[type='text'] { font: inherit; width: 100%; box-sizing: border-box; }
   select { font: inherit; }
   .row { display: flex; gap: 8px; }
-  input[type='url'], input[type='password'] { font: inherit; width: 100%; box-sizing: border-box; }
   fieldset label { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
   fieldset label:has(input[type='checkbox']) { flex-direction: row; gap: 6px; }
   small.bad { color: var(--nw-error); }

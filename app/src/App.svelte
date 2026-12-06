@@ -23,6 +23,7 @@
   import { Queue } from './queue';
   import { Saving } from './saving';
   import { Semantic } from './semantic';
+  import { ServiceControl } from './services';
   import { Tabs } from './tabs';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -36,7 +37,7 @@
   import TagDialog from './ui/TagDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
-  import type { Autosave, NavigationState, SemanticSettings, TagSort } from './ui/types';
+  import type { Autosave, McpSettings, NavigationState, SemanticSettings, TagSort } from './ui/types';
   import TreePanel from './ui/TreePanel.svelte';
 
   const app = new AppState();
@@ -46,7 +47,11 @@
   const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
   const docRoot = new DocRoot(app, queue, tabs, saving);
   const semantic = new Semantic(app);
+  const services = new ServiceControl(app);
   docRoot.onRefreshed = semantic.syncSoon;
+
+  // The state of the services is read when the settings open, so a start that failed since the last look shows.
+  $effect(() => { if (dialogs.settingsOpen) void services.refresh().catch(app.report); });
 
   // Searching by meaning asks the service shortly after typing stops.
   $effect(() => {
@@ -97,7 +102,7 @@
     e.preventDefault();
   }
 
-  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, languageChoice: Language) {
+  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, mcpSettings: McpSettings, languageChoice: Language) {
     if (languageChoice !== app.storedLanguage) {
       void invoke('settings_set_language', { language: languageChoice }).then(() => {
         app.storedLanguage = languageChoice;
@@ -105,7 +110,8 @@
       }).catch(app.report);
     }
     void saving.applySettings(next);
-    void semantic.apply(semanticSettings).catch(app.report);
+    // The MCP server takes the semantic token when that service is on, so the semantic switch is saved first.
+    void semantic.apply(semanticSettings).then(() => services.applyMcp(mcpSettings)).then(services.refreshSoon).catch(app.report);
     if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
   }
 
@@ -122,6 +128,7 @@
     const stored = await invoke<string>('settings_language');
     app.storedLanguage = isLanguage(stored) ? stored : language;
     await semantic.load();
+    await services.load();
     navigation = await invoke<NavigationState>('settings_navigation');
     tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
@@ -229,7 +236,7 @@
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
+  <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
