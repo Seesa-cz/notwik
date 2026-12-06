@@ -33,6 +33,8 @@ export interface Fake {
   /** Every invoked command, in order. */
   calls: string[];
   /** Changes a file as another program would and sends the watcher event. */
+  /** Delays every write of a note (a slow disk); the write is applied after the delay. */
+  writeDelayMs: number;
   externalWrite(path: string, content: string): Promise<void>;
 }
 
@@ -56,6 +58,7 @@ const fake: Fake = {
   dirs,
   trashed: [],
   calls: [],
+  writeDelayMs: 0,
   themes,
   settings: {
     author: null,
@@ -162,10 +165,11 @@ const commands: Record<string, (a: Args) => unknown> = {
 
 mockWindows('main');
 mockConvertFileSrc('linux');
-mockIPC((cmd, args) => {
+mockIPC(async (cmd, args) => {
   fake.calls.push(cmd);
   const run = commands[cmd];
   if (!run) throw `fake backend: unknown command ${cmd}`;
+  if (cmd === 'doc_root_write' && fake.writeDelayMs) await new Promise((resolve) => setTimeout(resolve, fake.writeDelayMs));
   // Structured clone, as the real IPC never shares objects with the backend.
   return structuredClone(run((args ?? {}) as Args));
 }, { shouldMockEvents: true });

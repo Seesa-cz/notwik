@@ -26,6 +26,8 @@ export class Tab {
 
   dispose(): void {
     clearTimeout(this.autosave);
+    // An autosave task queued before the tab was closed still holds this tab.
+    this.session.detach();
     this.editor?.remove();
   }
 }

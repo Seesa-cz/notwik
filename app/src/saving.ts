@@ -78,7 +78,7 @@ export class Saving implements TabGuard {
     clearTimeout(tab.autosave);
     if (!app.autosave.enabled) return;
     // A conflict is shown by the tab and the banner; no message is needed here.
-    tab.autosave = setTimeout(() => void this.queue.run(async () => { if (app.autosave.enabled) await tab.session.save(); }), app.autosave.seconds * 1000);
+    tab.autosave = setTimeout(() => void this.queue.run(async () => { if (app.autosave.enabled && app.tabs.includes(tab)) await tab.session.save(); }), app.autosave.seconds * 1000);
   }
 
   applySettings = async (next: Autosave) => {

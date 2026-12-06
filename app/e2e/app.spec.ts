@@ -92,6 +92,20 @@ test('autosave writes the note after the delay', async ({ page }) => {
   await expect.poll(() => file(page, 'Alpha.html'), { timeout: 5000 }).toContain('apples. Auto</p>');
 });
 
+test('closing a tab while its autosave is queued never writes an empty body over the note', async ({ page }) => {
+  // T106: the autosave timer fired while the tab was being closed; its task ran after the editor was removed (which then reads as empty).
+  await start(page, { ...SEED, autosave: { enabled: true, seconds: 1 } });
+  await openNote(page, 'Alpha');
+  await typeAtEnd(page, ' Kept');
+  await page.evaluate(() => { window.fake!.writeDelayMs = 1500; });
+  await page.getByRole('button', { name: /^Zavřít/ }).first().click();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.waitForTimeout(3500);
+  const saved = (await file(page, 'Alpha.html'))!;
+  expect(saved).toContain('apples. Kept</p>');
+  expect(saved).toContain('<a href="Projekty/Beta.html">Beta</a>');
+});
+
 test('creates a note and a folder', async ({ page }) => {
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();

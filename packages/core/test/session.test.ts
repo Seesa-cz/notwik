@@ -30,6 +30,16 @@ describe('NoteSession', () => {
     expect(storage.writes).toBe(0);
   });
 
+  it('writes nothing after the editor was detached (a removed editor reads as empty)', async () => {
+    const { storage, editor, session } = await setup();
+    session.detach();
+    editor.body = '';
+    expect(session.dirty).toBe(false);
+    expect(await session.save()).toBe(true);
+    expect(storage.writes).toBe(0);
+    expect(await storage.readText('n.html')).toContain('<p>one</p>');
+  });
+
   it('saves changes, keeps the head and ignores its own write', async () => {
     const { storage, session, type } = await setup();
     type('mine');

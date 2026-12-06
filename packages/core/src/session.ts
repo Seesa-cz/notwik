@@ -94,6 +94,15 @@ export class NoteSession {
     return true;
   }
 
+  /**
+   * The editor is going away: the session forgets the note, so that nothing is written from it any more. A removed editor reads
+   * as empty, and a save after that would replace the note with an empty body (T106).
+   */
+  detach(): void {
+    this.note = null;
+    this.conflict = null;
+  }
+
   close(): void {
     this.note = null;
     this.conflict = null;
