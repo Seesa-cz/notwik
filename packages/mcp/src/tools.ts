@@ -1,7 +1,8 @@
 import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
 import {
-  checkHtmlProfile, createNote, formatFor, isHiddenName, isoTimestamp, joinNote, NoteIndex, normalizeDocRootPath, setMeta, setTags, setTitle, splitNote,
+  assertPathLength, assetsDirFor, checkHtmlProfile, createNote, formatFor, isHiddenName, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
+  normalizeDocRootPath, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
   NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
 
@@ -200,6 +201,69 @@ export class NotwikTools {
     parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
     await this.storage.writeText(clean, joinNote(parts));
     return { path: clean };
+  }
+
+  /**
+   * Replaces `oldText` by `newText` in the body of a note (the HTML `notwik_read` shows). `oldText` must occur exactly once unless `replaceAll`;
+   * the result is checked against the HTML profile like a write.
+   */
+  async patch(path: string, oldText: string, newText: string, replaceAll = false): Promise<{ path: string; replaced: number; issues: ProfileIssue[] }> {
+    const clean = await this.writableNote(path);
+    if (oldText === '') throw new Error('old must not be empty');
+    const parts = splitNote(await this.storage.readText(clean));
+    const found = parts.body.split(oldText).length - 1;
+    if (found === 0) throw new Error(`the text was not found in the body of ${clean}`);
+    if (found > 1 && !replaceAll) throw new Error(`the text occurs ${found} times in ${clean}: add surrounding text to make it unique, or set replace_all`);
+    const checked = checkHtmlProfile(parts.body.split(oldText).join(newText));
+    parts.body = `\n${checked.html.replace(/^\n+|\n+$/g, '')}\n`;
+    parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
+    await this.storage.writeText(clean, joinNote(parts));
+    return { path: clean, replaced: found, issues: checked.issues };
+  }
+
+  /**
+   * Moves a note (and its assets folder) to `newPath` (a new folder and/or name) and rewrites the links of the other notes (and the relative ones
+   * of the moved note). Both places must lie in the write folder. A taken target is refused.
+   */
+  async move(path: string, newPath: string): Promise<{ path: string; updated_links: string[]; links_not_updated?: string[] }> {
+    const from = await this.writableNote(path);
+    const to = normalizeDocRootPath(newPath);
+    this.assertWritable(to);
+    if (!isNotePath(to)) throw new Error(`the new path must be a note (.html): ${newPath}`);
+    if (to === from) return { path: from, updated_links: [] };
+    const entries = await this.storage.list();
+    const taken = (p: string) => entries.some((e) => e.path.toLowerCase() === p.toLowerCase() && p.toLowerCase() !== from.toLowerCase());
+    if (taken(to)) throw new Error(`already exists: ${to}`);
+    const assets = entries.some((e) => e.kind === 'dir' && e.path === assetsDirFor(from)) ? assetsDirFor(from) : null;
+    if (assets && taken(assetsDirFor(to))) throw new Error(`already exists: ${assetsDirFor(to)}`);
+    assertPathLength(this.storage.root, to);
+    await this.storage.rename(from, to);
+    if (assets) await this.storage.rename(assets, assetsDirFor(to));
+    this.syncLater(0);
+    try {
+      return { path: to, updated_links: await updateLinksAfterMove(this.storage, from, to) };
+    } catch (e) {
+      if (e instanceof LinkUpdateError) return { path: to, updated_links: [], links_not_updated: e.paths };
+      throw e;
+    }
+  }
+
+  /**
+   * Never a hard delete (D54): the note and its assets folder move to `.notwik-trash/<time>/<path>` in the DocRoot, which is hidden and not indexed.
+   * The reply lists the notes whose links to it are now broken.
+   */
+  async delete(path: string): Promise<{ path: string; trashed_to: string; broken_links_in: string[] }> {
+    const clean = await this.writableNote(path);
+    await this.refresh();
+    const linking = this.index.backlinks(clean).map((n) => n.path);
+    const entries = await this.storage.list();
+    const stamp = isoTimestamp(new Date()).replace(/[-:]/g, '').replace('T', '-').slice(0, 15) + `-${String(Date.now() % 1000).padStart(3, '0')}`;
+    const trashed_to = `.notwik-trash/${stamp}/${clean}`;
+    await this.storage.rename(clean, trashed_to);
+    const assets = assetsDirFor(clean);
+    if (entries.some((e) => e.kind === 'dir' && e.path === assets)) await this.storage.rename(assets, `.notwik-trash/${stamp}/${assets}`);
+    this.syncLater(0);
+    return { path: clean, trashed_to, broken_links_in: linking };
   }
 
   private async writableNote(path: string): Promise<string> {

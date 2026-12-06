@@ -90,5 +90,19 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     description: 'Change title, tags, status or author of a note; omitted values stay, an empty string clears status or author.',
     inputSchema: { path: z.string(), title: z.string().optional(), tags: z.array(z.string()).optional(), status: z.string().optional(), author: z.string().optional() },
   }, ({ path, ...changes }) => respond('notwik_set_properties', { path, ...changes }, () => tools.setProperties(path, changes)));
+  server.registerTool('notwik_patch', {
+    description: `Replace text in the body of a note: old must occur exactly once in the HTML that notwik_read shows (else an error says how often; add surrounding text, or set replace_all). The result is checked against the notwik profile like a write.`,
+    inputSchema: { path: z.string(), old: z.string(), new: z.string(), replace_all: z.boolean().optional() },
+  }, ({ path, old, new: replacement, replace_all }) => respond('notwik_patch', { path, old, new: replacement, replace_all }, () => tools.patch(path, old, replacement, replace_all)));
+
+  server.registerTool('notwik_move', {
+    description: 'Move or rename a note: new_path is the whole new DocRoot-relative path including the file name (e.g. projects/x/Plan.html). Its assets folder goes with it and links in other notes are rewritten. A taken target is refused.',
+    inputSchema: { path: z.string(), new_path: z.string() },
+  }, ({ path, new_path }) => respond('notwik_move', { path, new_path }, () => tools.move(path, new_path)));
+
+  server.registerTool('notwik_delete', {
+    description: 'Delete a note: it is moved (with its assets folder) to .notwik-trash/<time>/ inside the DocRoot, never erased; it disappears from listing and search. The reply lists the notes whose links to it are now broken.',
+    inputSchema: { path: z.string() },
+  }, ({ path }) => respond('notwik_delete', { path }, () => tools.delete(path)));
   return server;
 }
