@@ -5,6 +5,7 @@ import sample from '../../packages/core/test/fixtures/sample-note.html?raw';
 import { createHugeRte, selectTextIn } from '../src/editor/hugerte-setup';
 import { insertLink } from '../src/editor/links';
 import { NoteEditor } from '../src/editor/note-editor';
+import { applyTheme, darkTheme } from '../src/theme';
 
 // Served by the test through request routing.
 const note = new NoteEditor(() => {}, 'https://docroot.test/');
@@ -35,6 +36,8 @@ const harness = {
     editor.getBody().dispatchEvent(event);
   },
   pasteFragment,
+  applyTheme,
+  darkTheme,
   canonical,
   diffHtml,
   joinNote,

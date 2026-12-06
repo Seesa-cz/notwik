@@ -1,6 +1,7 @@
 // UI theme: every color of the app window is a CSS variable --nw-<key>; this module holds the defaults.
 // Importing it applies the default theme to :root, so any entry point (app, tests) gets the colors.
-import { colorIsDark, themeFileText } from '@notwik/core';
+import { colorIsDark, paletteNames, themeFileText } from '@notwik/core';
+import { setContentTheme } from './editor/content-theme';
 import { setEditorSkin } from './editor/skin';
 
 // Palette (D43): per name text `palette-<name>`, highlight `-bg` and the text on it `-on`. `black` and `white` swap in Dark.
@@ -180,7 +181,6 @@ export const darkTheme: Readonly<Record<ThemeKey, string>> = {
 
 export const themeKeys = Object.keys(defaultTheme) as ThemeKey[];
 
-const paletteNames = ['black', 'white', 'gray', 'brown', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'purple', 'magenta', 'pink'] as const;
 type PaletteKey = Extract<ThemeKey, `palette-${string}`>;
 
 function paletteDescriptions(): Record<PaletteKey, string> {
@@ -234,12 +234,15 @@ export function themeTemplate(name: string, values: Readonly<Record<ThemeKey, st
   );
 }
 
-/** Set the given colors on :root; keys not given keep the default theme value. A dark background also switches form controls and the editor toolbar to dark. */
+/** Set the given colors on :root and in the note content of every editor; keys not given keep the default theme value. A dark background also switches form controls and the editor toolbar to dark. */
 export function applyTheme(values: Partial<Record<ThemeKey, string>> = {}): void {
   const root = document.documentElement.style;
+  const merged: Record<string, string> = {};
   for (const key of themeKeys) {
-    root.setProperty(`--nw-${key}`, values[key] ?? defaultTheme[key]);
+    merged[key] = values[key] ?? defaultTheme[key];
+    root.setProperty(`--nw-${key}`, merged[key]);
   }
+  setContentTheme(merged);
   const dark = colorIsDark(values.background ?? defaultTheme.background);
   root.colorScheme = dark ? 'dark' : 'light';
   setEditorSkin(dark);

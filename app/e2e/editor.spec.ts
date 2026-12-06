@@ -239,3 +239,24 @@ test('text that merely mentions a file URI is pasted as text', async ({ page }) 
   expect(await body(page)).toContain('see file:///home/u/a.png here');
   expect(await page.evaluate(() => window.harness!.reads)).toEqual([]);
 });
+
+test('palette classes and the canvas follow the theme inside the editor', async ({ page }) => {
+  await load(page, '<p class="nw-red">a</p><div class="nw-bg-green">b</div><div class="nw-warn">c</div><p class="nw-bg-green nw-red">d</p>');
+  const colors = () => page.evaluate(() => {
+    const doc = window.harness!.editor.getDoc();
+    const style = (sel: string) => { const s = getComputedStyle(doc.querySelector(sel)!); return [s.color, s.backgroundColor]; };
+    return { body: style('body'), red: style('p.nw-red'), green: style('div.nw-bg-green'), warn: style('div.nw-warn'), both: style('p.nw-bg-green') };
+  });
+  const light = await colors();
+  expect(light.body).toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);
+  expect(light.red[0]).toBe('rgb(212, 37, 37)');
+  expect(light.green).toEqual(['rgb(17, 69, 30)', 'rgb(206, 243, 215)']);
+  expect(light.warn[1]).toBe('rgb(253, 236, 195)');
+  // An explicit text class wins over the text color of the highlight.
+  expect(light.both).toEqual(['rgb(212, 37, 37)', 'rgb(206, 243, 215)']);
+  await page.evaluate(() => window.harness!.applyTheme(window.harness!.darkTheme));
+  const dark = await colors();
+  expect(dark.body).toEqual(['rgb(215, 218, 224)', 'rgb(42, 46, 53)']);
+  expect(dark.red[0]).toBe('rgb(234, 138, 138)');
+  expect(dark.green[1]).toBe('rgb(24, 98, 43)');
+});

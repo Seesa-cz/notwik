@@ -1,5 +1,5 @@
 // The HugeRTE UI skin (toolbar, menus, dialogs of the editor) as one <style> element, so it can follow the app theme without recreating editors.
-// The note content keeps its own light styles (content_style); a theme for the content comes later.
+// The note content follows the theme through content-theme.ts.
 import lightSkin from 'hugerte/skins/ui/oxide/skin.min.css?inline';
 import darkSkin from 'hugerte/skins/ui/oxide-dark/skin.min.css?inline';
 

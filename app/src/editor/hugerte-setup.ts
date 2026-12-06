@@ -10,6 +10,8 @@ import 'hugerte/plugins/link';
 import 'hugerte/plugins/image';
 import 'hugerte/plugins/code';
 import './skin';
+import '../theme';
+import { followContentTheme } from './content-theme';
 import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
@@ -61,6 +63,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
       args.content = options.images && claimImageContent(editor, args.content, options.images) ? '' : paste(args.content);
     },
     setup: (e: Editor) => {
+      followContentTheme(e);
       setupChecklist(e, checklistLabel);
       setupLinks(e, links);
       if (options.images) setupImages(e, options.images);
