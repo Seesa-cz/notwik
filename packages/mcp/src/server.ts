@@ -1,5 +1,6 @@
 // Headless notwik MCP server (stdio): the notwik_* tools over a DocRoot folder, no GUI needed (D44).
 // Usage: node notwik-mcp.mjs <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>)
+import './dom';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -43,5 +44,28 @@ server.registerTool('notwik_links', {
   description: 'Links of a note: files it links to, notes linking to it (backlinks) and links that point to missing files.',
   inputSchema: { path: z.string() },
 }, ({ path }) => respond(() => tools.links(path)));
+
+const PROFILE = 'Body is the HTML inside <body>, following the notwik profile: colors only as palette classes (nw-<name> text, nw-bg-<name> highlight; names: black white gray brown red orange amber yellow lime green teal cyan sky blue indigo purple magenta pink), blocks nw-note/nw-warn/nw-ok/nw-bad, no scripts, no <style>, no inline colors. Never rely on color alone: add a word or <strong>. The reply lists issues and what was fixed.';
+
+server.registerTool('notwik_create', {
+  description: `Create a note. ${PROFILE}`,
+  inputSchema: {
+    title: z.string(),
+    dir: z.string().optional().describe('DocRoot-relative folder; default: the DocRoot itself'),
+    body: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    author: z.string().optional(),
+  },
+}, ({ title, dir, body, tags, author }) => respond(() => tools.create(dir ?? '', title, body, tags, author)));
+
+server.registerTool('notwik_write', {
+  description: `Replace the body of an existing note; title, tags and properties stay. ${PROFILE}`,
+  inputSchema: { path: z.string(), body: z.string() },
+}, ({ path, body }) => respond(() => tools.write(path, body)));
+
+server.registerTool('notwik_set_properties', {
+  description: 'Change title, tags, status or author of a note; omitted values stay, an empty string clears status or author.',
+  inputSchema: { path: z.string(), title: z.string().optional(), tags: z.array(z.string()).optional(), status: z.string().optional(), author: z.string().optional() },
+}, ({ path, ...changes }) => respond(() => tools.setProperties(path, changes)));
 
 await server.connect(new StdioServerTransport());

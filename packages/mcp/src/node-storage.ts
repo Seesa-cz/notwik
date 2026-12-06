@@ -1,4 +1,5 @@
 // Storage over a folder on the local disk for the headless server; the same contract as the app's LocalFsStorage (D13).
+import './dom';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';

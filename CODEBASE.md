@@ -36,7 +36,8 @@ notwik/
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
 │       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
-│       │   ├── palette.ts            # Palette names of the HTML note profile and block class aliases (D43)
+│       │   ├── palette.ts            # Palette names, block aliases and the Light palette values (source of the Light theme keys, D43)
+│       │   ├── html-profile.ts       # checkHtmlProfile: sanitize + colors to classes + warnings against the HTML profile
 │       │   ├── color-classes.ts      # Inline colors of HTML → palette classes (OKLCH nearest name), drops body colors
 │       │   ├── search.ts             # Fulltext and tag search, note picker search
 │       │   └── links.ts              # Anchors and image refs in raw HTML, relative hrefs, rewrite on move
@@ -47,6 +48,7 @@ notwik/
 │           ├── paths.test.ts         # path normalization, name validation, file names from titles
 │           ├── sanitize.test.ts      # active content removed, foreign HTML/SVG kept
 │           ├── normalize.test.ts     # canonicalization and diff
+│           ├── html-profile.test.ts  # profile validation, autofix and warnings
 │           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
@@ -62,7 +64,7 @@ notwik/
 │   ├── src/
 │   │   ├── dom.ts                    # jsdom globals (document, DOMParser, …) for the core outside a browser
 │   │   ├── node-storage.ts           # NodeStorage: Storage over a local folder (atomic writes, containment check)
-│   │   ├── tools.ts                  # NotwikTools: list, read, search, links as plain functions
+│   │   ├── tools.ts                  # NotwikTools: list, read, search, links, create, write, setProperties as plain functions
 │   │   └── server.ts                 # McpServer + stdio transport, registers the notwik_* tools
 │   └── test/                         # tools over a temp folder; the bundled server over stdio with the SDK client
 └── app/                              # @notwik/app — Tauri 2 desktop app
@@ -177,7 +179,8 @@ notwik/
 | `app/src/theme.ts` | `lightPalette()` for pasted colors; default UI theme (`--nw-<key>` colors), `darkTheme`, `paperTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
-| `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red) |
+| `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red), `lightPaletteColors`, `paletteThemeEntries` |
+| `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
 | `app/src/editor/content-theme.ts` | `contentThemeCss(values)`, `paletteSwatches(kind)`, `setContentTheme(values)` (called by `applyTheme`), `followContentTheme(editor)` keep a `<style>` in every editor iframe current |
@@ -240,7 +243,7 @@ notwik/
 | `NoteParts` | `{ prefix: string; body: string; suffix: string }` |
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?, properties?)`, `readMeta(prefix, name)`, `setMeta(prefix, name, value)`, `readProperties(prefix)`, `isoTimestamp(date)`, `escapeText(s)`, `escapeAttr(s)` |
 | `@notwik/core` paths | `normalizeDocRootPath`, `joinDocRootPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, docRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `childNames`, `isNotePath`, `noteStem`, `assetsDirFor`, `remapPath` |
-| MCP tools | `notwik_list({dir?})`, `notwik_read({path})`, `notwik_search({query, tags?})`, `notwik_links({path})` — JSON text results, errors as `isError` |
+| MCP tools | `notwik_list({dir?})`, `notwik_read({path})`, `notwik_search({query, tags?})`, `notwik_links({path})`, `notwik_create({title, dir?, body?, tags?, author?})`, `notwik_write({path, body})`, `notwik_set_properties({path, title?, tags?, status?, author?})` — writes return the profile issues; JSON text results, errors as `isError` |
 | `Storage` | `root?` (DocRoot location on disk, for the path length), `list()`, `readText(p)`, `writeText(p, s)`, `writeBinary(p, bytes)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `renameProblem(entries, path, kind, name, root?): DocRootOpError or null`, `assertPathLength(root, ...paths)` (throws `DocRootOpError` 'too-long'), `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries, progress?(done, total))`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |

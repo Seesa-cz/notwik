@@ -60,3 +60,36 @@ describe('NotwikTools', () => {
     expect((await tools.search('bread')).map((h) => h.path)).toEqual(['sub/B.html']);
   });
 });
+
+describe('NotwikTools write', () => {
+  it('creates a note with a checked body and tags, then finds it', async () => {
+    const r = await tools.create('sub', 'Fresh', '<p><span style="color:#ff0000">hi</span></p><script>x()</script>', ['new']);
+    expect(r.path).toBe('sub/Fresh.html');
+    expect(r.issues.length).toBeGreaterThan(0);
+    const note = await tools.read(r.path);
+    expect(note.title).toBe('Fresh');
+    expect(note.tags).toEqual(['new']);
+    expect(note.content).toContain('<span class="nw-red">hi</span>');
+    expect(note.content).not.toContain('script');
+    expect((await tools.search('hi', ['new'])).map((h) => h.path)).toEqual(['sub/Fresh.html']);
+    // A taken title gets a number.
+    expect((await tools.create('sub', 'Fresh')).path).toBe('sub/Fresh 2.html');
+  });
+
+  it('replaces only the body and updates modified', async () => {
+    await tools.write('A.html', '<p>replaced</p>');
+    const note = await tools.read('A.html');
+    expect(note.title).toBe('Alpha');
+    expect(note.tags).toEqual(['x', 'y']);
+    expect(note.content).toContain('<p>replaced</p>');
+    expect(note.properties.modified).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it('changes properties and refuses missing notes', async () => {
+    await tools.setProperties('A.html', { title: 'Alpha 2', tags: ['z'], status: 'done' });
+    const note = await tools.read('A.html');
+    expect([note.title, note.tags, note.properties.status]).toEqual(['Alpha 2', ['z'], 'done']);
+    await expect(tools.write('nope.html', '<p>x</p>')).rejects.toThrow();
+    await expect(tools.setProperties('../x.html', {})).rejects.toThrow();
+  });
+});

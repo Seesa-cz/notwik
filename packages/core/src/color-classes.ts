@@ -71,7 +71,7 @@ const hasClass = (el: Element, prefix: string) => Array.from(el.classList).some(
  * on a block element without a background are dropped; colors that cannot be read (named, hsl) stay as they are. Each change is reported.
  */
 export function normalizeColors(html: string, palette: PaletteColors): ColorNormalization {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = new DOMParser().parseFromString(`<body>${html}`, 'text/html');
   const changes: ColorChange[] = [];
   const drop = (el: Element, ...props: string[]) => {
     const style = (el as HTMLElement).style;
@@ -117,7 +117,7 @@ export function normalizeColors(html: string, palette: PaletteColors): ColorNorm
  * block aliases add the left border; `nw-fill-*` / `nw-stroke-*` → fill / stroke. Palette classes are removed, other classes stay.
  */
 export function inlinePaletteColors(html: string, palette: PaletteColors): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const doc = new DOMParser().parseFromString(`<body>${html}`, 'text/html');
   const known = (value: string): value is PaletteName => paletteNames.includes(value as PaletteName);
   for (const el of Array.from(doc.body.querySelectorAll<HTMLElement>('[class]'))) {
     const set: [string, string][] = [];

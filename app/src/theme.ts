@@ -1,6 +1,6 @@
 // UI theme: every color of the app window is a CSS variable --nw-<key>; this module holds the defaults.
 // Importing it applies the default theme to :root, so any entry point (app, tests) gets the colors.
-import { colorIsDark, paletteNames, themeFileText, type PaletteColors, type PaletteName } from '@notwik/core';
+import { colorIsDark, lightPaletteColors, paletteNames, paletteThemeEntries, themeFileText, type PaletteColors } from '@notwik/core';
 import { setContentTheme } from './editor/content-theme';
 import { setEditorSkin } from './editor/skin';
 
@@ -35,61 +35,8 @@ export const defaultTheme = {
   'drag-text': '#ffffff',
   'drag-refused-background': '#8a2c2c',
   'shadow': '#0000002e',
-  'palette-black': '#1a1d21',
-  'palette-black-bg': '#1a1d21',
-  'palette-black-on': '#ffffff',
-  'palette-white': '#ffffff',
-  'palette-white-bg': '#ffffff',
-  'palette-white-on': '#1a1d21',
-  'palette-gray': '#676f79',
-  'palette-gray-bg': '#e3e5e8',
-  'palette-gray-on': '#363a3f',
-  'palette-brown': '#946338',
-  'palette-brown-bg': '#eedfd3',
-  'palette-brown-on': '#4a311c',
-  'palette-red': '#d42525',
-  'palette-red-bg': '#f6cbcb',
-  'palette-red-on': '#5f1111',
-  'palette-orange': '#b84f0a',
-  'palette-orange-bg': '#fcdbc5',
-  'palette-orange-on': '#5c2805',
-  'palette-amber': '#906604',
-  'palette-amber-bg': '#fdecc3',
-  'palette-amber-on': '#503802',
-  'palette-yellow': '#796e06',
-  'palette-yellow-bg': '#fcf6c5',
-  'palette-yellow-on': '#494204',
-  'palette-lime': '#517915',
-  'palette-lime-bg': '#e5f6cb',
-  'palette-lime-on': '#2f450c',
-  'palette-green': '#207e37',
-  'palette-green-bg': '#cef3d7',
-  'palette-green-on': '#11451e',
-  'palette-teal': '#15796f',
-  'palette-teal-bg': '#cbf6f2',
-  'palette-teal-on': '#0c4540',
-  'palette-cyan': '#10798e',
-  'palette-cyan-bg': '#c8f1f9',
-  'palette-cyan-on': '#09424e',
-  'palette-sky': '#0f72b8',
-  'palette-sky-bg': '#c6e5fa',
-  'palette-sky-on': '#07375a',
-  'palette-blue': '#195ee6',
-  'palette-blue-bg': '#c8d8f9',
-  'palette-blue-on': '#0c2d6e',
-  'palette-indigo': '#3333cc',
-  'palette-indigo-bg': '#cecef3',
-  'palette-indigo-on': '#1e1e76',
-  'palette-purple': '#8c33cc',
-  'palette-purple-bg': '#e3cef3',
-  'palette-purple-on': '#431862',
-  'palette-magenta': '#c229a8',
-  'palette-magenta-bg': '#f4cdee',
-  'palette-magenta-on': '#58134d',
-  'palette-pink': '#d21e69',
-  'palette-pink-bg': '#f7c9dd',
-  'palette-pink-on': '#5e0d2f',
-} as const;
+  ...paletteThemeEntries(lightPaletteColors),
+};
 
 export type ThemeKey = keyof typeof defaultTheme;
 
@@ -181,8 +128,7 @@ export const darkTheme: Readonly<Record<ThemeKey, string>> = {
 
 /** The palette of the default (Light) theme; pasted colors are matched against it. */
 export function lightPalette(): PaletteColors {
-  const pick = (suffix: string) => Object.fromEntries(paletteNames.map((n) => [n, defaultTheme[`palette-${n}${suffix}` as ThemeKey]])) as Record<PaletteName, string>;
-  return { text: pick(''), bg: pick('-bg'), on: pick('-on') };
+  return lightPaletteColors;
 }
 
 /** The built-in Paper theme: a warm light theme on a paper-colored canvas. */

@@ -1,6 +1,9 @@
 import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
-import { formatFor, isHiddenName, NoteIndex, normalizeDocRootPath, type Storage } from '@notwik/core';
+import {
+  checkHtmlProfile, createNote, formatFor, isHiddenName, isoTimestamp, joinNote, NoteIndex, normalizeDocRootPath, setMeta, setTags, setTitle, splitNote,
+  type ProfileIssue, type Storage,
+} from '@notwik/core';
 
 export class NotwikTools {
   private index = new NoteIndex();
@@ -43,5 +46,47 @@ export class NotwikTools {
     const clean = normalizeDocRootPath(path);
     await this.refresh();
     return { path: clean, links: this.index.linksOf(clean), backlinks: this.index.backlinks(clean), broken: this.index.broken(clean) };
+  }
+
+  /** Creates a note (a taken file name gets a number). `body` is checked against the HTML profile; the issues come back with the path. */
+  async create(dir: string, title: string, body?: string, tags: string[] = [], author = ''): Promise<{ path: string; issues: ProfileIssue[] }> {
+    const path = await createNote(this.storage, dir ? normalizeDocRootPath(dir) : '', title, author);
+    const parts = splitNote(await this.storage.readText(path));
+    const checked = body === undefined ? null : checkHtmlProfile(body);
+    if (checked) parts.body = `\n${checked.html}\n`;
+    if (tags.length) parts.prefix = setTags(parts.prefix, tags);
+    await this.storage.writeText(path, joinNote(parts));
+    return { path, issues: checked?.issues ?? [] };
+  }
+
+  /** Replaces the body of a note; the head (title, tags, properties) stays, `modified` is updated. */
+  async write(path: string, body: string): Promise<{ path: string; issues: ProfileIssue[] }> {
+    const clean = this.existingNote(path);
+    const parts = splitNote(await this.storage.readText(await clean));
+    const checked = checkHtmlProfile(body);
+    parts.body = `\n${checked.html}\n`;
+    parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
+    await this.storage.writeText(await clean, joinNote(parts));
+    return { path: await clean, issues: checked.issues };
+  }
+
+  /** Changes title, tags, status or author; omitted values stay, an empty string clears status or author. */
+  async setProperties(path: string, changes: { title?: string; tags?: string[]; status?: string; author?: string }): Promise<{ path: string }> {
+    const clean = await this.existingNote(path);
+    const parts = splitNote(await this.storage.readText(clean));
+    if (changes.title !== undefined) parts.prefix = setTitle(parts.prefix, changes.title);
+    if (changes.tags !== undefined) parts.prefix = setTags(parts.prefix, changes.tags);
+    if (changes.status !== undefined) parts.prefix = setMeta(parts.prefix, 'status', changes.status);
+    if (changes.author !== undefined) parts.prefix = setMeta(parts.prefix, 'author', changes.author);
+    parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
+    await this.storage.writeText(clean, joinNote(parts));
+    return { path: clean };
+  }
+
+  private async existingNote(path: string): Promise<string> {
+    const clean = normalizeDocRootPath(path);
+    if (!formatFor(clean)) throw new Error(`not a note: ${path}`);
+    await this.storage.readText(clean);
+    return clean;
   }
 }

@@ -67,6 +67,10 @@ describe('normalizeColors', () => {
     expect(run('<span style="background-color: transparent">x</span>').html).toBe('<span>x</span>');
   });
 
+  it('keeps a leading style element', () => {
+    expect(run('<style>p{margin:0}</style><p>a</p>').html).toBe('<style>p{margin:0}</style><p>a</p>');
+  });
+
   it('does not touch notes without inline colors', () => {
     const html = '<p class="x" style="text-align: center">a</p><svg viewBox="0 0 1 1"><rect fill="#ff0000"/></svg>';
     expect(run(html).changes).toEqual([]);
