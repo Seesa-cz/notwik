@@ -26,7 +26,7 @@
 </dialog>
 
 <style>
-  dialog { border: 1px solid #bbb; border-radius: 6px; padding: 16px; min-width: 360px; max-width: 520px; }
+  dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 16px; min-width: 360px; max-width: 520px; }
   p { margin: 0; }
   ul { max-height: 200px; overflow: auto; }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

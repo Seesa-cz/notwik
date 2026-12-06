@@ -43,9 +43,9 @@
 </dialog>
 
 <style>
-  dialog { border: 1px solid #bbb; border-radius: 6px; padding: 16px; min-width: 360px; }
+  dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 16px; min-width: 360px; }
   h2 { margin: 0 0 12px; font-size: 16px; }
-  fieldset { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; border: 1px solid #d0d4d9; border-radius: 6px; }
+  fieldset { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; border: 1px solid var(--nw-border); border-radius: 6px; }
   input[type='number'] { width: 70px; font: inherit; }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

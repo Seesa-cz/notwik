@@ -102,14 +102,14 @@
 {#if dragging}<div class="shield"></div>{/if}
 
 <style>
-  aside { display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; background: #f7f8fa; }
+  aside { display: flex; flex-direction: column; flex-shrink: 0; min-height: 0; background: var(--nw-panel-background); }
   aside.collapsed { width: 44px; }
   .head { display: flex; justify-content: space-between; gap: 6px; padding: 6px 8px; }
   .collapsed .head { flex-direction: column; align-items: center; padding: 6px 0; }
   .head button { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; }
   .content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .collapsed .content { display: none; }
-  .edge { flex-shrink: 0; width: 5px; cursor: col-resize; background: #d0d4d9; touch-action: none; }
-  .edge:hover, .edge.resizing { background: #3b7dd8; }
+  .edge { flex-shrink: 0; width: 5px; cursor: col-resize; background: var(--nw-border); touch-action: none; }
+  .edge:hover, .edge.resizing { background: var(--nw-accent); }
   .shield { position: fixed; inset: 0; z-index: 1500; cursor: col-resize; }
 </style>

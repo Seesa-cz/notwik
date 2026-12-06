@@ -35,8 +35,8 @@
 
 <style>
   .layer { position: fixed; inset: 0; z-index: 2000; }
-  .menu { position: fixed; display: flex; flex-direction: column; min-width: 200px; padding: 4px 0; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 18%); }
+  .menu { position: fixed; display: flex; flex-direction: column; min-width: 200px; padding: 4px 0; background: var(--nw-background); border: 1px solid var(--nw-border-strong); border-radius: 6px; box-shadow: 0 4px 14px var(--nw-shadow); }
   button { border: 0; background: none; text-align: left; padding: 4px 14px; font: inherit; font-size: 14px; cursor: pointer; }
-  button:hover:enabled, button:focus-visible { background: #dbe7f5; }
-  button:disabled { color: #999; cursor: default; }
+  button:hover:enabled, button:focus-visible { background: var(--nw-hover); }
+  button:disabled { color: var(--nw-text-disabled); cursor: default; }
 </style>

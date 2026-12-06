@@ -71,10 +71,10 @@
   .split .editor.focused :global(.tox-editor-header) { display: block !important; position: absolute !important; top: 0; left: 0; width: var(--area); }
   .split .editor.right.focused :global(.tox-editor-header) { left: calc(-1 * var(--right-start) - 1px); }
   .split .editor :global(.tox-edit-area__iframe) { border-top: 2px solid transparent; }
-  .split .editor.focused :global(.tox-edit-area__iframe) { border-top-color: #3b7dd8; }
-  .divider { position: absolute; top: var(--toolbar); bottom: 0; left: calc(var(--split) - 3px); width: 6px; z-index: 3; cursor: col-resize; background: #d0d4d9; touch-action: none; }
-  .divider:hover, .divider.resizing { background: #3b7dd8; }
+  .split .editor.focused :global(.tox-edit-area__iframe) { border-top-color: var(--nw-accent); }
+  .divider { position: absolute; top: var(--toolbar); bottom: 0; left: calc(var(--split) - 3px); width: 6px; z-index: 3; cursor: col-resize; background: var(--nw-border); touch-action: none; }
+  .divider:hover, .divider.resizing { background: var(--nw-accent); }
   .shield { position: absolute; inset: 0; z-index: 2; cursor: col-resize; }
-  .hint { color: #777; padding: 0 12px; }
+  .hint { color: var(--nw-text-hint); padding: 0 12px; }
   .placeholder { position: absolute; top: 0; left: 0; }
 </style>

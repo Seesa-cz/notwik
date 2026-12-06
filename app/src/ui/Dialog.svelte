@@ -44,9 +44,9 @@
 </dialog>
 
 <style>
-  dialog { border: 1px solid #bbb; border-radius: 6px; padding: 16px; min-width: 320px; max-width: 480px; }
+  dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 16px; min-width: 320px; max-width: 480px; }
   label span { display: block; margin-bottom: 8px; }
   input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
-  p { margin: 8px 0 0; color: #a4262c; }
+  p { margin: 8px 0 0; color: var(--nw-error); }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

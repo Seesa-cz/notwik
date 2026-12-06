@@ -75,19 +75,19 @@
 </dialog>
 
 <style>
-  dialog { box-sizing: border-box; width: calc(100vw - 32px); max-width: none; height: 70vh; padding: 16px; border: 1px solid #bbb; border-radius: 6px; }
+  dialog { box-sizing: border-box; width: calc(100vw - 32px); max-width: none; height: 70vh; padding: 16px; border: 1px solid var(--nw-border-strong); border-radius: 6px; }
   dialog[open] { display: flex; flex-direction: column; gap: 12px; }
   h2 { margin: 0; font-size: 16px; }
   .top, .bottom { display: flex; gap: 8px; align-items: center; }
   input[type='search'] { flex: 0 1 320px; padding: 4px 6px; font: inherit; }
   .sort { display: flex; padding: 5px; }
-  .sort.on { background: #dbe7f5; }
-  .list { flex: 1; min-height: 0; overflow: auto; border-block: 1px solid #d0d4d9; padding: 8px 0; }
+  .sort.on { background: var(--nw-hover); }
+  .list { flex: 1; min-height: 0; overflow: auto; border-block: 1px solid var(--nw-border); padding: 8px 0; }
   /* The columns grow with their content, so they fill top to bottom and the box around them scrolls. */
   .columns { column-width: 200px; column-gap: 16px; }
   label { display: flex; gap: 6px; align-items: center; padding: 2px 0; break-inside: avoid; cursor: pointer; }
   label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  small { color: #6b7480; }
-  p { margin: 0; color: #777; }
+  small { color: var(--nw-text-subtle); }
+  p { margin: 0; color: var(--nw-text-hint); }
   .push { margin-left: auto; }
 </style>

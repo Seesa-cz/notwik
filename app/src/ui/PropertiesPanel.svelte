@@ -61,10 +61,10 @@
 
 <style>
   .properties { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 8px 6px; font-size: 13px; }
-  .toggle { border: 0; background: none; cursor: pointer; font: inherit; padding: 0; color: #555; }
+  .toggle { border: 0; background: none; cursor: pointer; font: inherit; padding: 0; color: var(--nw-text-muted); }
   .grid { flex-basis: 100%; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: center; }
-  .grid > label, .label { color: #555; }
-  input { border: 0; border-bottom: 1px solid #ccc; font: inherit; max-width: 280px; }
-  .chip { padding: 1px 8px; border-radius: 10px; background: #e4e9f0; }
-  .chip.status { background: #dcead7; }
+  .grid > label, .label { color: var(--nw-text-muted); }
+  input { border: 0; border-bottom: 1px solid var(--nw-border-input); font: inherit; max-width: 280px; }
+  .chip { padding: 1px 8px; border-radius: 10px; background: var(--nw-header-background); }
+  .chip.status { background: var(--nw-success-background); }
 </style>

@@ -68,9 +68,9 @@
     display: block; width: 100%; padding: 3px 8px; border: 0; background: none; text-align: left; cursor: pointer;
     font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  button:hover { background: #eef1f4; }
+  button:hover { background: var(--nw-muted-background); }
   button.open { font-weight: 600; }
-  button.selected { background: #dbe7f5; }
-  button.over { outline: 2px solid #3b7dd8; outline-offset: -2px; background: #cfe0f7; }
+  button.selected { background: var(--nw-hover); }
+  button.over { outline: 2px solid var(--nw-accent); outline-offset: -2px; background: var(--nw-selected); }
   .icon { display: inline-block; width: 14px; }
 </style>

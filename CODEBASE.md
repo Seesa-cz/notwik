@@ -84,6 +84,7 @@ notwik/
     │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
     │   │   ├── images.ts             # Paste/drop of image files
     │   │   └── scroll-lock.ts        # Locked scrolling of the two shown notes
+    │   ├── theme.ts                  # UI color variables --nw-* with default values, applied to :root
     │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
     │   ├── ui/
     │   │   ├── Navigation.svelte # Left panel: App menu, toggle, resize and collapse
@@ -221,6 +222,7 @@ notwik/
 | Core function | Add to `packages/core/src/<module>.ts`, export from `src/index.ts`, test in `test/<module>.test.ts` |
 | Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
 | Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
+| `app/src/theme.ts` | Default UI theme (`--nw-<key>` colors), `applyTheme` sets them on `:root` |
 | UI text | Add to `app/src/i18n/cs.ts`; never inline in components |
 | App UI test | Test in `app/e2e/app.spec.ts`; a new `invoke` command needs a handler in `commands` of `app/e2e/app-harness.ts`, new seed data a field in `FakeSeed` |
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |

@@ -31,8 +31,8 @@
 </section>
 
 <style>
-  section { border-top: 1px solid #d0d4d9; padding: 4px 8px; font-size: 13px; max-height: 110px; overflow: auto; }
+  section { border-top: 1px solid var(--nw-border); padding: 4px 8px; font-size: 13px; max-height: 110px; overflow: auto; }
   div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 2px 0; }
-  button { border: 0; background: none; padding: 0; color: #1f5fbf; cursor: pointer; font: inherit; text-decoration: underline; }
-  .broken code { color: #a4262c; }
+  button { border: 0; background: none; padding: 0; color: var(--nw-link); cursor: pointer; font: inherit; text-decoration: underline; }
+  .broken code { color: var(--nw-error); }
 </style>

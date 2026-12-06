@@ -2,6 +2,7 @@
      Wires the window modules (state in AppState, one queue for all file operations, D16), window keys and startup. -->
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import './theme';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -218,10 +219,10 @@
   .actions { display: flex; gap: 2px; padding: 0 8px 4px; }
   .actions button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
   .actions .gap { flex: 1; }
-  .status { color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { color: var(--nw-text-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A double click must open the dialog, not select a word. */
   .path { user-select: none; cursor: default; }
-  .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: #fff3cd; }
+  .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: var(--nw-warning-background); }
   .push { margin-left: auto; }
-  button.on { background: #dbe7f5; }
+  button.on { background: var(--nw-hover); }
 </style>

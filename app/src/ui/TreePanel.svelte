@@ -108,8 +108,8 @@
 <style>
   .tree { flex: 1; overflow: auto; }
   .tree.hidden { display: none; }
-  .tree.over { outline: 2px solid #3b7dd8; outline-offset: -2px; }
-  .hint { color: #777; padding: 0 12px; }
-  .drag-label { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: #24364f; color: #fff; font-size: 13px; white-space: nowrap; }
-  .drag-label.invalid { background: #8a2c2c; }
+  .tree.over { outline: 2px solid var(--nw-accent); outline-offset: -2px; }
+  .hint { color: var(--nw-text-hint); padding: 0 12px; }
+  .drag-label { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: var(--nw-drag-background); color: var(--nw-drag-text); font-size: 13px; white-space: nowrap; }
+  .drag-label.invalid { background: var(--nw-drag-refused-background); }
 </style>

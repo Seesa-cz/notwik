@@ -84,19 +84,19 @@
 </div>
 
 <style>
-  .tabs { display: flex; overflow: hidden; flex-shrink: 0; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid #d0d4d9; background: #f7f8fa; }
+  .tabs { display: flex; overflow: hidden; flex-shrink: 0; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--nw-border); background: var(--nw-panel-background); }
   .tabs.overflowing { overflow-x: scroll; }
-  .tab { display: flex; align-items: center; flex-shrink: 0; max-width: 220px; border: 1px solid #d0d4d9; border-bottom: 0; border-radius: 6px 6px 0 0; background: #eceef1; font-size: 13px; }
-  .tab.shown { background: #fff; }
-  .tab.active { background: #fff; font-weight: 600; }
-  .tab.before { box-shadow: -3px 0 0 #3b7dd8; }
-  .tab.after { box-shadow: 3px 0 0 #3b7dd8; }
-  .tab.conflict { background: #fff3cd; }
+  .tab { display: flex; align-items: center; flex-shrink: 0; max-width: 220px; border: 1px solid var(--nw-border); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--nw-tab-background); font-size: 13px; }
+  .tab.shown { background: var(--nw-background); }
+  .tab.active { background: var(--nw-background); font-weight: 600; }
+  .tab.before { box-shadow: -3px 0 0 var(--nw-accent); }
+  .tab.after { box-shadow: 3px 0 0 var(--nw-accent); }
+  .tab.conflict { background: var(--nw-warning-background); }
   button { border: 0; background: none; font: inherit; cursor: pointer; }
   .name { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 4px 4px 4px 10px; }
   .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 2px solid transparent; }
-  .dirty .title { border-bottom-color: #d02020; }
+  .dirty .title { border-bottom-color: var(--nw-conflict); }
   /* Read by screen readers instead of the red line. */
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .close { padding: 2px 8px; color: #666; }
+  .close { padding: 2px 8px; color: var(--nw-text-soft); }
 </style>

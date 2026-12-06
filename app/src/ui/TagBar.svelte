@@ -30,7 +30,7 @@
 
 <style>
   .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: 10px; background: #e4e9f0; font-size: 13px; }
+  .tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: 10px; background: var(--nw-header-background); font-size: 13px; }
   .tag button { border: 0; background: none; cursor: pointer; padding: 0 2px; }
-  input { border: 0; border-bottom: 1px solid #ccc; font: inherit; font-size: 13px; width: 140px; }
+  input { border: 0; border-bottom: 1px solid var(--nw-border-input); font: inherit; font-size: 13px; width: 140px; }
 </style>

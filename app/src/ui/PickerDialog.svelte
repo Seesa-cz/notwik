@@ -51,12 +51,12 @@
 </dialog>
 
 <style>
-  dialog { border: 1px solid #bbb; border-radius: 6px; padding: 12px; width: 420px; }
+  dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 12px; width: 420px; }
   input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
   ul { list-style: none; margin: 8px 0; padding: 0; height: 260px; overflow: auto; }
   li button { display: block; width: 100%; border: 0; background: none; text-align: left; padding: 4px 6px; font: inherit; cursor: pointer; }
-  li button.active, li button:hover { background: #dbe7f5; }
-  small { display: block; color: #777; }
-  .none { color: #777; padding: 4px 6px; }
+  li button.active, li button:hover { background: var(--nw-hover); }
+  small { display: block; color: var(--nw-text-hint); }
+  .none { color: var(--nw-text-hint); padding: 4px 6px; }
   div { display: flex; justify-content: flex-end; }
 </style>
