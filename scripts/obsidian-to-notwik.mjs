@@ -1,12 +1,15 @@
 // Converts an Obsidian vault subset to a notwik DocRoot: .md -> .html, frontmatter -> <head> meta.
-// Usage: npm run import:obsidian -- <vaultDir> <destDocRoot> <folder>...
-// <folder> = vault-relative folder to convert; non-.md files are skipped, unresolved wikilinks stay as [[...]] text.
+// Usage: npm run import:obsidian -- <vaultDir> <destDocRoot> <folder>... [--exclude=<vault-relative folder>]...
+// <folder> = vault-relative folder to convert ('.' = the whole vault); non-.md files are skipped, unresolved wikilinks stay as [[...]] text.
+// --exclude leaves a folder (and everything below it) out; wikilinks to excluded notes stay as text.
 import fs from 'node:fs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
 import YAML from 'yaml';
 
-const [src, dest, ...folders] = process.argv.slice(2);
+const [src, dest, ...rest] = process.argv.slice(2);
+const excluded = rest.filter((a) => a.startsWith('--exclude=')).map((a) => a.slice('--exclude='.length).replace(/\/+$/, ''));
+const folders = rest.filter((a) => !a.startsWith('--exclude='));
 if (!src || !dest || !folders.length) throw new Error('usage: obsidian-to-notwik.mjs <src> <dest> <folder>...');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -20,10 +23,10 @@ function walk(dir) {
   });
 }
 
-const notes = folders.flatMap((f) => walk(path.join(src, f))).filter((p) => p.endsWith('.md'))
-  .map((p) => posix(path.relative(src, p)));
-const skipped = folders.flatMap((f) => walk(path.join(src, f))).filter((p) => !p.endsWith('.md'))
-  .map((p) => posix(path.relative(src, p)));
+const files = folders.flatMap((f) => walk(path.join(src, f))).map((p) => posix(path.relative(src, p)))
+  .filter((rel) => !excluded.some((x) => rel === x || rel.startsWith(`${x}/`)));
+const notes = files.filter((rel) => rel.endsWith('.md'));
+const skipped = files.filter((rel) => !rel.endsWith('.md'));
 
 // Wikilink targets: by vault path without extension and by bare file name (Obsidian shortest-path form).
 const byPath = new Map();
