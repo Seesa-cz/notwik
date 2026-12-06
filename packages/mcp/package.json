@@ -1,0 +1,24 @@
+{
+  "name": "@notwik/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "build": "esbuild src/server.ts --bundle --external:jsdom --platform=node --format=esm --target=node26 --outfile=dist/notwik-mcp.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@notwik/core": "*",
+    "jsdom": "31.0.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

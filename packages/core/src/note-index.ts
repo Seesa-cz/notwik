@@ -94,6 +94,16 @@ export class NoteIndex {
     return [...new Set([...this.index.values()].map((n) => n.status).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'cs'));
   }
 
+  /** Tags of one note. */
+  tagsOf(path: string): string[] {
+    return this.index.get(path)?.tags ?? [];
+  }
+
+  /** DocRoot paths of the files `path` links to, without duplicates. */
+  linksOf(path: string): string[] {
+    return [...new Set((this.index.get(path)?.links ?? []).map((l) => l.target))];
+  }
+
   /** Notes linking to `path`, sorted by path. */
   backlinks(path: string): IndexedNote[] {
     return [...this.index.values()]

@@ -56,6 +56,15 @@ notwik/
 │           ├── search.test.ts        # body text, ranking, tag filter, index cache
 │           ├── assets.test.ts        # assets: names, move/remove with note, orphans, URL localizing
 │           └── memory-storage.ts     # In-memory Storage for tests
+├── packages/mcp/                     # @notwik/mcp — headless MCP server (stdio) over a DocRoot folder (D44)
+│   ├── package.json                  # MCP SDK, zod, jsdom (external in the bundle); build = esbuild → dist/notwik-mcp.mjs
+│   ├── tsconfig.json                 # Strict TS, noEmit
+│   ├── src/
+│   │   ├── dom.ts                    # jsdom globals (document, DOMParser, …) for the core outside a browser
+│   │   ├── node-storage.ts           # NodeStorage: Storage over a local folder (atomic writes, containment check)
+│   │   ├── tools.ts                  # NotwikTools: list, read, search, links as plain functions
+│   │   └── server.ts                 # McpServer + stdio transport, registers the notwik_* tools
+│   └── test/                         # tools over a temp folder; the bundled server over stdio with the SDK client
 └── app/                              # @notwik/app — Tauri 2 desktop app
     ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
     ├── tsconfig.json                 # Strict TS, noEmit
@@ -141,6 +150,7 @@ notwik/
 | `npm test` | vitest in packages/core |
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
+| `node packages/mcp/dist/notwik-mcp.mjs <DocRoot>` | Headless MCP server (stdio); build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, `git pull --ff-only`, `npm ci` only if `node_modules` is missing or the lock file changed |
@@ -230,6 +240,7 @@ notwik/
 | `NoteParts` | `{ prefix: string; body: string; suffix: string }` |
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?, properties?)`, `readMeta(prefix, name)`, `setMeta(prefix, name, value)`, `readProperties(prefix)`, `isoTimestamp(date)`, `escapeText(s)`, `escapeAttr(s)` |
 | `@notwik/core` paths | `normalizeDocRootPath`, `joinDocRootPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, docRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `childNames`, `isNotePath`, `noteStem`, `assetsDirFor`, `remapPath` |
+| MCP tools | `notwik_list({dir?})`, `notwik_read({path})`, `notwik_search({query, tags?})`, `notwik_links({path})` — JSON text results, errors as `isError` |
 | `Storage` | `root?` (DocRoot location on disk, for the path length), `list()`, `readText(p)`, `writeText(p, s)`, `writeBinary(p, bytes)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `renameProblem(entries, path, kind, name, root?): DocRootOpError or null`, `assertPathLength(root, ...paths)` (throws `DocRootOpError` 'too-long'), `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries, progress?(done, total))`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
@@ -243,6 +254,7 @@ notwik/
 
 | Task | Steps |
 |------|-------|
+| MCP tool | Method in `packages/mcp/src/tools.ts` (test in `test/tools.test.ts`), `server.registerTool` in `src/server.ts`, name in `test/server.test.ts` |
 | Core function | Add to `packages/core/src/<module>.ts`, export from `src/index.ts`, test in `test/<module>.test.ts` |
 | Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
 | Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
