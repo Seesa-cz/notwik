@@ -71,7 +71,8 @@
 
 <style>
   .search { padding: 0 8px 6px; }
-  input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
+  /* Only the search field: the checkbox below must keep its natural size. */
+  input[type='search'] { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
   .meaning { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
   .tags { margin-top: 6px; }
   .tags.on { background: var(--nw-hover); }

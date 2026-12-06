@@ -325,6 +325,17 @@ test('semantic search: notes are uploaded and the "by meaning" switch shows the 
   expect(seen.searches).toEqual(['fruit that is yellow']);
 });
 
+test('semantic search: the "by meaning" switch keeps its size and its label stays inside the navigation panel', async ({ page }) => {
+  // T109: the checkbox inherited width: 100% from the search field, which pushed its label into the right panel.
+  await fakeSemantic(page);
+  await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
+  const checkbox = page.getByRole('checkbox', { name: 'Podle významu' });
+  await expect(checkbox).toBeVisible();
+  const [panel, box, label] = await Promise.all([page.locator('aside').first().boundingBox(), checkbox.boundingBox(), page.locator('label.meaning').boundingBox()]);
+  expect(box!.width).toBeLessThan(30);
+  expect(label!.x + label!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
+});
+
 test('semantic search: off by default; the settings dialog turns it on and saves it', async ({ page }) => {
   const seen = await fakeSemantic(page);
   await start(page);
