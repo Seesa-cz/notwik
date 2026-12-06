@@ -198,3 +198,53 @@ test('settings: rebuilding the index reads every note again', async ({ page }) =
   await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.fake!.calls.filter((c) => c === 'doc_root_read').length)).toBe(6);
 });
+
+const cssVar = (page: Page, key: string) => page.evaluate((k) => document.documentElement.style.getPropertyValue(`--nw-${k}`), key);
+async function openSettings(page: Page) {
+  await page.getByRole('button', { name: 'Nabídka' }).click();
+  await page.getByRole('menuitem', { name: 'Nastavení' }).click();
+  await expect(dialog(page)).toBeVisible();
+}
+
+test('theme: the Light template is installed and applied', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  const light = await page.evaluate(() => window.fake!.themes.get('Light'));
+  expect(light).toContain('background = #ffffff');
+  expect(light).toContain('# Dialogs, menus and the active tab');
+  expect(await cssVar(page, 'background')).toBe('#ffffff');
+});
+
+test('theme: a chosen theme file is applied, bad lines are reported and a missing key stays default', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Warm', themes: { Warm: '# warm\nbackground = #101010\nfoo = #fff\naccent = blue\n' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await cssVar(page, 'background')).toBe('#101010');
+  expect(await cssVar(page, 'accent')).toBe('#3b7dd8');
+  await openSettings(page);
+  await expect(dialog(page).getByRole('combobox')).toHaveValue('Warm');
+  await expect(dialog(page).getByText('Řádek 3: neznámý klíč „foo“')).toBeVisible();
+  await expect(dialog(page).getByText('Řádek 4: „accent“ nemá platnou barvu')).toBeVisible();
+  // Choosing another theme applies it with Apply and is remembered.
+  await dialog(page).getByRole('combobox').selectOption('Light');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => cssVar(page, 'background')).toBe('#ffffff');
+  expect(await page.evaluate(() => window.fake!.settings.theme)).toBe('Light');
+});
+
+test('theme: reload picks up an edited file and a new theme file', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Warm', themes: { Warm: 'background = #101010\n' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.evaluate(() => { window.fake!.themes.set('Warm', 'background = #202020\n'); window.fake!.themes.set('Other', ''); });
+  await openSettings(page);
+  await dialog(page).getByRole('button', { name: 'Načíst znovu' }).click();
+  await expect.poll(() => cssVar(page, 'background')).toBe('#202020');
+  await expect(dialog(page).getByRole('option', { name: 'Other' })).toHaveCount(1);
+});
+
+test('theme: a missing theme file falls back to Light with a warning', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Gone' });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await cssVar(page, 'background')).toBe('#ffffff');
+  await openSettings(page);
+  await expect(dialog(page).getByText('Téma „Gone“ nebylo nalezeno')).toBeVisible();
+});

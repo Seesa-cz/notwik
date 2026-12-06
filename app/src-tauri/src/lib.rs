@@ -2,6 +2,7 @@
 mod dropped;
 mod index_cache;
 mod settings;
+mod themes;
 mod doc_root;
 
 use std::{env, fs};
@@ -83,6 +84,12 @@ pub fn run() {
       settings::settings_set_navigation,
       settings::settings_tag_sort,
       settings::settings_set_tag_sort,
+      settings::settings_theme,
+      settings::settings_set_theme,
+      themes::themes_list,
+      themes::theme_read,
+      themes::theme_install,
+      themes::themes_dir_open,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,

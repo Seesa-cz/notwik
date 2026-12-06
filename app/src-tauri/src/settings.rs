@@ -1,4 +1,4 @@
-// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel and tag order.
+// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel, tag order and theme.
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -17,6 +17,8 @@ struct Settings {
   navigation: Navigation,
   /// Order of the tags in the filter dialog: "name" or "count".
   tag_sort: Option<String>,
+  /// Name of the chosen theme file in `themes/`; none means the built-in Light.
+  theme: Option<String>,
 }
 
 fn tag_sort(stored: Option<&str>) -> &'static str {
@@ -160,6 +162,16 @@ pub fn settings_tag_sort(app: AppHandle) -> Result<&'static str, String> {
 #[tauri::command]
 pub fn settings_set_tag_sort(app: AppHandle, sort: String) -> Result<(), String> {
   update(&app, |s| s.tag_sort = Some(tag_sort(Some(&sort)).into()))
+}
+
+#[tauri::command]
+pub fn settings_theme(app: AppHandle) -> Result<Option<String>, String> {
+  Ok(load(&app)?.theme)
+}
+
+#[tauri::command]
+pub fn settings_set_theme(app: AppHandle, name: String) -> Result<(), String> {
+  update(&app, |s| s.theme = Some(name))
 }
 
 #[cfg(test)]

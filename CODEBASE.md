@@ -34,6 +34,7 @@ notwik/
 │       │   ├── remote.ts             # Block / restore remote resource URLs
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
+│       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
 │       │   ├── search.ts             # Fulltext and tag search, note picker search
 │       │   └── links.ts              # Anchors and image refs in raw HTML, relative hrefs, rewrite on move
 │       └── test/
@@ -85,6 +86,7 @@ notwik/
     │   │   ├── images.ts             # Paste/drop of image files
     │   │   └── scroll-lock.ts        # Locked scrolling of the two shown notes
     │   ├── theme.ts                  # UI color variables --nw-* with default values, applied to :root
+    │   ├── theme-files.ts            # Load, choose and reload theme files; startup theme
     │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
     │   ├── ui/
     │   │   ├── Navigation.svelte # Left panel: App menu, toggle, resize and collapse
@@ -113,7 +115,8 @@ notwik/
         └── src/
             ├── main.rs               # Binary entry
             ├── lib.rs                # Plugin and command registration; self-test commands
-            ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel and tag order in the app config dir
+            ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel, tag order and theme in the app config dir
+            ├── themes.rs             # List, read and install theme files in the app config dir (themes/*.txt)
             ├── index_cache.rs        # Search index cache in the app cache dir
             ├── dropped.rs            # Reads a dropped image file (images only)
             └── doc_root.rs           # doc_root_* commands and 'docroot:' image scheme: containment, atomic write, watcher; tests
@@ -151,7 +154,9 @@ notwik/
 | `packages/core/src/note-index.ts` | `NoteIndex` — update, serialize/restore, search, tags, backlinks, broken, orphans |
 | `packages/core/src/search.ts` | `search`, `searchNotes`, `bodyText`, `fold` |
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
-| `app/src/theme.ts` | Default UI theme (`--nw-<key>` colors), `applyTheme` sets them on `:root` |
+| `app/src/theme.ts` | Default UI theme (`--nw-<key>` colors), `applyTheme` sets them on `:root`, `themeTemplate` builds the Light.txt template |
+| `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
+| `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText` |
 | `app/src/ui/PickerDialog.svelte` | Generic picker (`items`, `filter`, `key`, `label`, `detail?`, `done`); used for folders and notes |
 | `app/src/ui/LinksPanel.svelte` | Backlinks and broken links of the open note |
 | `packages/core/src/assets.ts` | `addAsset`, `imageTypeOfName`, `localizeImages`, `unlocalizeImages` |
@@ -196,7 +201,8 @@ notwik/
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search, tag filter button (indexing progress bar while the index is built), results |
 | `app/src/ui/TagDialog.svelte` | Choose the tags to filter by |
-| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order |
+| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme |
+| `app/src-tauri/src/themes.rs` | `themes/<name>.txt` in the app config dir: list, read, install the built-in template, open the folder |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
 
@@ -212,7 +218,8 @@ notwik/
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `renameProblem(entries, path, kind, name, root?): DocRootOpError or null`, `assertPathLength(root, ...paths)` (throws `DocRootOpError` 'too-long'), `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries, progress?(done, total))`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
-| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)` |
+| Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
+| Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 

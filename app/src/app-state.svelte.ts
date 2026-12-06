@@ -9,6 +9,7 @@ import { errorText } from './i18n/cs';
 import type { LocalFsStorage } from './storage/local-fs';
 import type { Tab } from './tab';
 import type { Autosave, TabView } from './ui/types';
+import { BUILT_IN_THEME, type ThemeState } from './theme-files';
 
 export class AppState {
   storage: LocalFsStorage | null = null;
@@ -62,6 +63,8 @@ export class AppState {
   orphans = $derived.by<string[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.orphans(this.openPath) : []; });
   /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
   autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
+  /** Chosen UI theme, the themes available and the problems found in the theme file. */
+  theme = $state.raw<ThemeState>({ name: BUILT_IN_THEME, names: [BUILT_IN_THEME], warnings: [] });
 
   tabById = (id: number | null) => this.tabs.find((tab) => tab.id === id) ?? null;
   leftTab = () => this.tabById(this.activeId);

@@ -10,6 +10,9 @@ export interface FakeSeed {
   /** Extra empty folders. */
   dirs?: string[];
   autosave?: { enabled: boolean; seconds: number };
+  /** Theme files by name (without .txt) and the chosen theme. */
+  themes?: Record<string, string>;
+  theme?: string | null;
   /** Remembered DocRoot; null starts without one. */
   docRoot?: string | null;
   /** Remembered tabs of the DocRoot. */
@@ -23,6 +26,8 @@ export interface Fake {
   /** Paths moved to the trash, in order. */
   trashed: string[];
   settings: Record<string, unknown>;
+  /** Theme files by name, as in the themes folder. */
+  themes: Map<string, string>;
   /** Every invoked command, in order. */
   calls: string[];
   /** Changes a file as another program would and sends the watcher event. */
@@ -37,6 +42,7 @@ const ROOT = '/fake/DocRoot';
 const seed: FakeSeed = window.notwikSeed ?? {};
 const files = new Map(Object.entries(seed.files ?? {}));
 const dirs = new Set<string>(seed.dirs ?? []);
+const themes = new Map(Object.entries(seed.themes ?? {}));
 const parents = (path: string) => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));
 for (const path of files.keys()) parents(path).forEach((d) => dirs.add(d));
 let mtime = Date.now();
@@ -48,11 +54,13 @@ const fake: Fake = {
   dirs,
   trashed: [],
   calls: [],
+  themes,
   settings: {
     author: null,
     autosave: seed.autosave ?? { enabled: false, seconds: 2 },
     navigation: { width: 260, collapsed: false },
     tagSort: 'name',
+    theme: seed.theme ?? null,
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
   },
@@ -112,6 +120,13 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_set_navigation: (a) => { fake.settings.navigation = { width: a.width, collapsed: a.collapsed }; },
   settings_tag_sort: () => fake.settings.tagSort,
   settings_set_tag_sort: (a) => { fake.settings.tagSort = a.sort; },
+  settings_theme: () => fake.settings.theme,
+  settings_set_theme: (a) => { fake.settings.theme = a.name; },
+  themes_list: () => [...themes.keys()].sort(),
+  theme_read: (a) => themes.get(a.name) ?? fail(`${a.name}: not found`),
+  // Like the real command, an existing file is kept.
+  theme_install: (a) => { if (!themes.has(a.name)) themes.set(a.name, a.text); },
+  themes_dir_open: () => null,
   settings_doc_root: () => fake.settings.docRoot,
   settings_set_doc_root: (a) => { fake.settings.docRoot = a.path; },
   settings_tabs: () => fake.settings.tabs,

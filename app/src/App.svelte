@@ -3,6 +3,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import './theme';
+  import { startTheme, reloadTheme, chooseTheme, openThemesFolder } from './theme-files';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -84,9 +85,15 @@
     e.preventDefault();
   }
 
+  function applySettings(next: Autosave, theme: string) {
+    void saving.applySettings(next);
+    if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
+  }
+
   async function start() {
     app.defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
     app.autosave = await invoke<Autosave>('settings_autosave');
+    app.theme = await startTheme();
     navigation = await invoke<NavigationState>('settings_navigation');
     tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
@@ -194,7 +201,8 @@
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} save={(next) => void saving.applySettings(next)} cancel={() => (dialogs.settingsOpen = false)}
+  <SettingsDialog autosave={app.autosave} theme={app.theme} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
+    reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}

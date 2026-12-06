@@ -1,5 +1,6 @@
 // Czech UI strings (D15). All user-visible text lives here.
 import { LinkUpdateError, DocRootOpError, MAX_ONEDRIVE_PATH } from '@notwik/core';
+import type { ThemeWarning } from '../theme-files';
 
 export const t = {
   chooseDocRoot: 'Vybrat DocRoot…',
@@ -45,6 +46,22 @@ export const t = {
   hideNavigation: 'Skrýt navigaci',
   resizeNavigation: 'Šířka navigace',
   saving: 'Ukládání',
+  appearance: 'Vzhled',
+  theme: 'Téma',
+  openThemesFolder: 'Otevřít složku s tématy',
+  openThemesFolderHint: 'Soubory témat jsou textové: řádky „klíč = #barva“. Šablona je v souboru Light.txt.',
+  reloadThemes: 'Načíst znovu',
+  reloadThemesHint: 'Znovu přečte složku s tématy a použité téma.',
+  themeWarning: (w: ThemeWarning) => {
+    switch (w.kind) {
+      case 'no-equals': return `Řádek ${w.line}: chybí „=“`;
+      case 'unknown-key': return `Řádek ${w.line}: neznámý klíč „${w.key}“`;
+      case 'invalid-value': return `Řádek ${w.line}: „${w.key}“ nemá platnou barvu (#rgb, #rrggbb nebo #rrggbbaa)`;
+      case 'duplicate-key': return `Řádek ${w.line}: klíč „${w.key}“ je v souboru víckrát`;
+      case 'missing-file': return `Téma „${w.key}“ nebylo nalezeno, použito Light`;
+      case 'unreadable': return `Téma „${w.key}“ nelze přečíst`;
+    }
+  },
   noteIndex: 'Index poznámek',
   rebuildIndex: 'Znovu sestavit index',
   rebuildIndexHint: 'Přečte znovu všechny poznámky. Dialog se zavře bez použití ostatních změn.',
