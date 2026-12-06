@@ -22,7 +22,7 @@ it('the bundled server answers tool calls over stdio', async () => {
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bundle, root] }));
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  expect(names).toEqual(['notwik_create', 'notwik_links', 'notwik_list', 'notwik_read', 'notwik_search', 'notwik_set_properties', 'notwik_write']);
+  expect(names).toEqual(['notwik_create', 'notwik_links', 'notwik_list', 'notwik_read', 'notwik_search', 'notwik_set_properties', 'notwik_status', 'notwik_write']);
   const result = await client.callTool({ name: 'notwik_search', arguments: { query: 'needle' } });
   expect(JSON.stringify(result.content)).toContain('A.html');
   const bad = await client.callTool({ name: 'notwik_read', arguments: { path: '../x.html' } });
@@ -53,3 +53,11 @@ it('the HTTP daemon answers tool calls and refuses foreign hosts', async () => {
     child.kill();
   }
 }, 30000);
+
+it('the stdio server exits when the client goes away', async () => {
+  const child = spawn(process.execPath, [bundle, root], { stdio: ['pipe', 'ignore', 'ignore'] });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  await new Promise((r) => setTimeout(r, 500));
+  child.stdin.end();
+  await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('still running')), 5000))]);
+}, 15000);

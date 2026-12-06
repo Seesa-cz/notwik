@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NodeStorage } from '../src/node-storage';
 import { SemanticUnavailableError, type SemanticIndex } from '@notwik/core';
 import { NotwikTools } from '../src/tools';
@@ -96,22 +96,48 @@ describe('NotwikTools write', () => {
 });
 
 describe('NotwikTools semantic search', () => {
-  it('fails clearly without the service, and with it uploads changed notes and returns scored hits', async () => {
+  const fake = (calls: string[]): SemanticIndex => ({
+    available: async () => true,
+    sync: async (stamps) => { calls.push(`sync ${stamps.length}`); return { stale: stamps.map((s) => s.path), removed: 0 }; },
+    upsert: async (notes) => { calls.push(`upsert ${notes.length}`); },
+    remove: async () => {},
+    search: async (q, o) => { calls.push(`search ${q} ${o?.mode}`); return [{ path: 'A.html', title: 'Alpha', tags: [], heading: 'H', snippet: 's', score: 0.8 }]; },
+  });
+
+  it('fails clearly without the service', async () => {
     await expect(tools.search('anything', [], 'semantic')).rejects.toThrow(SemanticUnavailableError);
+  });
+
+  it('a search answers from what the service has and never uploads; the background sync does', async () => {
     const calls: string[] = [];
-    const fake: SemanticIndex = {
-      available: async () => true,
-      sync: async (stamps) => { calls.push(`sync ${stamps.length}`); return { stale: stamps.map((s) => s.path), removed: 0 }; },
-      upsert: async (notes) => { calls.push(`upsert ${notes.length}`); },
-      remove: async () => {},
-      search: async (q, o) => { calls.push(`search ${q} ${o?.mode}`); return [{ path: 'A.html', title: 'Alpha', tags: [], heading: 'H', snippet: 's', score: 0.8 }]; },
-    };
-    const semantic = new NotwikTools(new NodeStorage(root), fake);
+    const semantic = new NotwikTools(new NodeStorage(root), fake(calls));
     const hits = await semantic.search('meaning', [], 'semantic');
     expect(hits).toEqual([{ path: 'A.html', title: 'Alpha', tags: [], snippet: 'H: s', score: 0.8 }]);
-    expect(calls[0]).toMatch(/^sync \d+/);
-    expect(calls).toContain('search meaning dense');
-    expect((await semantic.search('x', [], 'hybrid')).length).toBe(1);
-    expect(calls).toContain('search x hybrid');
+    expect(calls).toEqual(['search meaning dense']);
+    await semantic.sync();
+    expect(calls.find((c) => c.startsWith('sync'))).toMatch(/^sync \d+/);
+    expect(calls.some((c) => c.startsWith('upsert'))).toBe(true);
+    expect(semantic.status().semantic).toEqual({ enabled: true, pending: 0, syncing: false, error: '' });
+    expect(semantic.indexingNote()).toBeNull();
+  });
+
+  it('reports a service that cannot be reached and retries', async () => {
+    const calls: string[] = [];
+    const down = { ...fake(calls), sync: async () => { throw new Error('connection refused'); } };
+    const semantic = new NotwikTools(new NodeStorage(root), down, { retryMs: 10_000 });
+    await semantic.sync();
+    expect(semantic.indexingNote()).toContain('connection refused');
+    semantic.stop();
+  });
+
+  it('start() syncs at once and again after a change of the DocRoot', async () => {
+    const calls: string[] = [];
+    const semantic = new NotwikTools(new NodeStorage(root), fake(calls), { debounceMs: 50 });
+    await semantic.start();
+    await vi.waitFor(() => expect(calls.filter((c) => c.startsWith('sync')).length).toBe(1), { timeout: 5000 });
+    await writeFile(join(root, 'Late.html'), note('Late', '', '<p>late</p>'));
+    await vi.waitFor(() => expect(calls.filter((c) => c.startsWith('sync')).length).toBeGreaterThan(1), { timeout: 5000 });
+    expect((await semantic.search('late')).map((h) => h.path)).toContain('Late.html');
+    semantic.stop();
   });
 });

@@ -20,10 +20,13 @@ const tokenFile = process.env.NOTWIK_SEMANTIC_TOKEN_FILE;
 const semanticToken = process.env.NOTWIK_SEMANTIC_TOKEN ?? (tokenFile ? readFileSync(tokenFile, 'utf8').trim() : '');
 const semantic = semanticToken ? new HttpSemanticIndex(process.env.NOTWIK_SEMANTIC_URL ?? 'http://127.0.0.1:7731', semanticToken) : new NullSemanticIndex();
 const tools = new NotwikTools(new NodeStorage(root), semantic);
+await tools.start();
 if (process.argv.includes('--http')) {
   const port = Number(process.env.NOTWIK_MCP_PORT ?? DEFAULT_PORT);
   await startHttp(tools, port);
   console.error(`notwik MCP on http://127.0.0.1:${port}/mcp  (DocRoot ${root})`);
 } else {
   await buildServer(tools).connect(new StdioServerTransport());
+  // The watcher would keep the process alive after the client has gone.
+  process.stdin.on('close', () => process.exit(0));
 }

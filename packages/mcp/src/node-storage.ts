@@ -1,9 +1,10 @@
 // Storage over a folder on the local disk for the headless server; the same contract as the app's LocalFsStorage (D13).
 import './dom';
+import { watch } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
-import { normalizeDocRootPath, type Storage, type StorageEntry } from '@notwik/core';
+import { normalizeDocRootPath, type Storage, type StorageChange, type StorageEntry } from '@notwik/core';
 
 export class NodeStorage implements Storage {
   readonly root: string;
@@ -73,8 +74,10 @@ export class NodeStorage implements Storage {
     await rm(this.abs(path), { recursive: true });
   }
 
-  /** The headless server reads on demand and does not watch. */
-  async watch(): Promise<() => void> {
-    return () => {};
+  /** Recursive watcher on the folder; paths are only a hint (the server re-lists), rename and create events look the same. */
+  async watch(onChange: (change: StorageChange) => void): Promise<() => void> {
+    const watcher = watch(this.root, { recursive: true }, (_event, name) => onChange({ kind: 'other', paths: name ? [String(name).split(sep).join('/')] : [] }));
+    watcher.on('error', () => {});
+    return () => watcher.close();
   }
 }

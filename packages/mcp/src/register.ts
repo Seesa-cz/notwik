@@ -27,7 +27,12 @@ export function buildServer(tools: NotwikTools): McpServer {
   server.registerTool('notwik_search', {
     description: "Search notes. mode 'fulltext' (default): every word must match, title and tags rank higher. 'semantic': by meaning; 'hybrid': meaning and words — both need the optional notwik-semantic service and return an error when it is off. Optionally limited to tags.",
     inputSchema: { query: z.string(), tags: z.array(z.string()).optional(), mode: z.enum(['fulltext', 'semantic', 'hybrid']).optional() },
-  }, ({ query, tags, mode }) => respond(() => tools.search(query, tags, mode)));
+  }, ({ query, tags, mode }) => respond(async () => ({ hits: await tools.search(query, tags, mode), indexing: tools.indexingNote() ?? undefined })));
+
+  server.registerTool('notwik_status', {
+    description: 'State of the indexes: number of notes and, for the semantic service, whether it is enabled and how many notes it still has to take over.',
+    inputSchema: {},
+  }, () => respond(async () => tools.status()));
 
   server.registerTool('notwik_links', {
     description: 'Links of a note: files it links to, notes linking to it (backlinks) and links that point to missing files.',

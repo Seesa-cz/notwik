@@ -5,10 +5,81 @@ import {
   NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
 
+interface SemanticState { pending: number; syncing: boolean; error: string }
+
 export class NotwikTools {
   private index = new NoteIndex();
 
-  constructor(private storage: Storage, private semantic: SemanticIndex = new NullSemanticIndex()) {}
+  private semanticState: SemanticState = { pending: 0, syncing: false, error: '' };
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private running = false;
+  private again = false;
+  private unwatch: (() => void) | undefined;
+
+  constructor(
+    private storage: Storage,
+    private semantic: SemanticIndex = new NullSemanticIndex(),
+    private options: { debounceMs?: number; retryMs?: number } = {},
+  ) {}
+
+  /**
+   * Keeps the indexes current in the background (D49): one sync now, then after every change of the DocRoot (debounced) and again
+   * while the semantic service is unreachable. Searches never wait for it.
+   */
+  async start(): Promise<void> {
+    this.unwatch = await this.storage.watch(() => this.syncLater());
+    this.syncLater(0);
+  }
+
+  stop(): void {
+    this.unwatch?.();
+    clearTimeout(this.timer);
+  }
+
+  private syncLater(ms = this.options.debounceMs ?? 2000): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.sync(), ms);
+  }
+
+  /** One pass at a time; a change during a pass triggers another one right after it. */
+  async sync(): Promise<void> {
+    if (this.running) {
+      this.again = true;
+      return;
+    }
+    this.running = true;
+    try {
+      await this.refresh();
+      if (await this.semantic.available()) {
+        this.semanticState.syncing = true;
+        await new SemanticSync(this.storage, this.semantic).syncAll(await this.storage.list(), (done, total) => {
+          this.semanticState.pending = total - done;
+        });
+        this.semanticState = { pending: 0, syncing: false, error: '' };
+      }
+    } catch (e) {
+      this.semanticState = { ...this.semanticState, syncing: false, error: e instanceof Error ? e.message : String(e) };
+      this.syncLater(this.options.retryMs ?? 30000);
+    } finally {
+      this.running = false;
+      if (this.again) {
+        this.again = false;
+        this.syncLater(0);
+      }
+    }
+  }
+
+  /** Index state for the agent: how many notes the semantic service still has to take over. */
+  status(): { notes: number; semantic: SemanticState & { enabled: boolean } } {
+    return { notes: this.index.notes.length, semantic: { enabled: !(this.semantic instanceof NullSemanticIndex), ...this.semanticState } };
+  }
+
+  /** A short sentence when the semantic results may miss notes that are still being indexed, else null. */
+  indexingNote(): string | null {
+    const { pending, syncing, error } = this.semanticState;
+    if (error) return `the semantic index could not be brought up to date (${error}); results may be incomplete, retrying`;
+    return syncing || pending ? `the semantic index is catching up (${pending} notes pending); results may be incomplete` : null;
+  }
 
   /** Brings the index up to date; only notes whose size or time changed are read again. */
   private async refresh(): Promise<void> {
@@ -38,14 +109,13 @@ export class NotwikTools {
 
   /**
    * `fulltext` (default) works always. `semantic` (meaning) and `hybrid` (meaning + words) need the notwik-semantic service and fail with a clear
-   * error when it is off or unreachable; the service is brought up to date with the DocRoot first (only changed notes are uploaded).
+   * error when it is off or unreachable; the service is kept up to date in the background (start), so a search answers at once, from what it already has.
    */
   async search(query: string, tags: string[] = [], mode: 'fulltext' | 'semantic' | 'hybrid' = 'fulltext'): Promise<{ path: string; title: string; tags: string[]; snippet: string; score?: number }[]> {
     if (mode === 'fulltext') {
       await this.refresh();
       return this.index.search(query, tags).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
     }
-    await new SemanticSync(this.storage, this.semantic).syncAll(await this.storage.list());
     const hits = await this.semantic.search(query, { mode: mode === 'semantic' ? 'dense' : 'hybrid', tags: tags.length ? tags : undefined, k: 20 });
     return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet, score: h.score }));
   }
