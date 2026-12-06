@@ -68,6 +68,8 @@ export const cs = {
   mcpPort: 'Port',
   mcpWriteDir: 'Složka pro zápis',
   mcpHint: 'Agent čte celou otevřenou složku; zapisovat smí jen do složky pro zápis („.“ = všude).',
+  mcpUsageLog: 'Zapisovat log využití (kdo, kdy, nástroj, dotaz, zkrácená odpověď)',
+  mcpUsageLogPath: 'Soubor logu (prázdné = ve složce logů aplikace)',
   mcpRunning: (port: number) => `Běží na http://127.0.0.1:${port}/mcp`,
   mcpState: { off: 'Vypnuto', starting: 'Spouští se…' },
   semanticByMeaning: 'Podle významu',

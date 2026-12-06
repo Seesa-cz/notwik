@@ -69,12 +69,25 @@ pub struct Mcp {
   pub enabled: bool,
   pub port: u16,
   pub write_dir: String,
+  /// Usage log of the tool calls (D52); on by default.
+  pub usage_log: bool,
+  /// Absolute path of the usage log file; empty = `mcp-usage.jsonl` in the logs folder of the app.
+  pub usage_log_path: String,
 }
 
 impl Default for Mcp {
   fn default() -> Self {
-    Mcp { enabled: false, port: crate::services::DEFAULT_MCP_PORT, write_dir: ".".into() }
+    Mcp { enabled: false, port: crate::services::DEFAULT_MCP_PORT, write_dir: ".".into(), usage_log: true, usage_log_path: String::new() }
   }
+}
+
+/// The usage log path as typed: empty or an absolute path (the server runs elsewhere than the app, so a relative path would be ambiguous).
+fn clean_usage_log_path(input: &str) -> Result<String, String> {
+  let text = input.trim();
+  if !text.is_empty() && !std::path::Path::new(text).is_absolute() {
+    return Err(format!("{input}: the usage log path must be absolute"));
+  }
+  Ok(text.to_string())
 }
 
 /// A folder inside the DocRoot as the MCP server takes it: '.' or a relative path without '..'.
@@ -259,6 +272,23 @@ mod tests {
   }
 
   #[test]
+  fn the_usage_log_path_is_empty_or_absolute() {
+    for (input, clean) in [("", ""), ("  ", ""), (" /var/log/u.jsonl ", "/var/log/u.jsonl")] {
+      assert_eq!(super::clean_usage_log_path(input).as_deref(), Ok(clean), "{input}");
+    }
+    assert!(super::clean_usage_log_path("logs/u.jsonl").is_err());
+  }
+
+  #[test]
+  fn the_usage_log_is_on_by_default_and_older_files_keep_that() {
+    let s: super::Settings = serde_json::from_str(r#"{"mcp":{"enabled":true,"port":7800}}"#).unwrap();
+    assert!(s.mcp.usage_log);
+    assert_eq!(s.mcp.usage_log_path, "");
+    let s: super::Settings = serde_json::from_str(r#"{"mcp":{"usageLog":false,"usageLogPath":"/x/u.jsonl"}}"#).unwrap();
+    assert_eq!((s.mcp.usage_log, s.mcp.usage_log_path.as_str()), (false, "/x/u.jsonl"));
+  }
+
+  #[test]
   fn semantic_and_mcp_settings_read_older_files() {
     let s: super::Settings = serde_json::from_str(r#"{"semantic":{"enabled":true,"url":"http://x","token":"t"}}"#).unwrap();
     assert!(s.semantic.enabled);
@@ -294,12 +324,13 @@ pub fn settings_mcp(app: AppHandle) -> Result<Mcp, String> {
 }
 
 #[tauri::command]
-pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: String) -> Result<(), String> {
+pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: String, usage_log: bool, usage_log_path: String) -> Result<(), String> {
   if port < 1024 || port == crate::services::SEMANTIC_PORT {
     return Err(format!("{port}: choose a port from 1024 up, other than {}", crate::services::SEMANTIC_PORT));
   }
   let write_dir = clean_write_dir(&write_dir)?;
-  update(&app, |s| s.mcp = Mcp { enabled, port, write_dir })?;
+  let usage_log_path = clean_usage_log_path(&usage_log_path)?;
+  update(&app, |s| s.mcp = Mcp { enabled, port, write_dir, usage_log, usage_log_path })?;
   crate::services::apply(&app);
   Ok(())
 }

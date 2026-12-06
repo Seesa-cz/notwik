@@ -66,6 +66,8 @@ export const en: Strings = {
   mcpPort: 'Port',
   mcpWriteDir: 'Write folder',
   mcpHint: 'An agent reads the whole open folder; it may only write below the write folder (“.” = everywhere).',
+  mcpUsageLog: 'Write a usage log (who, when, tool, query, shortened answer)',
+  mcpUsageLogPath: 'Log file (empty = in the logs folder of the app)',
   mcpRunning: (port: number) => `Running at http://127.0.0.1:${port}/mcp`,
   mcpState: { off: 'Off', starting: 'Starting…' },
   semanticByMeaning: 'By meaning',

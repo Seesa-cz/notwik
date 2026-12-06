@@ -14,7 +14,7 @@ export interface FakeSeed {
   themes?: Record<string, string>;
   theme?: string | null;
   semantic?: { enabled: boolean };
-  mcp?: { enabled: boolean; port: number; writeDir: string };
+  mcp?: { enabled: boolean; port: number; writeDir: string; usageLog?: boolean; usageLogPath?: string };
   language?: 'cs' | 'en';
   /** Remembered DocRoot; null starts without one. */
   docRoot?: string | null;
@@ -28,7 +28,7 @@ export interface Fake {
   dirs: Set<string>;
   /** Paths moved to the trash, in order. */
   trashed: string[];
-  settings: Record<string, unknown> & { semantic: { enabled: boolean }; mcp: { enabled: boolean; port: number; writeDir: string } };
+  settings: Record<string, unknown> & { semantic: { enabled: boolean }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string } };
   /** Theme files by name, as in the themes folder. */
   themes: Map<string, string>;
   /** Every invoked command, in order. */
@@ -72,7 +72,7 @@ const fake: Fake = {
     theme: seed.theme ?? null,
     language: seed.language ?? 'cs',
     semantic: seed.semantic ?? { enabled: false },
-    mcp: seed.mcp ?? { enabled: false, port: 7732, writeDir: '.' },
+    mcp: { enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', ...seed.mcp },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
   },
@@ -140,7 +140,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_semantic: () => fake.settings.semantic,
   settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled }; },
   settings_mcp: () => fake.settings.mcp,
-  settings_set_mcp: (a) => { fake.settings.mcp = { enabled: a.enabled, port: a.port, writeDir: a.writeDir }; },
+  settings_set_mcp: (a) => { fake.settings.mcp = { enabled: a.enabled, port: a.port, writeDir: a.writeDir, usageLog: a.usageLog, usageLogPath: a.usageLogPath }; },
+  mcp_usage_log_default: () => '/fake/data/logs/mcp-usage.jsonl',
   // The app starts the processes; the fake reports them as running when enabled, or as the failure the test sets.
   services_status: () => ({
     semantic: fake.settings.semantic.enabled ? (fake.serviceProblems.semantic ? { state: 'failed', detail: fake.serviceProblems.semantic } : { state: 'running', detail: '' }) : { state: 'off', detail: '' },

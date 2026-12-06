@@ -56,7 +56,9 @@ export class AppState {
   /** Optional semantic search: settings, state of the service, the "by meaning" switch of the search box and its hits. */
   semantic = $state.raw<SemanticSettings>({ enabled: false });
   /** The MCP server the app runs, and the state of both services (D51). */
-  mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.' });
+  mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '' });
+  /** Where the MCP usage log goes when the settings give no path. */
+  usageLogDefault = $state('');
   services = $state.raw<ServicesStatus>({ semantic: { state: 'off', detail: '' }, mcp: { state: 'off', detail: '' } });
   /** The language saved in the settings; the shown one (`language` in i18n) changes after a restart. */
   storedLanguage = $state<Language>('cs');

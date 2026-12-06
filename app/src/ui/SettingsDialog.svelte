@@ -4,11 +4,12 @@
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
 
-  let { autosave, theme, semantic, semanticStatus, mcp, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
+  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
     mcp: McpSettings;
+    usageLogDefault: string;
     services: ServicesStatus;
     semanticStatus: SemanticStatus;
     /** The language in the settings file (the shown one only changes after a restart). */
@@ -39,6 +40,10 @@
   let mcpPort = $state(mcp.port);
   // svelte-ignore state_referenced_locally
   let mcpWriteDir = $state(mcp.writeDir);
+  // svelte-ignore state_referenced_locally
+  let usageLog = $state(mcp.usageLog);
+  // svelte-ignore state_referenced_locally
+  let usageLogPath = $state(mcp.usageLogPath);
 
   /** What the user sees about a service: the app's own state when the process failed, else the connection state. */
   const semanticText = $derived(services.semantic.state === 'failed' && semanticOn ? services.semantic.detail : t.semanticStatus[semanticStatus]);
@@ -55,7 +60,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.' }, languageChoice); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice); }}>
     <h2>{t.settings}</h2>
     <fieldset>
       <legend>{t.saving}</legend>
@@ -97,6 +102,8 @@
       <label>{t.mcpPort} <input type="number" min="1024" max="65535" step="1" required disabled={!mcpOn} bind:value={mcpPort} /></label>
       <label>{t.mcpWriteDir} <input type="text" disabled={!mcpOn} placeholder="." bind:value={mcpWriteDir} /></label>
       <small>{t.mcpHint}</small>
+      <label><input type="checkbox" disabled={!mcpOn} bind:checked={usageLog} /> {t.mcpUsageLog}</label>
+      <label>{t.mcpUsageLogPath} <input type="text" disabled={!mcpOn || !usageLog} placeholder={usageLogDefault} bind:value={usageLogPath} /></label>
       <small class:bad={mcpOn && services.mcp.state === 'failed'} data-testid="mcp-status">{mcpText}</small>
     </fieldset>
     <fieldset>

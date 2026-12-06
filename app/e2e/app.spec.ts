@@ -381,7 +381,7 @@ test('MCP server: off by default; the settings turn it on with a port and a writ
   await dialog(page).getByLabel('Port').fill('7800');
   await dialog(page).getByLabel('Složka pro zápis').fill('Projekty');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
-  await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp)).toEqual({ enabled: true, port: 7800, writeDir: 'Projekty' });
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp)).toEqual({ enabled: true, port: 7800, writeDir: 'Projekty', usageLog: true, usageLogPath: '' });
   // MCP does not need the semantic service.
   expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: false });
   await openSettings(page);
@@ -398,6 +398,25 @@ test('MCP server: an empty write folder means the whole DocRoot, and a start tha
   await dialog(page).getByLabel('Složka pro zápis').fill('  ');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp.writeDir)).toBe('.');
+});
+
+test('MCP server: the usage log is on by default, can get its own file or be turned off, and a relative path is refused', async ({ page }) => {
+  await start(page, { ...SEED, mcp: { enabled: true, port: 7732, writeDir: '.' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  const on = dialog(page).getByRole('checkbox', { name: /log využití/ });
+  const path = dialog(page).getByLabel('Soubor logu');
+  await expect(on).toBeChecked();
+  await expect(path).toHaveAttribute('placeholder', '/fake/data/logs/mcp-usage.jsonl');
+  await path.fill('/srv/shared/notwik-usage.jsonl');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp)).toMatchObject({ usageLog: true, usageLogPath: '/srv/shared/notwik-usage.jsonl' });
+  await openSettings(page);
+  await expect(path).toHaveValue('/srv/shared/notwik-usage.jsonl');
+  await on.uncheck();
+  await expect(path).toBeDisabled();
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp.usageLog)).toBe(false);
 });
 
 test('language: English UI texts, new notes get lang="en", the setting is saved and applies after a restart', async ({ page }) => {

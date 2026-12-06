@@ -71,7 +71,8 @@ notwik/
 │   │   ├── dom.ts                    # jsdom globals (document, DOMParser, …) for the core outside a browser
 │   │   ├── node-storage.ts           # NodeStorage: Storage over a local folder (atomic writes, containment check, recursive fs.watch)
 │   │   ├── tools.ts                  # NotwikTools: list, read, search, links, create, write, setProperties, status as plain functions; start() = background index + semantic sync on DocRoot changes
-│   │   ├── register.ts               # buildServer(tools): registers the notwik_* tools on an McpServer
+│   │   ├── register.ts               # buildServer(tools, usage): registers the notwik_* tools on an McpServer; every call goes to the usage log
+│   │   ├── usage-log.ts              # UsageLog: JSONL usage log (ts, machine, client, tool, args, answer, hits), rotating (D52)
 │   │   ├── http.ts                   # Streamable-HTTP daemon on 127.0.0.1:7732 /mcp (stateless, loopback Host check), /health
 │   │   └── server.ts                 # Entry: args/env, semantic client, `--http` daemon or stdio transport
 │   └── test/                         # tools over a temp folder; the bundled server over stdio and over HTTP with the SDK clients
@@ -100,7 +101,7 @@ notwik/
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── semantic.ts               # Semantic: switch, connection from the app, status, debounced sync (retries while the service starts), "by meaning" search
-    │   ├── services.ts               # ServiceControl: MCP settings, state of both services (settings dialog)
+    │   ├── services.ts               # ServiceControl: MCP settings (incl. usage log), state of both services (settings dialog)
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
     │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
@@ -175,7 +176,7 @@ notwik/
 | `npm test` | vitest in packages/core |
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
-| `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
+| `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`, usage log in `$NOTWIK_USAGE_LOG`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |

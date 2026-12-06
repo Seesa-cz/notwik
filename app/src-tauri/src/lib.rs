@@ -109,6 +109,7 @@ pub fn run() {
       settings::settings_mcp,
       settings::settings_set_mcp,
       services::services_status,
+      services::mcp_usage_log_default,
       services::semantic_connection,
       settings::settings_set_theme,
       themes::themes_list,

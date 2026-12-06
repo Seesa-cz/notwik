@@ -11,6 +11,7 @@ use std::{
 use tauri::{AppHandle, Manager};
 
 pub const SEMANTIC_PORT: u16 = 7731;
+const USAGE_LOG: &str = "mcp-usage.jsonl";
 pub const DEFAULT_MCP_PORT: u16 = 7732;
 
 /// One service: its process, what it was started with (a different setting means a restart) and why it is not running.
@@ -176,7 +177,17 @@ fn semantic_spec(app: &AppHandle) -> Result<Spec, String> {
   Ok(Spec { key: format!("{}|{}", exe.display(), data.display()), command, log: log_file(app, "semantic.log")? })
 }
 
-fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, port: u16, write_dir: &str, semantic: bool) -> Result<Spec, String> {
+/// The usage log file the MCP server writes, None when the log is off (D52).
+fn usage_log_file(app: &AppHandle, mcp: &crate::settings::Mcp) -> Result<Option<PathBuf>, String> {
+  if !mcp.usage_log {
+    return Ok(None);
+  }
+  if mcp.usage_log_path.is_empty() { Ok(Some(log_file(app, USAGE_LOG)?)) } else { Ok(Some(PathBuf::from(&mcp.usage_log_path))) }
+}
+
+fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp, semantic: bool) -> Result<Spec, String> {
+  let (port, write_dir) = (mcp.port, mcp.write_dir.as_str());
+  let usage = usage_log_file(app, mcp)?;
   let bundle = mcp_bundle(&repo_root());
   if !bundle.exists() {
     return Err(format!("{} not found: run `npm run build -w @notwik/mcp`", bundle.display()));
@@ -184,12 +195,15 @@ fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, port: u16, write_dir: &str,
   let root = doc_root.filter(|r| Path::new(r).is_dir()).ok_or("open a folder first")?;
   let mut command = Command::new("node");
   command.arg(&bundle).arg("--http").arg(root).env("NOTWIK_MCP_PORT", port.to_string()).env("NOTWIK_WRITE_DIR", write_dir);
+  if let Some(usage) = &usage {
+    command.env("NOTWIK_USAGE_LOG", usage);
+  }
   if semantic {
     let token = token_file(app)?;
     ensure_token(&token)?;
     command.env("NOTWIK_SEMANTIC_TOKEN_FILE", &token);
   }
-  Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}"), command, log: log_file(app, "mcp.log")? })
+  Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}|{}", usage.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), command, log: log_file(app, "mcp.log")? })
 }
 
 /// The last lines of a log, for the reason a service stopped.
@@ -281,7 +295,7 @@ pub fn apply(app: &AppHandle) {
   let semantic_want = if wanted.semantic { semantic_spec(app).map(Some) } else { Ok(None) };
   reconcile(&mut services.semantic.lock().unwrap(), semantic_want, &|pid| remember(app, "semantic", pid));
   let mcp_want = if wanted.mcp.enabled {
-    mcp_spec(app, wanted.doc_root.as_deref(), wanted.mcp.port, &wanted.mcp.write_dir, wanted.semantic).map(Some)
+    mcp_spec(app, wanted.doc_root.as_deref(), &wanted.mcp, wanted.semantic).map(Some)
   } else {
     Ok(None)
   };
@@ -303,6 +317,12 @@ pub fn services_status(app: AppHandle) -> Result<ServicesStatus, String> {
   let semantic = info(&mut services.semantic.lock().unwrap(), wanted.semantic);
   let mcp = info(&mut services.mcp.lock().unwrap(), wanted.mcp.enabled);
   Ok(ServicesStatus { semantic, mcp })
+}
+
+/// Where the usage log goes when the path in the settings is empty (shown as a hint in the settings).
+#[tauri::command]
+pub fn mcp_usage_log_default(app: AppHandle) -> Result<String, String> {
+  Ok(data_dir(&app)?.join("logs").join(USAGE_LOG).display().to_string())
 }
 
 /// Where and how the app talks to the semantic service it started; None while the service is off.
