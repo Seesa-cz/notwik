@@ -64,7 +64,7 @@ test('opens the remembered DocRoot and shows its tree', async ({ page }) => {
 test('without a remembered DocRoot the user chooses one', async ({ page }) => {
   await start(page, { ...SEED, docRoot: null });
   await expect(page.getByText('Vyberte složku, ve které budou poznámky.')).toBeVisible();
-  await page.getByRole('button', { name: 'Nabídka' }).click();
+  await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Vybrat DocRoot…' }).click();
   await expect(item(page, 'Alpha')).toBeVisible();
   expect(await page.evaluate(() => window.fake!.settings.docRoot)).toBe('/fake/DocRoot');
@@ -191,7 +191,7 @@ test('settings: rebuilding the index reads every note again', async ({ page }) =
   await expect(item(page, 'Alpha')).toBeVisible();
   // Wait until the first indexing is done, then count reads made by the rebuild alone.
   await expect.poll(() => page.evaluate(() => window.fake!.calls.filter((c) => c === 'doc_root_read').length)).toBe(3);
-  await page.getByRole('button', { name: 'Nabídka' }).click();
+  await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Nastavení' }).click();
   await expect(dialog(page)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Znovu sestavit index' }).click();
@@ -201,7 +201,7 @@ test('settings: rebuilding the index reads every note again', async ({ page }) =
 
 const cssVar = (page: Page, key: string) => page.evaluate((k) => document.documentElement.style.getPropertyValue(`--nw-${k}`), key);
 async function openSettings(page: Page) {
-  await page.getByRole('button', { name: 'Nabídka' }).click();
+  await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Nastavení' }).click();
   await expect(dialog(page)).toBeVisible();
 }
@@ -362,4 +362,17 @@ test('language: Czech stays the default and new notes get lang="cs"', async ({ p
   await answer(page, 'Delta', 'Vytvořit');
   await expect(tab(page, 'Delta')).toBeVisible();
   expect(await file(page, 'Delta.html')).toContain('<html lang="cs">');
+});
+
+test('editor toolbar follows the UI language (Czech pack is our own, English is HugeRTE default)', async ({ page }) => {
+  await start(page);
+  await openNote(page, 'Alpha');
+  await expect(page.getByRole('button', { name: 'Tučně' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Odrážkový seznam' }).first()).toBeVisible();
+});
+
+test('editor toolbar is English with the English UI', async ({ page }) => {
+  await start(page, { ...SEED, language: 'en' });
+  await openNote(page, 'Alpha');
+  await expect(page.getByRole('button', { name: 'Bold' }).first()).toBeVisible();
 });

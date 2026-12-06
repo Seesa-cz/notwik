@@ -111,6 +111,7 @@ notwik/
     │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
     │   │   ├── skin.ts               # HugeRTE UI skin as a <style>, light or dark
     │   │   ├── content-theme.ts      # Theme CSS inside the editor iframe: canvas, text, links, palette classes nw-*
+    │   │   ├── lang-cs.ts            # Czech texts of the HugeRTE interface (own translation, keys = English texts)
     │   │   ├── palette-colors.ts     # Toolbar text/highlight colors limited to the palette, stored as nw-* classes
     │   │   ├── clipboard-colors.ts   # Copy/cut: palette classes → inline hex (Light variant) in the text/html flavour
     │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
@@ -206,6 +207,7 @@ notwik/
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
 | `app/src/editor/content-theme.ts` | `contentThemeCss(values)`, `paletteSwatches(kind)`, `setContentTheme(values)` (called by `applyTheme`), `followContentTheme(editor)` keep a `<style>` in every editor iframe current |
+| `app/src/editor/lang-cs.ts` | `czech` — key = English text HugeRTE asks for, value = Czech; registered with `hugerte.addI18n('cs', …)`, used when the UI language is Czech |
 | `app/src/editor/palette-colors.ts` | `paletteColorOptions()` (color menus = palette swatches), `setupPaletteColors(editor)` overrides `mceApplyTextcolor` / `mceRemoveTextcolor` to apply and clear `nw-<name>` / `nw-bg-<name>`; an old inline color of the same kind is replaced |
 | `app/src/editor/clipboard-colors.ts` | `setupClipboardColors(editor)` patches `clipboardData.setData` of copy/cut; `resolveClipboardHtml` keeps the HugeRTE mark comment |
 | `app/src/ui/PickerDialog.svelte` | Generic picker (`items`, `filter`, `key`, `label`, `detail?`, `done`); used for folders and notes |
@@ -290,5 +292,6 @@ notwik/
 | UI text | Add the key to `app/src/i18n/cs.ts` and `en.ts` (typecheck enforces both); never inline in components |
 | UI language | Add the code to `Language` / `LANGUAGES` / `STRINGS` in `i18n/index.ts`, a file like `en.ts`, an option in the settings dialog, `language()` in `settings.rs` |
 | App UI test | Test in `app/e2e/app.spec.ts`; a new `invoke` command needs a handler in `commands` of `app/e2e/app-harness.ts`, new seed data a field in `FakeSeed` |
+| Editor text in Czech | Add the English key and its translation to `app/src/editor/lang-cs.ts` (collect missing keys by wrapping `hugerte.util.I18n.translate` and opening the menu or dialog); a missing key stays English |
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |
 | Windows build | Clone repo to a Windows-local folder, `npm ci`, `npm run tauri -- build --debug --no-bundle` (do not share node_modules with WSL) |

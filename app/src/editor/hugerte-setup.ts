@@ -17,6 +17,8 @@ import { paletteColorOptions, setupPaletteColors } from './palette-colors';
 import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
+import { language } from '../i18n';
+import { czech } from './lang-cs';
 import { setupChecklist } from './checklist';
 import { claimImageContent, setupImages, type ImageOptions } from './images';
 import { setupLinks, type LinkOptions } from './links';
@@ -34,6 +36,9 @@ export interface EditorOptions {
   placeholder?: PlaceholderOptions;
 }
 
+// The interface language of the editor follows the UI language chosen at startup; English is HugeRTE's own.
+hugerte.addI18n('cs', czech);
+
 export async function createHugeRte(target: HTMLElement, options: EditorOptions = {}): Promise<Editor> {
   const {
     height = 700, paste = sanitizeBody, checklistLabel = 'Checklist',
@@ -44,6 +49,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     target,
     height,
     menubar: false,
+    language: language === 'cs' ? 'cs' : 'en',
     // Keep every button visible; the default hides the overflow behind a '…' button.
     toolbar_mode: 'wrap',
     plugins: 'table lists link image code',

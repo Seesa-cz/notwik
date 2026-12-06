@@ -2,10 +2,14 @@
 import { canonical, diffHtml, joinNote, sanitizeBody, splitNote } from '@notwik/core';
 import pasteFragment from '../../packages/core/test/fixtures/paste-fragment.html?raw';
 import sample from '../../packages/core/test/fixtures/sample-note.html?raw';
+import { setLanguage } from '../src/i18n';
 import { createHugeRte, selectTextIn } from '../src/editor/hugerte-setup';
 import { insertLink } from '../src/editor/links';
 import { NoteEditor } from '../src/editor/note-editor';
 import { applyTheme, darkTheme } from '../src/theme';
+
+// The editor tests look for the English toolbar texts.
+setLanguage('en');
 
 // Served by the test through request routing.
 const note = new NoteEditor(() => {}, 'https://docroot.test/');
