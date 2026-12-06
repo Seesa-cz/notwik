@@ -11,7 +11,7 @@ notwik/
 │   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
-├── run.sh                            # Linux: npm ci when needed, rebuild the MCP bundle when stale, MCP daemon (start/stop/status/serve/mcp), then tauri dev
+├── run.sh                            # Linux: npm ci when needed, rebuild the MCP bundle when stale, then tauri dev (the app starts the services, D51)
 ├── run.cmd                           # Windows: pull the %LOCALAPPDATA%\notwik-win clone, npm ci when needed, tauri dev
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
 ├── scripts/
@@ -175,12 +175,11 @@ notwik/
 | `npm test` | vitest in packages/core |
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
-| `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | Headless MCP server: stdio, or with `--http` a daemon on 127.0.0.1:`$NOTWIK_MCP_PORT` (7732), `claude mcp add --transport http notwik http://127.0.0.1:7732/mcp`; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
+| `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
-| `./run.sh [gui]` (Linux) | Prepares (`npm ci` only if `node_modules` is missing or older than the lock file; rebuilds `dist/notwik-mcp.mjs` when core/mcp sources are newer), starts the MCP daemon if it is not running (restarts it after a rebuild; DocRoot = argument, `$NOTWIK_DOCROOT` or the one last opened in the GUI), then `tauri dev` |
-| `./run.sh start [DocRoot]` / `stop` / `status` / `serve [DocRoot]` / `mcp [DocRoot]` | Daemon in the background (pid file and log in `~/.local/state/notwik/`) / stop / state / daemon in the foreground / stdio server |
+| `./run.sh` (Linux) | `npm ci` only if `node_modules` is missing or older than the lock file; rebuilds `dist/notwik-mcp.mjs` when core/mcp sources are newer; hints when the semantic venv is missing; then `tauri dev`. Semantic search and the MCP server are started by the app from its Settings |
 | `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, `git pull --ff-only`, `npm ci` only if `node_modules` is missing or the lock file changed |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
 | `npm run import:obsidian -- <vault> <docRoot> <folder>... [--exclude=<folder>]...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
