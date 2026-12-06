@@ -1,13 +1,15 @@
 <!-- Application settings, one group per area; changes apply with Apply, actions (index rebuild) run at once. -->
 <script lang="ts">
-  import type { Autosave } from './types';
+  import type { Autosave, SemanticSettings, SemanticStatus } from './types';
   import type { ThemeState } from '../theme-files';
   import { t } from '../i18n/cs';
 
-  let { autosave, theme, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
+  let { autosave, theme, semantic, semanticStatus, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
     autosave: Autosave;
     theme: ThemeState;
-    save: (next: Autosave, theme: string) => void;
+    semantic: SemanticSettings;
+    semanticStatus: SemanticStatus;
+    save: (next: Autosave, theme: string, semantic: SemanticSettings) => void;
     cancel: () => void;
     /** Re-reads the themes folder and the applied theme; the dialog stays open. */
     reloadThemes: () => void;
@@ -23,6 +25,12 @@
   let seconds = $state(autosave.seconds);
   // svelte-ignore state_referenced_locally
   let themeName = $state(theme.name);
+  // svelte-ignore state_referenced_locally
+  let semanticOn = $state(semantic.enabled);
+  // svelte-ignore state_referenced_locally
+  let semanticUrl = $state(semantic.url);
+  // svelte-ignore state_referenced_locally
+  let semanticToken = $state(semantic.token);
 
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
@@ -31,7 +39,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, url: semanticUrl.trim(), token: semanticToken.trim() }); }}>
     <h2>{t.settings}</h2>
     <fieldset>
       <legend>{t.saving}</legend>
@@ -54,6 +62,13 @@
       {/if}
     </fieldset>
     <fieldset>
+      <legend>{t.semanticSearch}</legend>
+      <label><input type="checkbox" bind:checked={semanticOn} /> {t.semanticEnabled}</label>
+      <label>{t.semanticUrl} <input type="url" disabled={!semanticOn} bind:value={semanticUrl} /></label>
+      <label>{t.semanticToken} <input type="password" autocomplete="off" disabled={!semanticOn} bind:value={semanticToken} /></label>
+      <small class:bad={semanticStatus === 'unreachable'} data-testid="semantic-status">{t.semanticStatus[semanticStatus]}</small>
+    </fieldset>
+    <fieldset>
       <legend>{t.noteIndex}</legend>
       <button type="button" title={t.rebuildIndexHint} disabled={!rebuildIndex} onclick={() => rebuildIndex?.()}>{t.rebuildIndex}</button>
     </fieldset>
@@ -71,6 +86,10 @@
   input[type='number'] { width: 70px; font: inherit; }
   select { font: inherit; }
   .row { display: flex; gap: 8px; }
+  input[type='url'], input[type='password'] { font: inherit; width: 100%; box-sizing: border-box; }
+  fieldset label { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
+  fieldset label:has(input[type='checkbox']) { flex-direction: row; gap: 6px; }
+  small.bad { color: var(--nw-error); }
   .warnings { margin: 0; padding-left: 18px; color: var(--nw-error); font-size: 13px; max-height: 110px; overflow: auto; }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

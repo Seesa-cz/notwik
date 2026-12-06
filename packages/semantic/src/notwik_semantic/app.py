@@ -7,6 +7,8 @@ from typing import Callable
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -57,7 +59,12 @@ def create_app(service: Service, token: str, model_name: str, ready: Callable[[]
             lambda d: {"hits": service.search(d.get("query", ""), d.get("k", 10), d.get("mode", "hybrid"), d.get("tags"), d.get("folder"))}, True,
         ), methods=["POST"]),
     ]
-    return Starlette(routes=routes)
+    # The app's webview calls the service directly: Tauri on Linux/macOS (tauri://localhost), Windows (http://tauri.localhost) and the dev server.
+    cors = Middleware(
+        CORSMiddleware, allow_origins=["tauri://localhost", "http://tauri.localhost", "http://localhost:5180"],
+        allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"],
+    )
+    return Starlette(routes=routes, middleware=[cors])
 
 
 def warm_up(service: Service, flag: threading.Event) -> None:

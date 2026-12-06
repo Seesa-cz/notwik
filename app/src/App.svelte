@@ -22,6 +22,7 @@
   import { Menus } from './menus';
   import { Queue } from './queue';
   import { Saving } from './saving';
+  import { Semantic } from './semantic';
   import { Tabs } from './tabs';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -35,7 +36,7 @@
   import TagDialog from './ui/TagDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
-  import type { Autosave, NavigationState, TagSort } from './ui/types';
+  import type { Autosave, NavigationState, SemanticSettings, TagSort } from './ui/types';
   import TreePanel from './ui/TreePanel.svelte';
 
   const app = new AppState();
@@ -44,6 +45,17 @@
   const tabs: Tabs = new Tabs(app, queue, { releaseCurrent: () => saving.releaseCurrent(), leave: (which) => saving.leave(which) }, convertFileSrc('', 'docroot'));
   const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
   const docRoot = new DocRoot(app, queue, tabs, saving);
+  const semantic = new Semantic(app);
+  docRoot.onRefreshed = semantic.syncSoon;
+
+  // Searching by meaning asks the service shortly after typing stops.
+  $effect(() => {
+    const query = app.query.trim();
+    void app.tagFilter;
+    if (!app.semantic.enabled || !app.semanticMode || !query) { app.semanticHits = null; return; }
+    const timer = setTimeout(() => void semantic.search(query).then((hits) => (app.semanticHits = hits)), 300);
+    return () => clearTimeout(timer);
+  });
   const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
   const editors = new Editors(app, dialogs, queue, tabs, saving, docRoot, { onKey: (e) => onKey(e), focusSearch: () => focusSearch() });
   const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote);
@@ -85,8 +97,9 @@
     e.preventDefault();
   }
 
-  function applySettings(next: Autosave, theme: string) {
+  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings) {
     void saving.applySettings(next);
+    void semantic.apply(semanticSettings).catch(app.report);
     if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
   }
 
@@ -94,6 +107,7 @@
     app.defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
     app.autosave = await invoke<Autosave>('settings_autosave');
     app.theme = await startTheme();
+    await semantic.load();
     navigation = await invoke<NavigationState>('settings_navigation');
     tagSort = await invoke<TagSort>('settings_tag_sort');
     const remembered = await invoke<string | null>('settings_doc_root');
@@ -137,7 +151,7 @@
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => treePanel?.dragOutside()}>
     {#if app.docRoot}
-      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} tags={app.allTags} indexing={app.indexing} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
+      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} bind:byMeaning={app.semanticMode} semanticAvailable={app.semantic.enabled} tags={app.allTags} indexing={app.indexing} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
@@ -201,7 +215,7 @@
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} theme={app.theme} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
+  <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}

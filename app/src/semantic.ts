@@ -1,0 +1,77 @@
+// Optional semantic search (D44): keeps the notwik-semantic service in step with the DocRoot and answers "by meaning" searches.
+import { invoke } from '@tauri-apps/api/core';
+import { HttpSemanticIndex, NullSemanticIndex, SemanticSync, type SearchHit, type SemanticIndex } from '@notwik/core';
+import type { AppState } from './app-state.svelte';
+import type { SemanticSettings } from './ui/types';
+
+const SYNC_DELAY_MS = 2000;
+
+export class Semantic {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private running = false;
+  private again = false;
+
+  constructor(private readonly app: AppState) {}
+
+  private index(): SemanticIndex {
+    const { enabled, url, token } = this.app.semantic;
+    return enabled && token ? new HttpSemanticIndex(url, token) : new NullSemanticIndex();
+  }
+
+  /** Reads the saved settings at startup. */
+  load = async () => {
+    this.app.semantic = await invoke<SemanticSettings>('settings_semantic');
+    this.syncSoon();
+  };
+
+  /** Saves new settings and starts a sync when the service is on. */
+  apply = async (next: SemanticSettings) => {
+    await invoke('settings_set_semantic', { ...next });
+    this.app.semantic = next;
+    this.app.semanticMode &&= next.enabled;
+    this.syncSoon();
+  };
+
+  /** After the index changed: uploads changed notes once things have been quiet for a moment. */
+  syncSoon = () => {
+    clearTimeout(this.timer);
+    if (!this.app.semantic.enabled) {
+      this.app.semanticStatus = 'off';
+      return;
+    }
+    this.timer = setTimeout(() => void this.run(), SYNC_DELAY_MS);
+  };
+
+  private async run(): Promise<void> {
+    const app = this.app;
+    if (this.running) { this.again = true; return; }
+    this.running = true;
+    try {
+      app.semanticStatus = 'connecting';
+      const index = this.index();
+      if (!app.storage || !(await index.available())) {
+        app.semanticStatus = 'unreachable';
+        return;
+      }
+      app.semanticStatus = 'indexing';
+      await new SemanticSync(app.storage, index).syncAll(app.entries);
+      app.semanticStatus = 'ready';
+    } catch {
+      app.semanticStatus = 'unreachable';
+    } finally {
+      this.running = false;
+      if (this.again) { this.again = false; this.syncSoon(); }
+    }
+  }
+
+  /** Notes closest in meaning to the query; an unreachable service gives no hits and sets the status. */
+  search = async (query: string): Promise<SearchHit[]> => {
+    try {
+      const hits = await this.index().search(query, { k: 20, tags: this.app.tagFilter.length ? this.app.tagFilter : undefined });
+      return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet }));
+    } catch {
+      this.app.semanticStatus = 'unreachable';
+      return [];
+    }
+  };
+}

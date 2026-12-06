@@ -20,6 +20,12 @@ export {
 } from './links';
 export { addAsset, imageTypeOfName, isRasterType, localizeImages, unlocalizeImages } from './assets';
 export { htmlFormat, noteFormats, formatFor, type NoteFormat, type NoteInfo, type NewNoteOptions } from './note-format';
+export { chunkBody, CHUNK_SIZE, type Chunk } from './chunks';
+export {
+  NullSemanticIndex, HttpSemanticIndex, SemanticUnavailableError,
+  type SemanticIndex, type SemanticNote, type SemanticHit, type SemanticMode, type SemanticSearchOptions,
+} from './semantic';
+export { SemanticSync, stampOf } from './semantic-sync';
 export { NoteIndex } from './note-index';
 export { inlinePaletteColors, normalizeColors, nearestPaletteName, parseCssColor, type PaletteColors, type ColorChange, type ColorNormalization } from './color-classes';
 export { checkHtmlProfile, type ProfileIssue, type ProfileResult } from './html-profile';

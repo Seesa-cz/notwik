@@ -10,6 +10,9 @@ export type UnsavedChoice = 'save' | 'discard' | 'cancel';
 export interface UnsavedQuestion { files: string[]; saveLabel: string; canDiscard: boolean; done: (choice: UnsavedChoice) => void }
 
 export interface Autosave { enabled: boolean; seconds: number }
+/** Optional semantic search service (notwik-semantic): address and the token from its data folder. */
+export interface SemanticSettings { enabled: boolean; url: string; token: string }
+export type SemanticStatus = 'off' | 'connecting' | 'indexing' | 'ready' | 'unreachable';
 
 export type TagSort = 'name' | 'count';
 

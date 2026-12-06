@@ -37,6 +37,9 @@ notwik/
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
 │       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
 │       │   ├── palette.ts            # Palette names, block aliases and the Light palette values (source of the Light theme keys, D43)
+│       │   ├── chunks.ts             # chunkBody: note body → chunks for semantic search (h1–h3 sections, 1200 chars)
+│       │   ├── semantic.ts           # SemanticIndex interface, NullSemanticIndex, HttpSemanticIndex (sidecar client)
+│       │   ├── semantic-sync.ts      # SemanticSync: full sync with stale-only upload, single note upsert/remove
 │       │   ├── html-profile.ts       # checkHtmlProfile: sanitize + colors to classes + warnings against the HTML profile
 │       │   ├── color-classes.ts      # Inline colors of HTML → palette classes (OKLCH nearest name), drops body colors
 │       │   ├── search.ts             # Fulltext and tag search, note picker search
@@ -48,6 +51,8 @@ notwik/
 │           ├── paths.test.ts         # path normalization, name validation, file names from titles
 │           ├── sanitize.test.ts      # active content removed, foreign HTML/SVG kept
 │           ├── normalize.test.ts     # canonicalization and diff
+│           ├── chunks.test.ts        # sections, paragraphs, long text splitting
+│           ├── semantic.test.ts      # SemanticSync with a fake service, HTTP client errors, null index
 │           ├── html-profile.test.ts  # profile validation, autofix and warnings
 │           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
@@ -91,6 +96,7 @@ notwik/
     │   ├── App.svelte                # Main window: wires the window modules; note bar, banners, dialogs, window keys, startup
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
+    │   ├── semantic.ts               # Semantic: settings, status, debounced sync after index refresh, "by meaning" search
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
     │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
@@ -189,6 +195,10 @@ notwik/
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
 | `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red), `lightPaletteColors`, `paletteThemeEntries` |
+| `packages/core/src/chunks.ts` | `chunkBody(body, size?)` → `{ heading, text }[]`; `NoteFormat.chunks(content)` uses it |
+| `packages/core/src/semantic.ts` | `SemanticIndex` (`available`, `sync`, `upsert`, `remove`, `search`), `NullSemanticIndex`, `HttpSemanticIndex(url, token, fetch?)`, `SemanticUnavailableError` |
+| `packages/core/src/semantic-sync.ts` | `SemanticSync(storage, index)`: `syncAll(entries, progress?)`, `upsert(entry)`, `remove(paths)` |
+| `app/src/semantic.ts` | `Semantic`: `load`, `apply(settings)`, `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
 | `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
@@ -253,11 +263,12 @@ notwik/
 | `@notwik/core` meta | `readTitle(prefix)`, `setTitle(prefix, title)`, `readTags(prefix)`, `setTags(prefix, tags)`, `parseTags(s)`, `newNoteDocument(title, tags?, lang?, properties?)`, `readMeta(prefix, name)`, `setMeta(prefix, name, value)`, `readProperties(prefix)`, `isoTimestamp(date)`, `escapeText(s)`, `escapeAttr(s)` |
 | `@notwik/core` paths | `normalizeDocRootPath`, `joinDocRootPath`, `dirname`, `basename`, `invalidNameReason`, `invalidPathReason(path, docRootOnDrive?)`, `fileStemFromTitle`, `noteFileName`, `uniqueName`, `childNames`, `isNotePath`, `noteStem`, `assetsDirFor`, `remapPath` |
 | Sidecar HTTP | `GET /health`, `POST /v1/sync {notes:[{path,stamp}]} → {stale, removed}`, `/v1/upsert {notes:[{path,stamp,title,tags,chunks:[{heading,text}]}]}`, `/v1/remove {paths}`, `/v1/search {query,k?,mode?,tags?,folder?} → {hits}`; `Authorization: Bearer <token>` |
-| MCP tools | `notwik_list({dir?})`, `notwik_read({path})`, `notwik_search({query, tags?})`, `notwik_links({path})`, `notwik_create({title, dir?, body?, tags?, author?})`, `notwik_write({path, body})`, `notwik_set_properties({path, title?, tags?, status?, author?})` — writes return the profile issues; JSON text results, errors as `isError` |
+| MCP tools | `notwik_list({dir?})`, `notwik_read({path})`, `notwik_search({query, tags?, mode?: fulltext|semantic|hybrid})`, `notwik_links({path})`, `notwik_create({title, dir?, body?, tags?, author?})`, `notwik_write({path, body})`, `notwik_set_properties({path, title?, tags?, status?, author?})` — writes return the profile issues; JSON text results, errors as `isError` |
 | `Storage` | `root?` (DocRoot location on disk, for the path length), `list()`, `readText(p)`, `writeText(p, s)`, `writeBinary(p, bytes)`, `mkdir(p)`, `rename(a, b)`, `remove(p)`, `watch(cb) → unsubscribe` |
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `renameProblem(entries, path, kind, name, root?): DocRootOpError or null`, `assertPathLength(root, ...paths)` (throws `DocRootOpError` 'too-long'), `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries, progress?(done, total))`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
+| Semantic settings | `settings_semantic() -> {enabled, url, token}`, `settings_set_semantic(enabled, url, token)`; MCP env `NOTWIK_SEMANTIC_TOKEN` / `NOTWIK_SEMANTIC_TOKEN_FILE`, `NOTWIK_SEMANTIC_URL` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)` |

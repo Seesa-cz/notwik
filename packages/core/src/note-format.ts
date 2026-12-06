@@ -4,6 +4,7 @@ import { findAnchors, findImages, resolveHref } from './links';
 import { isoTimestamp, newNoteDocument, readProperties, readTags, readTitle, type NoteProperties } from './meta';
 import { splitNote } from './note';
 import { isNotePath, noteStem } from './paths';
+import { chunkBody, type Chunk } from './chunks';
 import { bodyText } from './search';
 
 /** What a format reads from a note file. */
@@ -32,6 +33,8 @@ export interface NoteFormat {
   handles(path: string): boolean;
   /** Reads a note file; `path` is the DocRoot path (links are resolved against it). */
   read(path: string, content: string): NoteInfo;
+  /** Text chunks for semantic search. */
+  chunks(content: string): Chunk[];
   /** The content of a new note file. */
   newDocument(title: string, options?: NewNoteOptions): string;
 }
@@ -54,6 +57,7 @@ export const htmlFormat: NoteFormat = {
       images: findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []),
     };
   },
+  chunks: (content) => chunkBody(splitNote(content).body),
   newDocument(title, { tags = [], lang = 'cs', author = '', now = new Date() } = {}) {
     return newNoteDocument(title, tags, lang, { author, created: isoTimestamp(now) });
   },

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NodeStorage } from '../src/node-storage';
+import { SemanticUnavailableError, type SemanticIndex } from '@notwik/core';
 import { NotwikTools } from '../src/tools';
 
 const note = (title: string, tags: string, body: string) =>
@@ -91,5 +92,26 @@ describe('NotwikTools write', () => {
     expect([note.title, note.tags, note.properties.status]).toEqual(['Alpha 2', ['z'], 'done']);
     await expect(tools.write('nope.html', '<p>x</p>')).rejects.toThrow();
     await expect(tools.setProperties('../x.html', {})).rejects.toThrow();
+  });
+});
+
+describe('NotwikTools semantic search', () => {
+  it('fails clearly without the service, and with it uploads changed notes and returns scored hits', async () => {
+    await expect(tools.search('anything', [], 'semantic')).rejects.toThrow(SemanticUnavailableError);
+    const calls: string[] = [];
+    const fake: SemanticIndex = {
+      available: async () => true,
+      sync: async (stamps) => { calls.push(`sync ${stamps.length}`); return { stale: stamps.map((s) => s.path), removed: 0 }; },
+      upsert: async (notes) => { calls.push(`upsert ${notes.length}`); },
+      remove: async () => {},
+      search: async (q, o) => { calls.push(`search ${q} ${o?.mode}`); return [{ path: 'A.html', title: 'Alpha', tags: [], heading: 'H', snippet: 's', score: 0.8 }]; },
+    };
+    const semantic = new NotwikTools(new NodeStorage(root), fake);
+    const hits = await semantic.search('meaning', [], 'semantic');
+    expect(hits).toEqual([{ path: 'A.html', title: 'Alpha', tags: [], snippet: 'H: s', score: 0.8 }]);
+    expect(calls[0]).toMatch(/^sync \d+/);
+    expect(calls).toContain('search meaning dense');
+    expect((await semantic.search('x', [], 'hybrid')).length).toBe(1);
+    expect(calls).toContain('search x hybrid');
   });
 });

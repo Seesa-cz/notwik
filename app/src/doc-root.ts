@@ -15,6 +15,8 @@ export class DocRoot {
   private unwatch: (() => void) | null = null;
   private indexTimer: ReturnType<typeof setTimeout> | undefined;
   private changeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Called after every refresh of the listing and index (the semantic service syncs then). */
+  onRefreshed: () => void = () => {};
 
   constructor(
     private readonly app: AppState,
@@ -46,6 +48,7 @@ export class DocRoot {
     if (kept.length !== app.tagFilter.length) app.tagFilter = kept;
     app.indexVersion++;
     if (app.selected && !app.entries.some((e) => e.path === app.selected!.path)) app.selected = null;
+    this.onRefreshed();
   };
 
   private saveIndexLater() {

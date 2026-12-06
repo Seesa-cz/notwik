@@ -276,3 +276,62 @@ test('theme: Paper is installed and applies its warm background with the light t
   expect(await cssVar(page, 'background')).toBe('#e4dcc8');
   expect(await skin(page)).toBe('light');
 });
+
+/** A fake notwik-semantic service answering at the default address. */
+async function fakeSemantic(page: Page) {
+  const seen = { upserts: [] as string[], searches: [] as string[], auth: new Set<string>() };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST' };
+  await page.route('http://127.0.0.1:7731/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    seen.auth.add(request.headers().authorization ?? '');
+    const url = new URL(request.url()).pathname;
+    const body = request.postDataJSON() ?? {};
+    const json = (data: unknown) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) });
+    if (url === '/health') return json({ ok: true, ready: true });
+    if (url === '/v1/sync') return json({ stale: body.notes.map((n: { path: string }) => n.path), removed: 0 });
+    if (url === '/v1/upsert') { seen.upserts.push(...body.notes.map((n: { path: string }) => n.path)); return json({ upserted: body.notes.length, chunks: body.notes.length }); }
+    if (url === '/v1/search') { seen.searches.push(body.query); return json({ hits: [{ path: 'Projekty/Beta.html', title: 'Beta', tags: [], heading: '', snippet: 'close in meaning', score: 0.9 }] }); }
+    return route.fulfill({ status: 404, headers: cors, body: '{}' });
+  });
+  return seen;
+}
+
+test('semantic search: notes are uploaded and the "by meaning" switch shows the service hits', async ({ page }) => {
+  const seen = await fakeSemantic(page);
+  await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect.poll(() => seen.upserts.sort(), { timeout: 8000 }).toEqual(['Alpha.html', 'Projekty/Beta.html', 'Projekty/Gamma.html']);
+  expect([...seen.auth]).toEqual(['Bearer tok']);
+  await page.getByRole('checkbox', { name: 'Podle významu' }).check();
+  await page.getByRole('searchbox').fill('fruit that is yellow');
+  const results = page.locator('.results');
+  await expect(results.getByText('close in meaning')).toBeVisible();
+  await expect(results.getByRole('button')).toHaveCount(1);
+  expect(seen.searches).toEqual(['fruit that is yellow']);
+});
+
+test('semantic search: off by default; the settings dialog turns it on and saves it', async ({ page }) => {
+  const seen = await fakeSemantic(page);
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Podle významu' })).toHaveCount(0);
+  expect(seen.upserts).toEqual([]);
+  await openSettings(page);
+  await expect(dialog(page).getByTestId('semantic-status')).toHaveText('Vypnuto');
+  await dialog(page).getByRole('checkbox', { name: /Hledat také podle významu/ }).check();
+  await dialog(page).getByLabel(/Token/).fill('secret');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true, url: 'http://127.0.0.1:7731', token: 'secret' });
+  await expect.poll(() => seen.upserts.length, { timeout: 8000 }).toBe(3);
+  await expect(page.getByRole('checkbox', { name: 'Podle významu' })).toBeVisible();
+  await openSettings(page);
+  await expect(dialog(page).getByTestId('semantic-status')).toHaveText('Připraveno');
+});
+
+test('semantic search: an unreachable service is reported in the settings', async ({ page }) => {
+  await page.route('http://127.0.0.1:7731/**', (route) => route.abort());
+  await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect.poll(async () => { await openSettings(page); const text = await dialog(page).getByTestId('semantic-status').textContent(); await dialog(page).getByRole('button', { name: 'Zrušit' }).click(); return text; }, { timeout: 10000 }).toContain('Služba není dostupná');
+});

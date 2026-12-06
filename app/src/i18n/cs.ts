@@ -62,6 +62,18 @@ export const t = {
       case 'unreadable': return `Téma „${w.key}“ nelze přečíst`;
     }
   },
+  semanticSearch: 'Sémantické hledání',
+  semanticEnabled: 'Hledat také podle významu (služba notwik-semantic)',
+  semanticUrl: 'Adresa služby',
+  semanticToken: 'Token (soubor token ve složce dat služby)',
+  semanticByMeaning: 'Podle významu',
+  semanticStatus: {
+    off: 'Vypnuto',
+    connecting: 'Připojování…',
+    indexing: 'Indexování…',
+    ready: 'Připraveno',
+    unreachable: 'Služba není dostupná, zkontrolujte adresu, token a zda běží',
+  },
   noteIndex: 'Index poznámek',
   rebuildIndex: 'Znovu sestavit index',
   rebuildIndexHint: 'Přečte znovu všechny poznámky. Dialog se zavře bez použití ostatních změn.',

@@ -19,6 +19,9 @@ struct Settings {
   tag_sort: Option<String>,
   /// Name of the chosen theme file in `themes/`; none means the built-in Light.
   theme: Option<String>,
+  /// Optional semantic search service (notwik-semantic).
+  #[serde(default)]
+  semantic: Semantic,
 }
 
 fn tag_sort(stored: Option<&str>) -> &'static str {
@@ -41,6 +44,19 @@ impl Default for Navigation {
 impl Navigation {
   fn new(width: u32, collapsed: bool) -> Self {
     Navigation { width: width.clamp(200, 600), collapsed }
+  }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Semantic {
+  enabled: bool,
+  url: String,
+  token: String,
+}
+
+impl Default for Semantic {
+  fn default() -> Self {
+    Semantic { enabled: false, url: "http://127.0.0.1:7731".into(), token: String::new() }
   }
 }
 
@@ -206,4 +222,14 @@ mod tests {
     let s: super::Settings = serde_json::from_str(r#"{"tabs":{"/x":{"tabs":["a.html"],"active":null}}}"#).unwrap();
     assert_eq!((s.tabs["/x"].tabs.len(), s.tabs["/x"].side.as_deref()), (1, None));
   }
+}
+
+#[tauri::command]
+pub fn settings_semantic(app: AppHandle) -> Result<Semantic, String> {
+  Ok(load(&app)?.semantic)
+}
+
+#[tauri::command]
+pub fn settings_set_semantic(app: AppHandle, enabled: bool, url: String, token: String) -> Result<(), String> {
+  update(&app, |s| s.semantic = Semantic { enabled, url: url.trim().to_string(), token: token.trim().to_string() })
 }

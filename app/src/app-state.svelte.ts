@@ -8,7 +8,7 @@ import { lockScroll } from './editor/scroll-lock';
 import { errorText } from './i18n/cs';
 import type { LocalFsStorage } from './storage/local-fs';
 import type { Tab } from './tab';
-import type { Autosave, TabView } from './ui/types';
+import type { Autosave, SemanticSettings, SemanticStatus, TabView } from './ui/types';
 import { BUILT_IN_THEME, type ThemeState } from './theme-files';
 
 export class AppState {
@@ -53,8 +53,14 @@ export class AppState {
   indexing = $state.raw<{ done: number; total: number } | null>(null);
   /** Bumped when the index changes, so that the results are recomputed. */
   indexVersion = $state(0);
+  /** Optional semantic search: settings, state of the service, the "by meaning" switch of the search box and its hits. */
+  semantic = $state.raw<SemanticSettings>({ enabled: false, url: 'http://127.0.0.1:7731', token: '' });
+  semanticStatus = $state<SemanticStatus>('off');
+  semanticMode = $state(false);
+  semanticHits = $state.raw<SearchHit[] | null>(null);
   results = $derived.by<SearchHit[] | null>(() => {
     void this.indexVersion;
+    if (this.semantic.enabled && this.semanticMode && this.query.trim()) return this.semanticHits ?? [];
     return this.query.trim() || this.tagFilter.length ? this.noteIndex.search(this.query, this.tagFilter) : null;
   });
   // Each of these walks the whole index, so they follow the shown note and the index, not every edit.

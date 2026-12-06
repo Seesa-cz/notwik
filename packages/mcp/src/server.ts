@@ -1,6 +1,8 @@
 // Headless notwik MCP server (stdio): the notwik_* tools over a DocRoot folder, no GUI needed (D44).
 // Usage: node notwik-mcp.mjs <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>)
 import './dom';
+import { readFileSync } from 'node:fs';
+import { HttpSemanticIndex, NullSemanticIndex } from '@notwik/core';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -13,7 +15,11 @@ if (!root) {
   process.exit(2);
 }
 
-const tools = new NotwikTools(new NodeStorage(root));
+// Semantic search is on when a token is given (NOTWIK_SEMANTIC_TOKEN or NOTWIK_SEMANTIC_TOKEN_FILE); the service URL defaults to the sidecar's.
+const tokenFile = process.env.NOTWIK_SEMANTIC_TOKEN_FILE;
+const semanticToken = process.env.NOTWIK_SEMANTIC_TOKEN ?? (tokenFile ? readFileSync(tokenFile, 'utf8').trim() : '');
+const semantic = semanticToken ? new HttpSemanticIndex(process.env.NOTWIK_SEMANTIC_URL ?? 'http://127.0.0.1:7731', semanticToken) : new NullSemanticIndex();
+const tools = new NotwikTools(new NodeStorage(root), semantic);
 const server = new McpServer({ name: 'notwik', version: '0.1.0' });
 
 /** Runs a tool and returns its result as JSON text; an error becomes a tool error the agent can read. */
@@ -36,9 +42,9 @@ server.registerTool('notwik_read', {
 }, ({ path }) => respond(() => tools.read(path)));
 
 server.registerTool('notwik_search', {
-  description: 'Fulltext search over notes (every word must match; title and tags rank higher), optionally limited to tags.',
-  inputSchema: { query: z.string(), tags: z.array(z.string()).optional() },
-}, ({ query, tags }) => respond(() => tools.search(query, tags)));
+  description: "Search notes. mode 'fulltext' (default): every word must match, title and tags rank higher. 'semantic': by meaning; 'hybrid': meaning and words — both need the optional notwik-semantic service and return an error when it is off. Optionally limited to tags.",
+  inputSchema: { query: z.string(), tags: z.array(z.string()).optional(), mode: z.enum(['fulltext', 'semantic', 'hybrid']).optional() },
+}, ({ query, tags, mode }) => respond(() => tools.search(query, tags, mode)));
 
 server.registerTool('notwik_links', {
   description: 'Links of a note: files it links to, notes linking to it (backlinks) and links that point to missing files.',

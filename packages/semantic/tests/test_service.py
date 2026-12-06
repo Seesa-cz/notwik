@@ -106,3 +106,11 @@ def test_http_auth_health_and_roundtrip(service):
     assert client.post("/v1/remove", json={"paths": ["a.html"]}, headers=auth).json() == {"removed": 1}
     assert client.post("/v1/search", json={"query": ""}, headers=auth).status_code == 400
     assert client.post("/v1/upsert", content=b"not json", headers=auth).status_code == 400
+
+
+def test_http_cors_preflight_for_the_app_origin(service):
+    client = TestClient(create_app(service, "secret", "fake"))
+    r = client.options("/v1/search", headers={"Origin": "tauri://localhost", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type"})
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "tauri://localhost"
+    assert client.options("/v1/search", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "POST"}).headers.get("access-control-allow-origin") is None

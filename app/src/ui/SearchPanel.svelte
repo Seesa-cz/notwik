@@ -4,9 +4,12 @@
   import type { Snippet } from 'svelte';
   import { t } from '../i18n/cs';
 
-  let { query = $bindable(), selected = $bindable(), tags, indexing, results, openPath, open, actions, chooseTags }: {
+  let { query = $bindable(), selected = $bindable(), byMeaning = $bindable(), semanticAvailable, tags, indexing, results, openPath, open, actions, chooseTags }: {
     query: string;
     selected: string[];
+    /** Search by meaning (the semantic service) instead of words. */
+    byMeaning: boolean;
+    semanticAvailable: boolean;
     tags: { tag: string; count: number }[];
     /** Index build progress; shown instead of the tag button. */
     indexing: { done: number; total: number } | null;
@@ -32,6 +35,9 @@
 
 <div class="search">
   <input type="search" id="search" aria-label={t.search} placeholder={t.search} bind:value={query} {onkeydown} />
+  {#if semanticAvailable}
+    <label class="meaning"><input type="checkbox" bind:checked={byMeaning} /> {t.semanticByMeaning}</label>
+  {/if}
   {#if indexing}
     <div class="indexing" role="progressbar" aria-label={t.indexing} aria-valuemin={0} aria-valuemax={indexing.total} aria-valuenow={indexing.done}>
       <span>{t.indexing}</span><span>{t.indexingCount(indexing.done, indexing.total)}</span>
@@ -66,6 +72,7 @@
 <style>
   .search { padding: 0 8px 6px; }
   input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
+  .meaning { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
   .tags { margin-top: 6px; }
   .tags.on { background: var(--nw-hover); }
   .indexing { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: space-between; color: var(--nw-text-subtle); font-size: 12px; }

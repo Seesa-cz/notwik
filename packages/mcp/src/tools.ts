@@ -2,13 +2,13 @@ import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
 import {
   checkHtmlProfile, createNote, formatFor, isHiddenName, isoTimestamp, joinNote, NoteIndex, normalizeDocRootPath, setMeta, setTags, setTitle, splitNote,
-  type ProfileIssue, type Storage,
+  NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
 
 export class NotwikTools {
   private index = new NoteIndex();
 
-  constructor(private storage: Storage) {}
+  constructor(private storage: Storage, private semantic: SemanticIndex = new NullSemanticIndex()) {}
 
   /** Brings the index up to date; only notes whose size or time changed are read again. */
   private async refresh(): Promise<void> {
@@ -36,9 +36,18 @@ export class NotwikTools {
     return { path: clean, content, title: info.title, tags: info.tags, properties: info.properties };
   }
 
-  async search(query: string, tags: string[] = []): Promise<{ path: string; title: string; tags: string[]; snippet: string }[]> {
-    await this.refresh();
-    return this.index.search(query, tags).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
+  /**
+   * `fulltext` (default) works always. `semantic` (meaning) and `hybrid` (meaning + words) need the notwik-semantic service and fail with a clear
+   * error when it is off or unreachable; the service is brought up to date with the DocRoot first (only changed notes are uploaded).
+   */
+  async search(query: string, tags: string[] = [], mode: 'fulltext' | 'semantic' | 'hybrid' = 'fulltext'): Promise<{ path: string; title: string; tags: string[]; snippet: string; score?: number }[]> {
+    if (mode === 'fulltext') {
+      await this.refresh();
+      return this.index.search(query, tags).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
+    }
+    await new SemanticSync(this.storage, this.semantic).syncAll(await this.storage.list());
+    const hits = await this.semantic.search(query, { mode: mode === 'semantic' ? 'dense' : 'hybrid', tags: tags.length ? tags : undefined, k: 20 });
+    return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet, score: h.score }));
   }
 
   /** Outgoing note links, notes linking here, and links that point nowhere. */

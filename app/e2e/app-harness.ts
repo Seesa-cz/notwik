@@ -13,6 +13,7 @@ export interface FakeSeed {
   /** Theme files by name (without .txt) and the chosen theme. */
   themes?: Record<string, string>;
   theme?: string | null;
+  semantic?: { enabled: boolean; url: string; token: string };
   /** Remembered DocRoot; null starts without one. */
   docRoot?: string | null;
   /** Remembered tabs of the DocRoot. */
@@ -61,6 +62,7 @@ const fake: Fake = {
     navigation: { width: 260, collapsed: false },
     tagSort: 'name',
     theme: seed.theme ?? null,
+    semantic: seed.semantic ?? { enabled: false, url: 'http://127.0.0.1:7731', token: '' },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
   },
@@ -122,6 +124,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_set_tag_sort: (a) => { fake.settings.tagSort = a.sort; },
   settings_theme: () => fake.settings.theme,
   settings_set_theme: (a) => { fake.settings.theme = a.name; },
+  settings_semantic: () => fake.settings.semantic,
+  settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled, url: a.url, token: a.token }; },
   themes_list: () => [...themes.keys()].sort(),
   theme_read: (a) => themes.get(a.name) ?? fail(`${a.name}: not found`),
   // Like the real command, an existing file is kept.

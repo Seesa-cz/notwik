@@ -28,7 +28,7 @@
         "img-src": "'self' data: blob: https: docroot: http://docroot.localhost",
         "media-src": "'self' data: blob: https:",
         "font-src": "'self' data:",
-        "connect-src": "ipc: http://ipc.localhost blob: data:",
+        "connect-src": "ipc: http://ipc.localhost blob: data: http://127.0.0.1:*",
         "object-src": "'none'",
         "base-uri": "'none'",
         "form-action": "'none'"
