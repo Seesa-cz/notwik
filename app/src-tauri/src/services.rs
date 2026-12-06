@@ -101,6 +101,62 @@ fn ensure_token(path: &Path) -> Result<String, String> {
   Ok(token)
 }
 
+/// The processes the app started are written down, so that ones left behind when the app was killed or crashed can be ended at the next start.
+fn pid_file(app: &AppHandle) -> Result<PathBuf, String> {
+  Ok(data_dir(app)?.join("services.pids"))
+}
+
+fn read_pids(path: &Path) -> Vec<(String, u32)> {
+  let text = fs::read_to_string(path).unwrap_or_default();
+  text.lines().filter_map(|l| l.split_once(' ')).filter_map(|(name, pid)| Some((name.to_string(), pid.parse().ok()?))).collect()
+}
+
+fn write_pids(path: &Path, pids: &[(String, u32)]) {
+  let text: String = pids.iter().map(|(name, pid)| format!("{name} {pid}\n")).collect();
+  if let Some(dir) = path.parent() {
+    let _ = fs::create_dir_all(dir);
+  }
+  let _ = fs::write(path, text);
+}
+
+/// Notes the process of a service (None = it ended).
+fn remember(app: &AppHandle, name: &str, pid: Option<u32>) {
+  let Ok(path) = pid_file(app) else { return };
+  let mut pids = read_pids(&path);
+  pids.retain(|(n, _)| n != name);
+  if let Some(pid) = pid {
+    pids.push((name.to_string(), pid));
+  }
+  write_pids(&path, &pids);
+}
+
+/// What a process of each service looks like on the command line; a recycled pid of another program is left alone.
+fn marker(name: &str) -> &'static str {
+  if name == "semantic" { "notwik-semantic" } else { "notwik-mcp.mjs" }
+}
+
+#[cfg(unix)]
+fn end_stale(name: &str, pid: u32) {
+  let args = Command::new("ps").args(["-o", "args=", "-p", &pid.to_string()]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+  if args.contains(marker(name)) {
+    let _ = Command::new("kill").arg(pid.to_string()).status();
+  }
+}
+
+#[cfg(not(unix))]
+fn end_stale(_name: &str, _pid: u32) {}
+
+/// At startup: ends services a previous run left behind.
+pub fn end_leftovers(app: &AppHandle) {
+  let Ok(path) = pid_file(app) else { return };
+  for (name, pid) in read_pids(&path) {
+    end_stale(&name, pid);
+  }
+  write_pids(&path, &[]);
+  // The ended processes need a moment to free their ports.
+  std::thread::sleep(std::time::Duration::from_millis(300));
+}
+
 fn log_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
   let dir = data_dir(app)?.join("logs");
   fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -166,15 +222,20 @@ fn reap(slot: &mut Slot) {
 }
 
 /// Brings one service in line with what is wanted: nothing, a problem to show, or a process.
-fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>) {
+fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>, record: &dyn Fn(Option<u32>)) {
   reap(slot);
+  if slot.child.is_none() {
+    record(None);
+  }
   match want {
     Ok(None) => {
       stop(slot);
+      record(None);
       slot.problem = None;
     }
     Err(problem) => {
       stop(slot);
+      record(None);
       slot.problem = Some(problem);
     }
     Ok(Some(mut spec)) => {
@@ -182,6 +243,7 @@ fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>) {
         return;
       }
       stop(slot);
+      record(None);
       let log = OpenOptions::new().create(true).append(true).open(&spec.log);
       let (out, err) = match log.and_then(|f| f.try_clone().map(|c| (f, c))) {
         Ok((a, b)) => (Stdio::from(a), Stdio::from(b)),
@@ -189,6 +251,7 @@ fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>) {
       };
       match spec.command.stdin(Stdio::null()).stdout(out).stderr(err).spawn() {
         Ok(child) => {
+          record(Some(child.id()));
           slot.child = Some(child);
           slot.key = Some(spec.key);
           slot.log = Some(spec.log);
@@ -216,19 +279,21 @@ pub fn apply(app: &AppHandle) {
   let Ok(wanted) = crate::settings::services_wanted(app) else { return };
   let services = app.state::<Services>();
   let semantic_want = if wanted.semantic { semantic_spec(app).map(Some) } else { Ok(None) };
-  reconcile(&mut services.semantic.lock().unwrap(), semantic_want);
+  reconcile(&mut services.semantic.lock().unwrap(), semantic_want, &|pid| remember(app, "semantic", pid));
   let mcp_want = if wanted.mcp.enabled {
     mcp_spec(app, wanted.doc_root.as_deref(), wanted.mcp.port, &wanted.mcp.write_dir, wanted.semantic).map(Some)
   } else {
     Ok(None)
   };
-  reconcile(&mut services.mcp.lock().unwrap(), mcp_want);
+  reconcile(&mut services.mcp.lock().unwrap(), mcp_want, &|pid| remember(app, "mcp", pid));
 }
 
 pub fn stop_all(app: &AppHandle) {
   let services = app.state::<Services>();
   stop(&mut services.semantic.lock().unwrap());
   stop(&mut services.mcp.lock().unwrap());
+  remember(app, "semantic", None);
+  remember(app, "mcp", None);
 }
 
 #[tauri::command]
@@ -275,14 +340,14 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let spec = |key: &str| Spec { key: key.into(), command: sleeper(), log: dir.path().join("x.log") };
     let mut slot = Slot::default();
-    reconcile(&mut slot, Ok(Some(spec("a"))));
+    reconcile(&mut slot, Ok(Some(spec("a"))), &|_| {});
     let pid = slot.child.as_ref().unwrap().id();
-    reconcile(&mut slot, Ok(Some(spec("a"))));
+    reconcile(&mut slot, Ok(Some(spec("a"))), &|_| {});
     assert_eq!(slot.child.as_ref().unwrap().id(), pid, "same settings keep the process");
-    reconcile(&mut slot, Ok(Some(spec("b"))));
+    reconcile(&mut slot, Ok(Some(spec("b"))), &|_| {});
     assert_ne!(slot.child.as_ref().unwrap().id(), pid, "changed settings restart it");
     assert_eq!(info(&mut slot, true).state, "running");
-    reconcile(&mut slot, Ok(None));
+    reconcile(&mut slot, Ok(None), &|_| {});
     assert!(slot.child.is_none());
     assert_eq!(info(&mut slot, false).state, "off");
   }
@@ -294,7 +359,7 @@ mod tests {
     let mut command = Command::new("sh");
     command.args(["-c", "echo 'port 7732 is taken' >&2; exit 3"]);
     let mut slot = Slot::default();
-    reconcile(&mut slot, Ok(Some(Spec { key: "k".into(), command, log: dir.path().join("m.log") })));
+    reconcile(&mut slot, Ok(Some(Spec { key: "k".into(), command, log: dir.path().join("m.log") })), &|_| {});
     for _ in 0..50 {
       if info(&mut slot, true).state != "running" { break; }
       std::thread::sleep(std::time::Duration::from_millis(50));
@@ -306,9 +371,34 @@ mod tests {
   }
 
   #[test]
+  fn pids_are_written_and_read_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sub").join("services.pids");
+    write_pids(&path, &[("mcp".into(), 12), ("semantic".into(), 34)]);
+    assert_eq!(read_pids(&path), vec![("mcp".to_string(), 12), ("semantic".to_string(), 34)]);
+    write_pids(&path, &[]);
+    assert!(read_pids(&path).is_empty());
+    assert!(read_pids(&dir.path().join("none")).is_empty());
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn a_leftover_is_ended_only_when_the_command_line_matches() {
+    let alive = |c: &mut Child| c.try_wait().unwrap().is_none();
+    let mut mine = Command::new("sh").args(["-c", "sleep 30 # notwik-mcp.mjs"]).spawn().unwrap();
+    let mut other = Command::new("sleep").arg("30").spawn().unwrap();
+    end_stale("mcp", mine.id());
+    end_stale("mcp", other.id());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!alive(&mut mine), "a process that looks like the MCP server is ended");
+    assert!(alive(&mut other), "an unrelated process with a recycled pid is left alone");
+    let _ = other.kill();
+  }
+
+  #[test]
   fn a_problem_is_shown_and_nothing_runs() {
     let mut slot = Slot::default();
-    reconcile(&mut slot, Err("open a folder first".into()));
+    reconcile(&mut slot, Err("open a folder first".into()), &|_| {});
     assert!(slot.child.is_none());
     assert_eq!(info(&mut slot, true), ServiceInfo { state: "failed", detail: "open a folder first".into() });
   }

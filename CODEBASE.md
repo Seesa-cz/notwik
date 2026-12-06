@@ -99,7 +99,8 @@ notwik/
     │   ├── App.svelte                # Main window: wires the window modules; note bar, banners, dialogs, window keys, startup
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
-    │   ├── semantic.ts               # Semantic: settings, status, debounced sync after index refresh, "by meaning" search
+    │   ├── semantic.ts               # Semantic: switch, connection from the app, status, debounced sync (retries while the service starts), "by meaning" search
+    │   ├── services.ts               # ServiceControl: MCP settings, state of both services (settings dialog)
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
     │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
@@ -208,7 +209,8 @@ notwik/
 | `packages/core/src/chunks.ts` | `chunkBody(body, size?)` → `{ heading, text }[]`; `NoteFormat.chunks(content)` uses it |
 | `packages/core/src/semantic.ts` | `SemanticIndex` (`available`, `sync`, `upsert`, `remove`, `search`), `NullSemanticIndex`, `HttpSemanticIndex(url, token, fetch?)`, `SemanticUnavailableError` |
 | `packages/core/src/semantic-sync.ts` | `SemanticSync(storage, index)`: `syncAll(entries, progress?)`, `upsert(entry)`, `remove(paths)` |
-| `app/src/semantic.ts` | `Semantic`: `load`, `apply(settings)`, `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
+| `app/src/services.ts` | `ServiceControl`: `load`, `refresh` (`services_status`), `applyMcp(settings)`, `refreshSoon` |
+| `app/src/semantic.ts` | `Semantic`: `load`, `apply({enabled})`, `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
 | `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
@@ -262,7 +264,7 @@ notwik/
 | `app/src/ui/SearchPanel.svelte` | Search, tag filter button (indexing progress bar while the index is built), results |
 | `app/src/ui/TagDialog.svelte` | Choose the tags to filter by |
 | `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme, semantic switch, MCP switch/port/write folder |
-| `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; executables from the repository checkout (`NOTWIK_REPO`), token in `<app data>/semantic/token`, logs in `<app data>/logs/` |
+| `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; executables from the repository checkout (`NOTWIK_REPO`), token in `<app data>/semantic/token`, logs in `<app data>/logs/`, started pids in `<app data>/services.pids` (leftovers of a killed run are ended at the next start) |
 | `app/src-tauri/src/themes.rs` | `themes/<name>.txt` in the app config dir: list, read, install the built-in template, open the folder |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |

@@ -74,7 +74,8 @@ pub fn run() {
     .manage(doc_root::DocRootState::default())
     .manage(services::Services::default())
     .setup(|app| {
-      // Enabled services start with the app (D51).
+      // Enabled services start with the app (D51); ones left behind by a killed run are ended first.
+      services::end_leftovers(app.handle());
       services::apply(app.handle());
       Ok(())
     })
