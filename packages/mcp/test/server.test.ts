@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -51,6 +51,34 @@ it('the HTTP daemon answers tool calls and refuses foreign hosts', async () => {
     expect(foreign).toBe(403);
   } finally {
     child.kill();
+  }
+}, 30000);
+
+it('the daemon writes the usage log of its calls with the client and without note bodies', async () => {
+  const port = 19000 + Math.floor(Math.random() * 900);
+  const logFile = join(root, '..', `usage-${port}.jsonl`);
+  const child = spawn(process.execPath, [bundle, '--http', root], { env: { ...process.env, NOTWIK_MCP_PORT: String(port), NOTWIK_USAGE_LOG: logFile }, stdio: ['ignore', 'ignore', 'pipe'] });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      child.stderr.on('data', (d) => /notwik MCP on/.test(String(d)) && resolve());
+      child.once('exit', () => reject(new Error('daemon exited')));
+    });
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), { requestInit: { headers: { 'user-agent': 'usage-test/1' } } }));
+    await client.callTool({ name: 'notwik_search', arguments: { query: 'needle' } });
+    await client.callTool({ name: 'notwik_create', arguments: { title: 'Logged', body: `<p>${'w'.repeat(400)}</p>` } });
+    await client.callTool({ name: 'notwik_read', arguments: { path: '../x.html' } });
+    await client.close();
+    const lines = (await readFile(logFile, 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
+    const search = lines.find((l) => l.tool === 'notwik_search');
+    expect(search).toMatchObject({ client: 'usage-test/1', args: { query: 'needle' }, results_n: 1 });
+    expect(search.top[0].path).toBe('A.html');
+    expect(lines.find((l) => l.tool === 'notwik_create').args).toMatchObject({ title: 'Logged', body_chars: 407 });
+    expect(JSON.stringify(lines)).not.toContain('wwwwwwwwww');
+    expect(lines.find((l) => l.tool === 'notwik_read').error).toBeTruthy();
+  } finally {
+    child.kill();
+    await rm(logFile, { force: true });
   }
 }, 30000);
 

@@ -1,5 +1,5 @@
 // Headless notwik MCP server: the notwik_* tools over a DocRoot folder, no GUI needed (D44, D49).
-// Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>; NOTWIK_WRITE_DIR limits the writes to a folder); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
+// Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>; NOTWIK_WRITE_DIR limits the writes to a folder; NOTWIK_USAGE_LOG=<file> writes the usage log); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
 import './dom';
 import { readFileSync } from 'node:fs';
 import { HttpSemanticIndex, NullSemanticIndex } from '@notwik/core';
@@ -8,6 +8,7 @@ import { DEFAULT_PORT, startHttp } from './http';
 import { NodeStorage } from './node-storage';
 import { buildServer } from './register';
 import { NotwikTools } from './tools';
+import { UsageLog } from './usage-log';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? process.env.NOTWIK_DOCROOT;
 if (!root) {
@@ -21,13 +22,14 @@ const semanticToken = process.env.NOTWIK_SEMANTIC_TOKEN ?? (tokenFile ? readFile
 const semantic = semanticToken ? new HttpSemanticIndex(process.env.NOTWIK_SEMANTIC_URL ?? 'http://127.0.0.1:7731', semanticToken) : new NullSemanticIndex();
 // Reading covers the whole DocRoot; writes only go below NOTWIK_WRITE_DIR (default '.' = everywhere).
 const tools = new NotwikTools(new NodeStorage(root), semantic, { writeDir: process.env.NOTWIK_WRITE_DIR });
+const usage = process.env.NOTWIK_USAGE_LOG ? new UsageLog(process.env.NOTWIK_USAGE_LOG) : undefined;
 await tools.start();
 if (process.argv.includes('--http')) {
   const port = Number(process.env.NOTWIK_MCP_PORT ?? DEFAULT_PORT);
-  await startHttp(tools, port);
+  await startHttp(tools, port, usage);
   console.error(`notwik MCP on http://127.0.0.1:${port}/mcp  (DocRoot ${root})`);
 } else {
-  await buildServer(tools).connect(new StdioServerTransport());
+  await buildServer(tools, { log: usage }).connect(new StdioServerTransport());
   // The watcher would keep the process alive after the client has gone.
   process.stdin.on('close', () => process.exit(0));
 }

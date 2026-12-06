@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildServer } from './register';
 import type { NotwikTools } from './tools';
+import type { UsageLog } from './usage-log';
 
 export const DEFAULT_PORT = 7732;
 const HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -19,7 +20,7 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
 }
 
-export function startHttp(tools: NotwikTools, port = DEFAULT_PORT): Promise<Server> {
+export function startHttp(tools: NotwikTools, port = DEFAULT_PORT, log?: UsageLog): Promise<Server> {
   const http = createServer(async (req, res) => {
     const reply = (status: number, text: string) => res.writeHead(status, { 'content-type': 'text/plain' }).end(text);
     if (!hostAllowed(req.headers.host) || req.headers.origin) return reply(403, 'Forbidden');
@@ -29,7 +30,7 @@ export function startHttp(tools: NotwikTools, port = DEFAULT_PORT): Promise<Serv
     if (req.method !== 'POST') return reply(405, 'Only POST is supported (stateless server)');
     try {
       const body = await readJson(req);
-      const server = buildServer(tools);
+      const server = buildServer(tools, { log, client: String(req.headers['user-agent'] ?? '') });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => void transport.close().then(() => server.close()));
       await server.connect(transport);
