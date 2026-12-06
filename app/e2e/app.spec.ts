@@ -352,6 +352,16 @@ test('language: English UI texts, new notes get lang="en", the setting is saved 
   await dialog(page).getByRole('button', { name: 'Apply' }).click();
   await expect.poll(() => page.evaluate(() => window.fake!.settings.language)).toBe('cs');
   await expect(page.getByRole('button', { name: 'New note' })).toBeVisible();
+  // It asks whether to restart; 'Cancel' (later) keeps the app running with the setting saved.
+  await expect(dialog(page)).toContainText('Restart now?');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  expect(await page.evaluate(() => window.fake!.calls.includes('app_restart'))).toBe(false);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await dialog(page).getByRole('combobox', { name: 'Language' }).selectOption('en');
+  await dialog(page).getByRole('button', { name: 'Apply' }).click();
+  await dialog(page).getByRole('button', { name: 'Restart' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.calls.includes('app_restart'))).toBe(true);
 });
 
 test('language: Czech stays the default and new notes get lang="cs"', async ({ page }) => {

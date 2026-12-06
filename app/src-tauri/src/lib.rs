@@ -57,6 +57,12 @@ fn selftest_finish(app: tauri::AppHandle, report: String, ok: bool) {
   app.exit(if ok { 0 } else { 1 });
 }
 
+/// Restarts the app (after a language change); the caller has saved or discarded the open notes before.
+#[tauri::command]
+fn app_restart(app: tauri::AppHandle) {
+  app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -69,6 +75,7 @@ pub fn run() {
       read_note,
       write_note,
       selftest_finish,
+      app_restart,
       dropped::read_dropped_image,
       index_cache::index_load,
       index_cache::index_save,

@@ -127,6 +127,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_theme: () => fake.settings.theme,
   settings_set_theme: (a) => { fake.settings.theme = a.name; },
   settings_language: () => fake.settings.language,
+  app_restart: () => {},
   settings_set_language: (a) => { fake.settings.language = a.language; },
   settings_semantic: () => fake.settings.semantic,
   settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled, url: a.url, token: a.token }; },

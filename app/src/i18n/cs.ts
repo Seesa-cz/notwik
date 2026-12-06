@@ -134,6 +134,8 @@ export const cs = {
   resolveFirst: 'Nejdřív vyřešte konflikt otevřené poznámky.',
   language: 'Jazyk',
   languageHint: 'Použije se po restartu aplikace.',
+  restartForLanguage: 'Jazyk rozhraní se přepne až po restartu aplikace. Restartovat teď?',
+  restartNow: 'Restartovat',
   linkUpdateFailed: (paths: string[]) => `Odkazy se nepodařilo upravit v: ${paths.join(', ')}`,
   nameReasons: {
     'empty name': 'Název je prázdný.',

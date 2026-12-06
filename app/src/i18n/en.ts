@@ -132,6 +132,8 @@ export const en: Strings = {
   resolveFirst: 'Resolve the conflict of the open note first.',
   language: 'Language',
   languageHint: 'Applies after the application is restarted.',
+  restartForLanguage: 'The interface language changes only after the application restarts. Restart now?',
+  restartNow: 'Restart',
   linkUpdateFailed: (paths) => `Links could not be updated in: ${paths.join(', ')}`,
   nameReasons: {
     'empty name': 'The name is empty.',

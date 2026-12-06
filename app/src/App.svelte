@@ -99,11 +99,20 @@
 
   function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, languageChoice: Language) {
     if (languageChoice !== app.storedLanguage) {
-      void invoke('settings_set_language', { language: languageChoice }).then(() => (app.storedLanguage = languageChoice), app.report);
+      void invoke('settings_set_language', { language: languageChoice }).then(() => {
+        app.storedLanguage = languageChoice;
+        return offerRestart();
+      }).catch(app.report);
     }
     void saving.applySettings(next);
     void semantic.apply(semanticSettings).catch(app.report);
     if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
+  }
+
+  /** The language applies after a restart: ask, settle unsaved notes like on closing the window, then restart. */
+  async function offerRestart() {
+    if ((await dialogs.ask({ message: t.restartForLanguage, confirmLabel: t.restartNow })) === null) return;
+    if (await queue.run(() => saving.leave(app.tabs))) await invoke('app_restart');
   }
 
   async function start() {
