@@ -64,15 +64,17 @@ notwik/
 │           ├── search.test.ts        # body text, ranking, tag filter, index cache
 │           ├── assets.test.ts        # assets: names, move/remove with note, orphans, URL localizing
 │           └── memory-storage.ts     # In-memory Storage for tests
-├── packages/mcp/                     # @notwik/mcp — headless MCP server (stdio) over a DocRoot folder (D44)
+├── packages/mcp/                     # @notwik/mcp — headless MCP server (HTTP daemon or stdio) over a DocRoot folder (D44, D49)
 │   ├── package.json                  # MCP SDK, zod, jsdom (external in the bundle); build = esbuild → dist/notwik-mcp.mjs
 │   ├── tsconfig.json                 # Strict TS, noEmit
 │   ├── src/
 │   │   ├── dom.ts                    # jsdom globals (document, DOMParser, …) for the core outside a browser
 │   │   ├── node-storage.ts           # NodeStorage: Storage over a local folder (atomic writes, containment check)
 │   │   ├── tools.ts                  # NotwikTools: list, read, search, links, create, write, setProperties as plain functions
-│   │   └── server.ts                 # McpServer + stdio transport, registers the notwik_* tools
-│   └── test/                         # tools over a temp folder; the bundled server over stdio with the SDK client
+│   │   ├── register.ts               # buildServer(tools): registers the notwik_* tools on an McpServer
+│   │   ├── http.ts                   # Streamable-HTTP daemon on 127.0.0.1:7732 /mcp (stateless, loopback Host check), /health
+│   │   └── server.ts                 # Entry: args/env, semantic client, `--http` daemon or stdio transport
+│   └── test/                         # tools over a temp folder; the bundled server over stdio and over HTTP with the SDK clients
 ├── packages/semantic/                # notwik-semantic — optional Python sidecar for semantic search (D44, spec T88)
 │   ├── pyproject.toml                # fastembed, sqlite-vec, starlette, uvicorn; script notwik-semantic; uv.lock
 │   ├── src/notwik_semantic/
@@ -171,7 +173,7 @@ notwik/
 | `npm test` | vitest in packages/core |
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
-| `node packages/mcp/dist/notwik-mcp.mjs <DocRoot>` | Headless MCP server (stdio); build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
+| `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | Headless MCP server: stdio, or with `--http` a daemon on 127.0.0.1:`$NOTWIK_MCP_PORT` (7732), `claude mcp add --transport http notwik http://127.0.0.1:7732/mcp`; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |

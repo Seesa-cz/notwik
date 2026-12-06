@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { request as httpRequest } from 'node:http';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 let root: string;
 const bundle = join(import.meta.dirname, '..', 'dist', 'notwik-mcp.mjs');
@@ -26,4 +28,28 @@ it('the bundled server answers tool calls over stdio', async () => {
   const bad = await client.callTool({ name: 'notwik_read', arguments: { path: '../x.html' } });
   expect(bad.isError).toBe(true);
   await client.close();
+}, 30000);
+
+it('the HTTP daemon answers tool calls and refuses foreign hosts', async () => {
+  const port = 17000 + Math.floor(Math.random() * 2000);
+  const child = spawn(process.execPath, [bundle, '--http', root], { env: { ...process.env, NOTWIK_MCP_PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      child.stderr.on('data', (d) => /notwik MCP on/.test(String(d)) && resolve());
+      child.once('exit', () => reject(new Error('daemon exited')));
+    });
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
+    const result = await client.callTool({ name: 'notwik_search', arguments: { query: 'needle' } });
+    expect(JSON.stringify(result.content)).toContain('A.html');
+    await client.close();
+    expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
+    const foreign = await new Promise<number>((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port, path: '/health', headers: { host: 'evil.example' } }, (res) => resolve(res.statusCode ?? 0));
+      req.once('error', reject).end();
+    });
+    expect(foreign).toBe(403);
+  } finally {
+    child.kill();
+  }
 }, 30000);
