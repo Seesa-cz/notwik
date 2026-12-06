@@ -67,6 +67,19 @@ def test_search_returns_one_hit_per_note(service):
     assert len(service.search("apple")) == 1
 
 
+def test_search_fills_k_when_a_few_notes_own_most_chunks(service):
+    # Two notes with many matching chunks must not crowd the other notes out of the top k.
+    many = [{"heading": str(i), "text": f"poe meter measurement part{i}"} for i in range(40)]
+    service.upsert([
+        {"path": "big1.html", "stamp": "1:1", "title": "B1", "tags": [], "chunks": many},
+        {"path": "big2.html", "stamp": "1:1", "title": "B2", "tags": [], "chunks": many},
+        note("c.html", "C", "poe power"),
+        note("d.html", "D", "meter reading"),
+        note("e.html", "E", "measurement notes"),
+    ])
+    assert len(service.search("poe meter measurement", k=5)) == 5
+
+
 def test_sync_reports_stale_and_removes_missing(service):
     service.upsert([note("keep.html", "K", "x one", stamp="1:1"), note("old.html", "O", "y two", stamp="1:1"), note("changed.html", "C", "z three", stamp="1:1")])
     result = service.sync([{"path": "keep.html", "stamp": "1:1"}, {"path": "changed.html", "stamp": "9:9"}, {"path": "new.html", "stamp": "1:1"}])

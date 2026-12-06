@@ -92,7 +92,8 @@ class Service:
         if mode not in ("hybrid", "dense", "keyword"):
             raise BadRequest("'mode' must be hybrid, dense or keyword")
         k = max(1, min(int(k), MAX_K))
-        fetch = min(k * 5, 250)
+        # Hits are merged per note, so a few notes with many chunks must not use up the whole pool: take far more chunks than k.
+        fetch = min(max(k * 20, 200), 500)
         if mode == "keyword":
             rows = self.store.bm25_query(query, fetch, None)
         elif mode == "dense":
