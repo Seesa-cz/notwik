@@ -1,7 +1,8 @@
 import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
 import {
-  assertPathLength, assetsDirFor, checkHtmlProfile, createNote, formatFor, isHiddenName, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
+  addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, newNoteDocument, parseDecisions,
+  parseTasks, setDecisionStatus, setTaskState, type DevKind, type NewDecision, createNote, formatFor, isHiddenName, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
   normalizeDocRootPath, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
   NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
@@ -264,6 +265,93 @@ export class NotwikTools {
     if (entries.some((e) => e.kind === 'dir' && e.path === assets)) await this.storage.rename(assets, `.notwik-trash/${stamp}/${assets}`);
     this.syncLater(0);
     return { path: clean, trashed_to, broken_links_in: linking };
+  }
+
+  // ── Project dev history (D55): projects/<slug>/dev/{STATUS,TASK,PROGRESS,DECISIONS}.html ──
+
+  private devQueue: Promise<unknown> = Promise.resolve();
+
+  /** Creates the four notes of a project when missing. */
+  private async devScaffold(project: string): Promise<void> {
+    const dir = devDir(project);
+    const now = new Date();
+    const today = isoTimestamp(now).slice(0, 10);
+    const titles: Record<DevKind, string> = { STATUS: 'Status', TASK: 'Tasks', PROGRESS: 'Progress', DECISIONS: 'Decisions' };
+    const existing = new Set((await this.storage.list()).map((e) => e.path));
+    for (const kind of DEV_KINDS) {
+      const path = `${dir}/${kind}.html`;
+      if (existing.has(path)) continue;
+      const parts = splitNote(newNoteDocument(`${titles[kind]} — ${project}`, ['dev-history', project], 'cs', { author: 'notwik', created: isoTimestamp(now) }));
+      parts.body = `\n${devSkeleton(kind, project, today)}`;
+      await this.storage.writeText(path, joinNote(parts));
+    }
+  }
+
+  /** Applies `change(body)` to one dev note, one at a time; `result` goes back to the caller. Without a `body` in the answer nothing is written. */
+  private devUpdate<T>(project: string, kind: DevKind, change: (body: string) => { body?: string; result: T }): Promise<{ path: string; result: T }> {
+    const run = async () => {
+      checkSlug(project);
+      const path = `${devDir(project)}/${kind}.html`;
+      this.assertWritable(path);
+      await this.devScaffold(project);
+      const parts = splitNote(await this.storage.readText(path));
+      const { body, result } = change(parts.body);
+      if (body !== undefined) {
+        parts.body = `\n${body}`;
+        parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
+        await this.storage.writeText(path, joinNote(parts));
+        this.syncLater(0);
+      }
+      return { path, result };
+    };
+    const next = this.devQueue.then(run, run);
+    this.devQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Without `id` adds a task (from `description` and acceptance criteria `ac`); with `id` sets its state (see setTaskState). */
+  async devTask(project: string, o: { id?: string; description?: string; ac?: string[]; state?: string; reason?: string; decision?: string }): Promise<{ path: string; id: string; state?: string }> {
+    if (o.id === undefined) {
+      if (o.state !== undefined) throw new Error("a new task always starts as '[ ]': add it first, then set the state with id");
+      const { path, result } = await this.devUpdate(project, 'TASK', (body) => {
+        const added = addTask(body, o.description ?? '', o.ac);
+        return { body: added.body, result: added.id };
+      });
+      return { path, id: result };
+    }
+    const id = o.id;
+    if (o.state === undefined) throw new Error('state is required when id is given');
+    const state = o.state;
+    const { path } = await this.devUpdate(project, 'TASK', (body) => ({ body: setTaskState(body, id, state, o.reason, o.decision), result: null }));
+    return { path, id, state };
+  }
+
+  /** Appends a row to PROGRESS under today's date; the tasks must exist in TASK. */
+  async devLog(project: string, tasks: string[], summary: string, implementation: string): Promise<{ path: string; tasks: string[] }> {
+    checkSlug(project);
+    this.assertWritable(`${devDir(project)}/PROGRESS.html`);
+    const { result: known } = await this.devUpdate(project, 'TASK', (body) => ({ result: parseTasks(body) }));
+    const missing = tasks.filter((t) => !known.has(t));
+    if (missing.length) throw new Error(`unknown task(s) ${missing.join(', ')}: add them with notwik_dev_task first`);
+    const today = isoTimestamp(new Date()).slice(0, 10);
+    const { path } = await this.devUpdate(project, 'PROGRESS', (body) => ({ body: appendLog(body, today, tasks, summary, implementation), result: null }));
+    return { path, tasks };
+  }
+
+  /** Without `id` records a decision (title, context and decision are required); with `id` only its status changes. */
+  async devDecision(project: string, o: Partial<NewDecision> & { id?: string }): Promise<{ path: string; id: string; status?: string }> {
+    if (o.id !== undefined) {
+      const id = o.id;
+      const status = o.status ?? 'accepted';
+      const { path } = await this.devUpdate(project, 'DECISIONS', (body) => ({ body: setDecisionStatus(body, id, status), result: null }));
+      return { path, id, status };
+    }
+    const today = isoTimestamp(new Date()).slice(0, 10);
+    const { path, result } = await this.devUpdate(project, 'DECISIONS', (body) => {
+      const added = addDecision(body, today, { title: o.title ?? '', context: o.context ?? '', decision: o.decision ?? '', rejected: o.rejected, consequences: o.consequences, tasks: o.tasks, status: o.status });
+      return { body: added.body, result: added.id };
+    });
+    return { path, id: result };
   }
 
   private async writableNote(path: string): Promise<string> {

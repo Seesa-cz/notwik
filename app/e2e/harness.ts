@@ -1,5 +1,5 @@
 // Test page: the app's editor and note adapter without Tauri, exposed on window for Playwright.
-import { canonical, diffHtml, joinNote, sanitizeBody, splitNote } from '@notwik/core';
+import { addDecision, addTask, appendLog, canonical, devSkeleton, diffHtml, joinNote, parseDecisions, parseTasks, sanitizeBody, setDecisionStatus, setTaskState, splitNote } from '@notwik/core';
 import pasteFragment from '../../packages/core/test/fixtures/paste-fragment.html?raw';
 import sample from '../../packages/core/test/fixtures/sample-note.html?raw';
 import { setLanguage } from '../src/i18n';
@@ -44,6 +44,7 @@ const harness = {
   darkTheme,
   canonical,
   diffHtml,
+  devlog: { addDecision, addTask, appendLog, devSkeleton, parseDecisions, parseTasks, setDecisionStatus, setTaskState },
   joinNote,
   splitNote,
   sanitizeBody,

@@ -104,5 +104,27 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     description: 'Delete a note: it is moved (with its assets folder) to .notwik-trash/<time>/ inside the DocRoot, never erased; it disappears from listing and search. The reply lists the notes whose links to it are now broken.',
     inputSchema: { path: z.string() },
   }, ({ path }) => respond('notwik_delete', { path }, () => tools.delete(path)));
+  const SLUG = z.string().describe('Project slug = lowercase project directory name; the notes are projects/<slug>/dev/{STATUS,TASK,PROGRESS,DECISIONS}.html (created when missing)');
+
+  server.registerTool('notwik_dev_task', {
+    description: "Add a task or change its state in the project's TASK note. Without id: adds '[ ] T<next>' from description (+ ac = acceptance criteria) and returns the ID. With id: sets state: ' ' todo, '~' in progress, '!' blocked (needs reason), 'x' done, '-' cancelled (needs reason or decision). decision links a D<n>.",
+    inputSchema: {
+      project: SLUG, id: z.string().optional(), description: z.string().optional(), ac: z.array(z.string()).optional(),
+      state: z.string().optional(), reason: z.string().optional(), decision: z.string().optional(),
+    },
+  }, ({ project, ...o }) => respond('notwik_dev_task', { project, ...o }, () => tools.devTask(project, o)));
+
+  server.registerTool('notwik_dev_log', {
+    description: "Append a row to the project's PROGRESS note under today's date. tasks must exist in TASK; summary = one sentence, what was done; implementation = files + change, commit hash, D<n> link, one line.",
+    inputSchema: { project: SLUG, tasks: z.array(z.string()), summary: z.string(), implementation: z.string() },
+  }, ({ project, tasks, summary, implementation }) => respond('notwik_dev_log', { project, tasks, summary, implementation }, () => tools.devLog(project, tasks, summary, implementation)));
+
+  server.registerTool('notwik_dev_decision', {
+    description: "Record a design decision in the project's DECISIONS note, or change its status. Without id: new D<next> (title, context and decision required), returns the ID; rejected = alternatives not chosen, each 'Option — why not'; status 'rejected' = approach tried and abandoned. With id: only sets status (accepted, rejected, 'superseded by D<n>').",
+    inputSchema: {
+      project: SLUG, id: z.string().optional(), title: z.string().optional(), context: z.string().optional(), decision: z.string().optional(),
+      rejected: z.array(z.string()).optional(), consequences: z.string().optional(), tasks: z.array(z.string()).optional(), status: z.string().optional(),
+    },
+  }, ({ project, ...o }) => respond('notwik_dev_decision', { project, ...o }, () => tools.devDecision(project, o)));
   return server;
 }

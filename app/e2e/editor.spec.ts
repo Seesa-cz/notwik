@@ -335,3 +335,38 @@ test('copy puts inline colors on the clipboard; text without a class stays uncol
   expect(pasted).toContain('<span class="nw-red">red</span>');
   expect(pasted).toContain('<span class="nw-bg-green">ok</span>');
 });
+
+test('dev history notes (D55) survive the editor and stay editable by the tools', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const d = window.harness!.devlog;
+    const today = '2026-12-06';
+    let tasks = d.addTask(d.devSkeleton('TASK', 'demo', today), 'Build <it> & test', ['works', 'tests pass']).body;
+    tasks = d.addTask(tasks, 'Second').body;
+    tasks = d.setTaskState(tasks, 'T1', '!', 'waiting');
+    tasks = d.setTaskState(tasks, 'T2', 'x', undefined, 'D1');
+    let progress = d.appendLog(d.devSkeleton('PROGRESS', 'demo', today), '2026-12-05', ['T1'], 'did a | pipe', 'a.ts: new; `abc1234` → D1');
+    progress = d.appendLog(progress, today, ['T1', 'T2'], 'again', 'b.ts: change');
+    let decisions = d.addDecision(d.devSkeleton('DECISIONS', 'demo', today), today, { title: 'Use X', context: 'c', decision: 'd', rejected: ['Y — slow', 'Z — big'], consequences: 'more', tasks: ['T1'] }).body;
+    decisions = d.addDecision(decisions, today, { title: 'Tried Q', context: 'c', decision: 'd', status: 'rejected' }).body;
+    decisions = d.setDecisionStatus(decisions, 'D1', 'superseded by D2');
+    const out: Record<string, unknown> = {};
+    for (const [kind, text] of Object.entries({ tasks, progress, decisions })) {
+      window.harness!.note.load(text, 'n.html');
+      const saved = window.harness!.note.getBody();
+      out[kind] = { diff: window.harness!.diffHtml(text, saved), saved };
+    }
+    const saved = out as Record<string, { diff: unknown[]; saved: string }>;
+    return {
+      diffs: Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, v.diff])),
+      tasks: [...d.parseTasks(saved.tasks.saved)],
+      decisions: [...d.parseDecisions(saved.decisions.saved)],
+      // The tools can go on with what the editor wrote.
+      more: d.addTask(saved.tasks.saved, 'Third').id + d.appendLog(saved.progress.saved, today, ['T3'], 's', 'i').includes('<td>T3</td>')
+        + d.addDecision(saved.decisions.saved, today, { title: 't', context: 'c', decision: 'd' }).id,
+    };
+  });
+  expect(result.diffs).toEqual({ tasks: [], progress: [], decisions: [] });
+  expect(result.tasks).toEqual([['T1', '!'], ['T2', 'x']]);
+  expect(result.decisions).toEqual([['D1', 'superseded by D2'], ['D2', 'rejected']]);
+  expect(result.more).toBe('T3trueD3');
+});
