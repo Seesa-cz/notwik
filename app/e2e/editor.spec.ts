@@ -308,3 +308,30 @@ test('pasted inline colors become palette classes and body colors are dropped', 
   expect(saved).toContain('<span class="nw-bg-yellow">hi</span>');
   expect(saved).not.toContain('style=');
 });
+
+test('copy puts inline colors on the clipboard; text without a class stays uncolored', async ({ page }) => {
+  await load(page, '<p>plain <span class="nw-red">red</span> <span class="nw-bg-green">ok</span></p>');
+  const flavours = await page.evaluate(() => {
+    const h = window.harness!;
+    const doc = h.editor.getDoc();
+    const range = doc.createRange();
+    range.selectNodeContents(h.editor.getBody().firstElementChild!);
+    h.editor.focus();
+    h.editor.selection.setRng(range);
+    const data = new DataTransfer();
+    h.editor.getBody().dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data }));
+    return { html: data.getData('text/html'), types: Array.from(data.types) };
+  });
+  expect(flavours.html).toContain('<span style="color: #d42525;">red</span>');
+  expect(flavours.html).toContain('<span style="background-color: #cef3d7; color: #11451e;">ok</span>');
+  expect(flavours.html).not.toContain('nw-');
+  expect(flavours.html).not.toMatch(/<p[^>]*style=/);
+  // The note itself still holds classes, and pasting the copy back gives classes again.
+  expect(await body(page)).toContain('class="nw-red"');
+  await load(page, '<p>x</p>');
+  await page.evaluate(() => window.harness!.select('x'));
+  await page.evaluate((html) => window.harness!.paste(html), flavours.html);
+  const pasted = await body(page);
+  expect(pasted).toContain('<span class="nw-red">red</span>');
+  expect(pasted).toContain('<span class="nw-bg-green">ok</span>');
+});

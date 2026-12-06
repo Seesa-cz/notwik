@@ -182,7 +182,7 @@ export const darkTheme: Readonly<Record<ThemeKey, string>> = {
 /** The palette of the default (Light) theme; pasted colors are matched against it. */
 export function lightPalette(): PaletteColors {
   const pick = (suffix: string) => Object.fromEntries(paletteNames.map((n) => [n, defaultTheme[`palette-${n}${suffix}` as ThemeKey]])) as Record<PaletteName, string>;
-  return { text: pick(''), bg: pick('-bg') };
+  return { text: pick(''), bg: pick('-bg'), on: pick('-on') };
 }
 
 export const themeKeys = Object.keys(defaultTheme) as ThemeKey[];

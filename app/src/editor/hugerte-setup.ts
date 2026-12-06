@@ -11,6 +11,7 @@ import 'hugerte/plugins/image';
 import 'hugerte/plugins/code';
 import './skin';
 import '../theme';
+import { setupClipboardColors } from './clipboard-colors';
 import { followContentTheme } from './content-theme';
 import { paletteColorOptions, setupPaletteColors } from './palette-colors';
 import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
@@ -67,6 +68,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     setup: (e: Editor) => {
       followContentTheme(e);
       setupPaletteColors(e);
+      setupClipboardColors(e);
       setupChecklist(e, checklistLabel);
       setupLinks(e, links);
       if (options.images) setupImages(e, options.images);

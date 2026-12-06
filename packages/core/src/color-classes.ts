@@ -1,10 +1,11 @@
 // Converts inline colors of pasted or imported HTML into palette classes (spec T79, "Normalization"); a DOM is needed (browser or jsdom).
-import { paletteNames, type PaletteName } from './palette';
+import { blockAliases, paletteNames, type PaletteName } from './palette';
 
-/** The palette as `#rrggbb` values (the Light theme): text colors and highlight backgrounds per name. */
+/** The palette as `#rrggbb` values (the Light theme): text colors, highlight backgrounds and the text on them, per name. */
 export interface PaletteColors {
   text: Readonly<Record<PaletteName, string>>;
   bg: Readonly<Record<PaletteName, string>>;
+  on: Readonly<Record<PaletteName, string>>;
 }
 
 export interface ColorChange { from: string; to: string }
@@ -59,6 +60,8 @@ export function nearestPaletteName(rgb: [number, number, number], values: Readon
   return best;
 }
 
+const sameColor = (rgb: [number, number, number], hex: string) => parseCssColor(hex)?.every((v, i) => v === rgb[i]) ?? false;
+
 const INLINE = new Set(['span', 'font', 'a', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'mark', 'code', 'sub', 'sup', 'small', 'big', 'label', 'abbr', 'cite', 'q', 'kbd', 'samp', 'var', 'tt']);
 
 const hasClass = (el: Element, prefix: string) => Array.from(el.classList).some((c) => c.startsWith(prefix) && paletteNames.includes(c.slice(prefix.length) as PaletteName));
@@ -81,20 +84,23 @@ export function normalizeColors(html: string, palette: PaletteColors): ColorNorm
     const background = el.style.getPropertyValue('background-color');
     const block = !INLINE.has(el.localName);
     const rgbBg = background ? parseCssColor(background) : null;
+    const bgName = rgbBg ? nearestPaletteName(rgbBg, palette.bg) : null;
     if (color && block && !background) {
       drop(el, 'color');
       changes.push({ from: `color: ${color}`, to: '' });
     } else if (color) {
       const rgb = parseCssColor(color);
       if (rgb) {
+        // The text color a highlight brings along (a copy from notwik) is not an own text color.
+        const own = !(bgName && sameColor(rgb, palette.on[bgName]));
         const name = nearestPaletteName(rgb, palette.text);
-        if (!hasClass(el, 'nw-')) el.classList.add(`nw-${name}`);
+        if (own && !hasClass(el, 'nw-')) el.classList.add(`nw-${name}`);
         drop(el, 'color');
-        changes.push({ from: `color: ${color}`, to: `nw-${name}` });
+        changes.push({ from: `color: ${color}`, to: own ? `nw-${name}` : '' });
       }
     }
-    if (background && rgbBg) {
-      const name = nearestPaletteName(rgbBg, palette.bg);
+    if (background && bgName) {
+      const name = bgName;
       if (!hasClass(el, 'nw-bg-')) el.classList.add(`nw-bg-${name}`);
       drop(el, 'background-color', 'background');
       changes.push({ from: `background-color: ${background}`, to: `nw-bg-${name}` });
@@ -103,4 +109,42 @@ export function normalizeColors(html: string, palette: PaletteColors): ColorNorm
     }
   }
   return { html: doc.body.innerHTML, changes };
+}
+
+/**
+ * The reverse for the clipboard: palette classes → inline styles from the given palette (Excel and e-mail ignore `<style>`).
+ * `nw-<name>` → color; `nw-bg-<name>` → background-color and the matching color unless the element has its own `nw-<name>`;
+ * block aliases add the left border; `nw-fill-*` / `nw-stroke-*` → fill / stroke. Palette classes are removed, other classes stay.
+ */
+export function inlinePaletteColors(html: string, palette: PaletteColors): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const known = (value: string): value is PaletteName => paletteNames.includes(value as PaletteName);
+  for (const el of Array.from(doc.body.querySelectorAll<HTMLElement>('[class]'))) {
+    const set: [string, string][] = [];
+    const remaining: string[] = [];
+    let text: PaletteName | null = null;
+    let bg: PaletteName | null = null;
+    const aliases: PaletteName[] = [];
+    for (const cls of Array.from(el.classList)) {
+      const alias = blockAliases[cls];
+      if (alias && ['div', 'p', 'blockquote'].includes(el.localName)) { aliases.push(alias); continue; }
+      const m = /^nw-(bg-|fill-|stroke-)?([a-z]+)$/.exec(cls);
+      if (!m || !known(m[2])) { remaining.push(cls); continue; }
+      if (m[1] === 'bg-') bg = m[2];
+      else if (m[1] === 'fill-') set.push(['fill', palette.text[m[2]]]);
+      else if (m[1] === 'stroke-') set.push(['stroke', palette.text[m[2]]]);
+      else text = m[2];
+    }
+    // A block alias is a highlight in its palette color unless the element names its own.
+    const bgName = bg ?? aliases[0] ?? null;
+    if (bgName) { set.push(['background-color', palette.bg[bgName]]); if (!text) set.push(['color', palette.on[bgName]]); }
+    if (aliases[0]) set.push(['border-left', `4px solid ${palette.text[aliases[0]]}`]);
+    if (text) set.push(['color', palette.text[text]]);
+    // Written as text: the CSSOM would turn the hex values into rgb().
+    const added = set.map(([prop, value]) => `${prop}: ${value};`).join(' ');
+    const old = el.getAttribute('style')?.trim();
+    if (added) el.setAttribute('style', old ? `${old.endsWith(';') ? old : `${old};`} ${added}` : added);
+    if (remaining.length) el.className = remaining.join(' '); else el.removeAttribute('class');
+  }
+  return doc.body.innerHTML;
 }

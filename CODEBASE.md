@@ -85,6 +85,7 @@ notwik/
     │   │   ├── skin.ts               # HugeRTE UI skin as a <style>, light or dark
     │   │   ├── content-theme.ts      # Theme CSS inside the editor iframe: canvas, text, links, palette classes nw-*
     │   │   ├── palette-colors.ts     # Toolbar text/highlight colors limited to the palette, stored as nw-* classes
+    │   │   ├── clipboard-colors.ts   # Copy/cut: palette classes → inline hex (Light variant) in the text/html flavour
     │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
     │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
     │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
@@ -164,10 +165,11 @@ notwik/
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
 | `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red) |
-| `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
+| `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
 | `app/src/editor/content-theme.ts` | `contentThemeCss(values)`, `paletteSwatches(kind)`, `setContentTheme(values)` (called by `applyTheme`), `followContentTheme(editor)` keep a `<style>` in every editor iframe current |
 | `app/src/editor/palette-colors.ts` | `paletteColorOptions()` (color menus = palette swatches), `setupPaletteColors(editor)` overrides `mceApplyTextcolor` / `mceRemoveTextcolor` to apply and clear `nw-<name>` / `nw-bg-<name>`; an old inline color of the same kind is replaced |
+| `app/src/editor/clipboard-colors.ts` | `setupClipboardColors(editor)` patches `clipboardData.setData` of copy/cut; `resolveClipboardHtml` keeps the HugeRTE mark comment |
 | `app/src/ui/PickerDialog.svelte` | Generic picker (`items`, `filter`, `key`, `label`, `detail?`, `done`); used for folders and notes |
 | `app/src/ui/LinksPanel.svelte` | Backlinks and broken links of the open note |
 | `packages/core/src/assets.ts` | `addAsset`, `imageTypeOfName`, `localizeImages`, `unlocalizeImages` |
