@@ -11,6 +11,7 @@ notwik/
 │   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
+├── run.sh                            # Linux: npm ci when needed, rebuild the MCP bundle when stale, tauri dev (`run.sh mcp <DocRoot>` = stdio MCP server)
 ├── run.cmd                           # Windows: pull the %LOCALAPPDATA%\notwik-win clone, npm ci when needed, tauri dev
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
 ├── scripts/
@@ -174,6 +175,7 @@ notwik/
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
+| `./run.sh [gui]` / `./run.sh mcp <DocRoot>` (Linux) | GUI: `npm ci` only if `node_modules` is missing or older than the lock file, rebuilds `dist/notwik-mcp.mjs` when core/mcp sources are newer, prints the MCP command, runs `tauri dev`; `mcp`: same prep, then the stdio MCP server on `<DocRoot>` or `$NOTWIK_DOCROOT` |
 | `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, `git pull --ff-only`, `npm ci` only if `node_modules` is missing or the lock file changed |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
 | `npm run import:obsidian -- <vault> <docRoot> <folder>...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
