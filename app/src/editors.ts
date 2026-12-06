@@ -8,7 +8,7 @@ import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
 import { createHugeRte } from './editor/hugerte-setup';
 import { insertLink } from './editor/links';
-import { t } from './i18n/cs';
+import { t } from './i18n';
 import type { Queue } from './queue';
 import type { Saving } from './saving';
 import type { Tab } from './tab';

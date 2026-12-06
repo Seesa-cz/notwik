@@ -5,7 +5,7 @@ import {
   type SearchHit, type StorageEntry, type TreeNode,
 } from '@notwik/core';
 import { lockScroll } from './editor/scroll-lock';
-import { errorText } from './i18n/cs';
+import { errorText, type Language } from './i18n';
 import type { LocalFsStorage } from './storage/local-fs';
 import type { Tab } from './tab';
 import type { Autosave, SemanticSettings, SemanticStatus, TabView } from './ui/types';
@@ -55,6 +55,8 @@ export class AppState {
   indexVersion = $state(0);
   /** Optional semantic search: settings, state of the service, the "by meaning" switch of the search box and its hits. */
   semantic = $state.raw<SemanticSettings>({ enabled: false, url: 'http://127.0.0.1:7731', token: '' });
+  /** The language saved in the settings; the shown one (`language` in i18n) changes after a restart. */
+  storedLanguage = $state<Language>('cs');
   semanticStatus = $state<SemanticStatus>('off');
   semanticMode = $state(false);
   semanticHits = $state.raw<SearchHit[] | null>(null);

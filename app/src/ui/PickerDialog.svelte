@@ -1,6 +1,6 @@
 <!-- Picker of one item (a folder, a note): type to filter, arrows and Enter to choose. -->
 <script lang="ts" generics="T">
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { items, filter, key, label, detail, title, placeholder, done }: {
     items: T[];

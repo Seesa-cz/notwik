@@ -13,7 +13,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
   import { searchNotes } from '@notwik/core';
-  import { errorText, t } from './i18n/cs';
+  import { errorText, isLanguage, language, t, type Language } from './i18n';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
   import { DocRoot } from './doc-root';
@@ -97,7 +97,10 @@
     e.preventDefault();
   }
 
-  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings) {
+  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, languageChoice: Language) {
+    if (languageChoice !== app.storedLanguage) {
+      void invoke('settings_set_language', { language: languageChoice }).then(() => (app.storedLanguage = languageChoice), app.report);
+    }
     void saving.applySettings(next);
     void semantic.apply(semanticSettings).catch(app.report);
     if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
@@ -107,6 +110,8 @@
     app.defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
     app.autosave = await invoke<Autosave>('settings_autosave');
     app.theme = await startTheme();
+    const stored = await invoke<string>('settings_language');
+    app.storedLanguage = isLanguage(stored) ? stored : language;
     await semantic.load();
     navigation = await invoke<NavigationState>('settings_navigation');
     tagSort = await invoke<TagSort>('settings_tag_sort');
@@ -215,7 +220,7 @@
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
+  <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}

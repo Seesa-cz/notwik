@@ -14,6 +14,7 @@ export interface FakeSeed {
   themes?: Record<string, string>;
   theme?: string | null;
   semantic?: { enabled: boolean; url: string; token: string };
+  language?: 'cs' | 'en';
   /** Remembered DocRoot; null starts without one. */
   docRoot?: string | null;
   /** Remembered tabs of the DocRoot. */
@@ -62,6 +63,7 @@ const fake: Fake = {
     navigation: { width: 260, collapsed: false },
     tagSort: 'name',
     theme: seed.theme ?? null,
+    language: seed.language ?? 'cs',
     semantic: seed.semantic ?? { enabled: false, url: 'http://127.0.0.1:7731', token: '' },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
@@ -124,6 +126,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_set_tag_sort: (a) => { fake.settings.tagSort = a.sort; },
   settings_theme: () => fake.settings.theme,
   settings_set_theme: (a) => { fake.settings.theme = a.name; },
+  settings_language: () => fake.settings.language,
+  settings_set_language: (a) => { fake.settings.language = a.language; },
   settings_semantic: () => fake.settings.semantic,
   settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled, url: a.url, token: a.token }; },
   themes_list: () => [...themes.keys()].sort(),

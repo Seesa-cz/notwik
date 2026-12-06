@@ -2,14 +2,16 @@
 <script lang="ts">
   import type { Autosave, SemanticSettings, SemanticStatus } from './types';
   import type { ThemeState } from '../theme-files';
-  import { t } from '../i18n/cs';
+  import { LANGUAGES, t, type Language } from '../i18n';
 
-  let { autosave, theme, semantic, semanticStatus, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
+  let { autosave, theme, semantic, semanticStatus, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
     semanticStatus: SemanticStatus;
-    save: (next: Autosave, theme: string, semantic: SemanticSettings) => void;
+    /** The language in the settings file (the shown one only changes after a restart). */
+    storedLanguage: Language;
+    save: (next: Autosave, theme: string, semantic: SemanticSettings, language: Language) => void;
     cancel: () => void;
     /** Re-reads the themes folder and the applied theme; the dialog stays open. */
     reloadThemes: () => void;
@@ -26,6 +28,8 @@
   // svelte-ignore state_referenced_locally
   let themeName = $state(theme.name);
   // svelte-ignore state_referenced_locally
+  let languageChoice = $state<Language>(storedLanguage);
+  // svelte-ignore state_referenced_locally
   let semanticOn = $state(semantic.enabled);
   // svelte-ignore state_referenced_locally
   let semanticUrl = $state(semantic.url);
@@ -39,12 +43,21 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, url: semanticUrl.trim(), token: semanticToken.trim() }); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, url: semanticUrl.trim(), token: semanticToken.trim() }, languageChoice); }}>
     <h2>{t.settings}</h2>
     <fieldset>
       <legend>{t.saving}</legend>
       <label><input type="checkbox" bind:checked={enabled} /> {t.autosave}</label>
       <label>{t.autosaveDelay} <input type="number" min="1" max="600" step="1" required disabled={!enabled} bind:value={seconds} /></label>
+    </fieldset>
+    <fieldset>
+      <legend>{t.language}</legend>
+      <label>{t.language}
+        <select bind:value={languageChoice}>
+          {#each LANGUAGES as code (code)}<option value={code}>{code === 'cs' ? 'Čeština' : 'English'}</option>{/each}
+        </select>
+      </label>
+      <small>{t.languageHint}</small>
     </fieldset>
     <fieldset>
       <legend>{t.appearance}</legend>

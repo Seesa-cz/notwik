@@ -4,7 +4,7 @@ import { noteNode, type AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
 import type { FileOps } from './file-ops';
-import { t } from './i18n/cs';
+import { t } from './i18n';
 import type { Tabs } from './tabs';
 import type { MenuItem } from './ui/types';
 

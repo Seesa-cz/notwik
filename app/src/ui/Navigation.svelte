@@ -5,7 +5,7 @@
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Menu from '@lucide/svelte/icons/menu';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   const MIN = 200;
   const MAX = 600;

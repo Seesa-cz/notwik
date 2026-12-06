@@ -1,7 +1,7 @@
 <!-- Backlinks, broken links and unused attachments of the open note. -->
 <script lang="ts">
   import { basename, type IndexedNote } from '@notwik/core';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { backlinks, broken, orphans, open }:
     { backlinks: IndexedNote[]; broken: string[]; orphans: string[]; open: (path: string, newTab?: boolean) => void } = $props();

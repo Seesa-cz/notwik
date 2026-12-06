@@ -8,7 +8,7 @@ import {
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
-import { errorText, t } from './i18n/cs';
+import { errorText, language, t } from './i18n';
 import type { Queue } from './queue';
 import type { Saving } from './saving';
 import type { Tabs } from './tabs';
@@ -38,7 +38,7 @@ export class FileOps {
     if (title === null) return;
     await this.queue.run(async () => {
       if (!(await this.saving.releaseCurrent())) return;
-      const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor);
+      const path = await createNote(app.storage!, dir, title.trim() || t.untitled, app.defaultAuthor, new Date(), language);
       await this.docRoot.refresh();
       await this.tabs.openNote(path);
       app.selectNote(path);

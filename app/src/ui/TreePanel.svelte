@@ -3,7 +3,7 @@
   import { dirname, remapPath, type TreeNode } from '@notwik/core';
   import type { AppState } from '../app-state.svelte';
   import { entryLabel, folderLabel, type FileOps } from '../file-ops';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
   import Tree, { type TreeActions } from './Tree.svelte';
 
   let { app, fileOps, menu, open }: {

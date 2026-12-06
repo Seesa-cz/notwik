@@ -1,6 +1,6 @@
 <!-- Modal prompt (with `value`) or confirmation (without); window.prompt is not reliable in webviews. -->
 <script lang="ts">
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { message, value, confirmLabel, check, done }: {
     message: string;

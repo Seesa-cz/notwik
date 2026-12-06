@@ -1,7 +1,7 @@
 <!-- Tags of the open note (part of PropertiesPanel): chips with removal and an input (Enter or comma adds). -->
 <script lang="ts">
   import { parseTags } from '@notwik/core';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { tags, change }: { tags: string[]; change: (tags: string[]) => void } = $props();
 

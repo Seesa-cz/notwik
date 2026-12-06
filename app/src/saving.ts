@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { assertPathLength, childNames, dirname, isoTimestamp, joinDocRootPath, noteStem, uniqueName } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
-import { t } from './i18n/cs';
+import { t } from './i18n';
 import type { Queue } from './queue';
 import type { Tab } from './tab';
 import type { TabGuard, Tabs } from './tabs';

@@ -221,11 +221,11 @@ test('theme: a chosen theme file is applied, bad lines are reported and a missin
   expect(await cssVar(page, 'background')).toBe('#101010');
   expect(await cssVar(page, 'accent')).toBe('#3b7dd8');
   await openSettings(page);
-  await expect(dialog(page).getByRole('combobox')).toHaveValue('Warm');
+  await expect(dialog(page).getByRole('combobox', { name: 'Téma' })).toHaveValue('Warm');
   await expect(dialog(page).getByText('Řádek 3: neznámý klíč „foo“')).toBeVisible();
   await expect(dialog(page).getByText('Řádek 4: „accent“ nemá platnou barvu')).toBeVisible();
   // Choosing another theme applies it with Apply and is remembered.
-  await dialog(page).getByRole('combobox').selectOption('Light');
+  await dialog(page).getByRole('combobox', { name: 'Téma' }).selectOption('Light');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => cssVar(page, 'background')).toBe('#ffffff');
   expect(await page.evaluate(() => window.fake!.settings.theme)).toBe('Light');
@@ -263,7 +263,7 @@ test('theme: Dark is installed; a dark background switches the editor toolbar sk
   await expect(page.locator('.tox-hugerte').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/dark-theme.png' });
   await openSettings(page);
-  await dialog(page).getByRole('combobox').selectOption('Light');
+  await dialog(page).getByRole('combobox', { name: 'Téma' }).selectOption('Light');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => skin(page)).toBe('light');
   expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
@@ -334,4 +334,32 @@ test('semantic search: an unreachable service is reported in the settings', asyn
   await start(page, { ...SEED, semantic: { enabled: true, url: 'http://127.0.0.1:7731', token: 'tok' } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await expect.poll(async () => { await openSettings(page); const text = await dialog(page).getByTestId('semantic-status').textContent(); await dialog(page).getByRole('button', { name: 'Zrušit' }).click(); return text; }, { timeout: 10000 }).toContain('Služba není dostupná');
+});
+
+test('language: English UI texts, new notes get lang="en", the setting is saved and applies after a restart', async ({ page }) => {
+  await start(page, { ...SEED, language: 'en' });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+  await page.getByRole('button', { name: 'New note' }).click();
+  await answer(page, 'Delta', 'Create');
+  await expect(tab(page, 'Delta')).toBeVisible();
+  expect(await file(page, 'Delta.html')).toContain('<html lang="en">');
+  // The settings dialog shows the stored language; choosing another one is saved but the texts stay until a restart.
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(dialog(page).getByRole('combobox', { name: 'Language' })).toHaveValue('en');
+  await dialog(page).getByRole('combobox', { name: 'Language' }).selectOption('cs');
+  await dialog(page).getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.language)).toBe('cs');
+  await expect(page.getByRole('button', { name: 'New note' })).toBeVisible();
+});
+
+test('language: Czech stays the default and new notes get lang="cs"', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('cs');
+  await page.getByRole('button', { name: 'Nová poznámka' }).click();
+  await answer(page, 'Delta', 'Vytvořit');
+  await expect(tab(page, 'Delta')).toBeVisible();
+  expect(await file(page, 'Delta.html')).toContain('<html lang="cs">');
 });

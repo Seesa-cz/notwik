@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { SearchHit } from '@notwik/core';
   import type { Snippet } from 'svelte';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { query = $bindable(), selected = $bindable(), byMeaning = $bindable(), semanticAvailable, tags, indexing, results, openPath, open, actions, chooseTags }: {
     query: string;

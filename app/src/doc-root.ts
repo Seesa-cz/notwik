@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
 import { fold, NoteIndex } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
-import { t } from './i18n/cs';
+import { t } from './i18n';
 import type { Queue } from './queue';
 import type { Saving } from './saving';
 import { LocalFsStorage } from './storage/local-fs';

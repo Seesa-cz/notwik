@@ -111,14 +111,14 @@ export async function copyNote(storage: Storage, path: string, targetDir: string
   return target;
 }
 
-/** Creates a note titled `title` in `dir`; a taken file name gets a number. Returns the path. */
-export async function createNote(storage: Storage, dir: string, title: string, author = '', now = new Date()): Promise<string> {
+/** Creates a note titled `title` in `dir`; a taken file name gets a number. `lang` is the `<html lang>` of the new note. Returns the path. */
+export async function createNote(storage: Storage, dir: string, title: string, author = '', now = new Date(), lang = 'cs'): Promise<string> {
   const clean = title.trim();
   // Leading dots would hide the file from the tree.
   const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
   const path = joinDocRootPath(dir, name);
   assertPathLength(storage.root, path);
-  await storage.writeText(path, htmlFormat.newDocument(clean || fileStemFromTitle(clean), { author, now }));
+  await storage.writeText(path, htmlFormat.newDocument(clean || fileStemFromTitle(clean), { author, now, lang }));
   return path;
 }
 

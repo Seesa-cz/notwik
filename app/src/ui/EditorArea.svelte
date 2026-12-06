@@ -1,7 +1,7 @@
 <!-- Editor frames of all tabs, one or two shown; side by side with a divider and one toolbar across both (D27). -->
 <script lang="ts">
   import type { AppState } from '../app-state.svelte';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
   import type { Tab } from '../tab';
 
   let { app, mount }: {

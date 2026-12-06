@@ -19,9 +19,15 @@ struct Settings {
   tag_sort: Option<String>,
   /// Name of the chosen theme file in `themes/`; none means the built-in Light.
   theme: Option<String>,
+  /// UI language: "cs" or "en"; applied after a restart.
+  language: Option<String>,
   /// Optional semantic search service (notwik-semantic).
   #[serde(default)]
   semantic: Semantic,
+}
+
+fn language(stored: Option<&str>) -> &'static str {
+  if stored == Some("en") { "en" } else { "cs" }
 }
 
 fn tag_sort(stored: Option<&str>) -> &'static str {
@@ -232,4 +238,14 @@ pub fn settings_semantic(app: AppHandle) -> Result<Semantic, String> {
 #[tauri::command]
 pub fn settings_set_semantic(app: AppHandle, enabled: bool, url: String, token: String) -> Result<(), String> {
   update(&app, |s| s.semantic = Semantic { enabled, url: url.trim().to_string(), token: token.trim().to_string() })
+}
+
+#[tauri::command]
+pub fn settings_language(app: AppHandle) -> Result<&'static str, String> {
+  Ok(language(load(&app)?.language.as_deref()))
+}
+
+#[tauri::command]
+pub fn settings_set_language(app: AppHandle, language: String) -> Result<(), String> {
+  update(&app, |s| s.language = Some(self::language(Some(&language)).into()))
 }

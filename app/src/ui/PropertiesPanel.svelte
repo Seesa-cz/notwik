@@ -1,7 +1,7 @@
 <!-- Properties of the open note, stored as <meta> in its head; collapsed it shows only status and tags. -->
 <script lang="ts">
   import type { NoteProperties } from '@notwik/core';
-  import { t } from '../i18n/cs';
+  import { dateLocale, t } from '../i18n';
   import TagBar from './TagBar.svelte';
 
   let { open = $bindable(), properties, tags, statuses, change, changeTags, authorEntered }: {
@@ -20,7 +20,7 @@
     const day = /^\d{4}-\d{2}-\d{2}$/.test(value);
     const date = new Date(day ? `${value}T00:00` : value);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString('cs-CZ', day ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' });
+    return date.toLocaleString(dateLocale(), day ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   // Values are stored while typing, so that Ctrl+S never misses them; spaces are trimmed on leaving the field.

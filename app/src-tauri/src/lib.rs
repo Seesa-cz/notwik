@@ -85,6 +85,8 @@ pub fn run() {
       settings::settings_tag_sort,
       settings::settings_set_tag_sort,
       settings::settings_theme,
+      settings::settings_language,
+      settings::settings_set_language,
       settings::settings_semantic,
       settings::settings_set_semantic,
       settings::settings_set_theme,

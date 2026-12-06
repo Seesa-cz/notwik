@@ -121,7 +121,10 @@ notwik/
     │   │   └── scroll-lock.ts        # Locked scrolling of the two shown notes
     │   ├── theme.ts                  # UI color variables --nw-* with default values, applied to :root
     │   ├── theme-files.ts            # Load, choose and reload theme files; startup theme
-    │   ├── i18n/cs.ts                # All UI strings (Czech) and error texts
+    │   ├── i18n/
+    │   │   ├── cs.ts                 # Czech UI strings; its type `Strings` is the shape every language must have
+    │   │   ├── en.ts                 # English UI strings (typed `Strings`: typecheck reports a missing key)
+    │   │   └── index.ts              # `t` (live binding), `setLanguage`, `language`, `dateLocale`, `errorText`
     │   ├── ui/
     │   │   ├── Navigation.svelte # Left panel: App menu, toggle, resize and collapse
     │   │   ├── Tree.svelte           # Recursive tree with drag & drop
@@ -238,7 +241,8 @@ notwik/
 | `app/src/main.ts` | Chooses UI or self-test |
 | `app/src/App.svelte` | Creates and wires AppState, Dialogs, Queue, Tabs, Saving, DocRoot, FileOps, Editors, Menus; File actions icons, note bar, banners, dialogs, window keys, startup and window close |
 | `app/src/selftest.ts` | CSP checks, editor round-trip, storage steps |
-| `app/src/i18n/cs.ts` | UI strings and `errorText` |
+| `app/src/i18n/index.ts` | `t` = strings of the language chosen at startup (`setLanguage` in `main.ts`, from `settings_language`); `errorText(e)`; `dateLocale()` |
+| `app/src/i18n/cs.ts`, `en.ts` | The UI strings per language, `Strings` type |
 | `app/src/ui/Navigation.svelte` | Navigation panel width and collapsing (also in a narrow window); parts named: App menu, Navigation toggle |
 | `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop |
 | `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open` |
@@ -268,6 +272,7 @@ notwik/
 | `@notwik/core` UI logic | `buildTree(entries)`, `createNote(storage, dir, title, author?, now?)`, `createFolder(storage, dir, name)`, `copyNote(storage, path, dir, now?)`, `renameEntry(storage, path, kind, name)`, `renameProblem(entries, path, kind, name, root?): DocRootOpError or null`, `assertPathLength(root, ...paths)` (throws `DocRootOpError` 'too-long'), `moveEntry(storage, path, dir)`, `new NoteSession(storage, editorPort, now?)`: `open`, `save`, `checkExternal`, `discard`, `overwrite`, `saveAs`, `renamed`, `close`, `tags`, `setTags`, `properties`, `setProperty`; `blockRemote(html)`, `restoreRemote(html)`; `new NoteIndex()`: `update(storage, entries, progress?(done, total))`, `serialize`, `restore`, `search(query, tags)`, `tags`, `statuses`, `notes`, `backlinks(path)`, `broken(path)`, `orphans(path)`; `updateLinksAfterMove(storage, from, to)`; `removeEntry(storage, path, kind)` |
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
+| Language settings | `settings_language() -> "cs" or "en"`, `settings_set_language(language)`; applied after a restart |
 | Semantic settings | `settings_semantic() -> {enabled, url, token}`, `settings_set_semantic(enabled, url, token)`; MCP env `NOTWIK_SEMANTIC_TOKEN` / `NOTWIK_SEMANTIC_TOKEN_FILE`, `NOTWIK_SEMANTIC_URL` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
@@ -282,7 +287,8 @@ notwik/
 | Core function | Add to `packages/core/src/<module>.ts`, export from `src/index.ts`, test in `test/<module>.test.ts` |
 | Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
 | Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
-| UI text | Add to `app/src/i18n/cs.ts`; never inline in components |
+| UI text | Add the key to `app/src/i18n/cs.ts` and `en.ts` (typecheck enforces both); never inline in components |
+| UI language | Add the code to `Language` / `LANGUAGES` / `STRINGS` in `i18n/index.ts`, a file like `en.ts`, an option in the settings dialog, `language()` in `settings.rs` |
 | App UI test | Test in `app/e2e/app.spec.ts`; a new `invoke` command needs a handler in `commands` of `app/e2e/app-harness.ts`, new seed data a field in `FakeSeed` |
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |
 | Windows build | Clone repo to a Windows-local folder, `npm ci`, `npm run tauri -- build --debug --no-bundle` (do not share node_modules with WSL) |

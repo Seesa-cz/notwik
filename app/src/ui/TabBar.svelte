@@ -1,6 +1,6 @@
 <!-- Tabs of the open notes: click activates, the cross or the middle button closes, dragging reorders. -->
 <script lang="ts">
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
   import type { TabView } from './types';
 
   let { tabs, active, side, current, activate, close, reorder, menu }: {

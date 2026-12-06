@@ -4,7 +4,7 @@
   import { fold } from '@notwik/core';
   import ArrowDownAZ from '@lucide/svelte/icons/arrow-down-a-z';
   import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { tags, selected, sort, changeSort, apply, cancel }: {
     tags: { tag: string; count: number }[];

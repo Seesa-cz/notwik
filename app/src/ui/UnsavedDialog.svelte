@@ -1,7 +1,7 @@
 <!-- Warning about unsaved notes: save, throw the changes away (when offered) or cancel. -->
 <script lang="ts">
   import type { UnsavedChoice, UnsavedQuestion } from './types';
-  import { t } from '../i18n/cs';
+  import { t } from '../i18n';
 
   let { files, saveLabel, canDiscard, done }: UnsavedQuestion = $props();
 
