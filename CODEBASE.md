@@ -23,6 +23,7 @@ notwik/
 │       ├── src/
 │       │   ├── index.ts              # Public API re-exports
 │       │   ├── note.ts               # Byte-exact split of note file into head prefix / body / suffix
+│       │   ├── note-format.ts        # NoteFormat interface (properties, text, links, new document) and its HTML implementation
 │       │   ├── sanitize.ts           # DOMPurify config (spec T2 §6)
 │       │   ├── normalize.ts          # Canonical DOM form + line diff for loss detection
 │       │   ├── meta.ts               # <title>, tags and property <meta> read+write in head, new note skeleton
@@ -46,6 +47,7 @@ notwik/
 │           ├── paths.test.ts         # path normalization, name validation, file names from titles
 │           ├── sanitize.test.ts      # active content removed, foreign HTML/SVG kept
 │           ├── normalize.test.ts     # canonicalization and diff
+│           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
@@ -152,6 +154,7 @@ notwik/
 |--------|----------------|
 | `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox |
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
+| `packages/core/src/note-format.ts` | `NoteFormat` (`handles`, `read` → `NoteInfo`, `newDocument`), `htmlFormat`, `noteFormats`, `formatFor(path)`; used by `NoteIndex` and `createNote` |
 | `packages/core/src/sanitize.ts` | `sanitizeBody` — strip scripts, handlers, iframes; keep style/class/data-*/SVG/custom elements |
 | `packages/core/src/normalize.ts` | `canonical`, `diffLines`, `diffHtml` — attribute order, CSS and boolean-attr normalization |
 | `packages/core/src/meta.ts` | Title, tags and properties (author, status, created, modified) in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |

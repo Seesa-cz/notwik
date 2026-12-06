@@ -19,6 +19,7 @@ export {
   LinkUpdateError, type Moves, type AnchorHref, type LinkTarget,
 } from './links';
 export { addAsset, imageTypeOfName, isRasterType, localizeImages, unlocalizeImages } from './assets';
+export { htmlFormat, noteFormats, formatFor, type NoteFormat, type NoteInfo, type NewNoteOptions } from './note-format';
 export { NoteIndex } from './note-index';
 export { inlinePaletteColors, normalizeColors, nearestPaletteName, parseCssColor, type PaletteColors, type ColorChange, type ColorNormalization } from './color-classes';
 export { paletteNames, blockAliases, type PaletteName } from './palette';

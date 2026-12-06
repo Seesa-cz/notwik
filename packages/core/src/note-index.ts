@@ -1,9 +1,7 @@
 // In-memory index of all notes: links, backlinks, assets, search data; can be saved to and restored from a cache.
-import { findAnchors, findImages, resolveHref } from './links';
-import { readMeta, readTags, readTitle } from './meta';
-import { splitNote } from './note';
-import { assetsDirFor, isNotePath, noteStem } from './paths';
-import { bodyText, fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
+import { formatFor } from './note-format';
+import { assetsDirFor, isNotePath } from './paths';
+import { fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
 import type { Storage, StorageEntry } from './storage';
 
 /** Raise when the shape of Indexed or the way it is computed changes, so that old caches are dropped. */
@@ -118,20 +116,9 @@ export class NoteIndex {
   }
 
   private parse(path: string, stamp: string, content: string): Indexed {
-    const parts = splitNote(content);
-    const links = findAnchors(parts.body).flatMap((a) => {
-      const target = resolveHref(path, a.href);
-      return target ? [{ href: a.href, target: target.path }] : [];
-    });
-    return {
-      path,
-      stamp,
-      title: readTitle(parts.prefix) || noteStem(path),
-      tags: readTags(parts.prefix),
-      status: readMeta(parts.prefix, 'status').trim(),
-      text: bodyText(parts.body),
-      links,
-      images: findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []),
-    };
+    const format = formatFor(path);
+    if (!format) throw new Error(`no note format for ${path}`);
+    const info = format.read(path, content);
+    return { path, stamp, title: info.title, tags: info.tags, status: info.properties.status.trim(), text: info.text, links: info.links, images: info.images };
   }
 }

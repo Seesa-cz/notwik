@@ -1,0 +1,67 @@
+// The "note format" interface (D44): everything that depends on how a note is stored — properties, searchable text, links, a new document.
+// HTML is the first implementation; the index, the MCP server and note creation go through this interface, so another format can be added without touching them.
+import { findAnchors, findImages, resolveHref } from './links';
+import { isoTimestamp, newNoteDocument, readProperties, readTags, readTitle, type NoteProperties } from './meta';
+import { splitNote } from './note';
+import { isNotePath, noteStem } from './paths';
+import { bodyText } from './search';
+
+/** What a format reads from a note file. */
+export interface NoteInfo {
+  title: string;
+  tags: string[];
+  properties: NoteProperties;
+  /** Body text without markup, for search. */
+  text: string;
+  /** Links to other files, with the DocRoot path they point to. */
+  links: { href: string; target: string }[];
+  /** DocRoot paths of referenced images. */
+  images: string[];
+}
+
+export interface NewNoteOptions {
+  tags?: string[];
+  lang?: string;
+  author?: string;
+  now?: Date;
+}
+
+export interface NoteFormat {
+  id: string;
+  /** True for the paths this format stores. */
+  handles(path: string): boolean;
+  /** Reads a note file; `path` is the DocRoot path (links are resolved against it). */
+  read(path: string, content: string): NoteInfo;
+  /** The content of a new note file. */
+  newDocument(title: string, options?: NewNoteOptions): string;
+}
+
+export const htmlFormat: NoteFormat = {
+  id: 'html',
+  handles: isNotePath,
+  read(path, content) {
+    const parts = splitNote(content);
+    const links = findAnchors(parts.body).flatMap((a) => {
+      const target = resolveHref(path, a.href);
+      return target ? [{ href: a.href, target: target.path }] : [];
+    });
+    return {
+      title: readTitle(parts.prefix) || noteStem(path),
+      tags: readTags(parts.prefix),
+      properties: readProperties(parts.prefix),
+      text: bodyText(parts.body),
+      links,
+      images: findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []),
+    };
+  },
+  newDocument(title, { tags = [], lang = 'cs', author = '', now = new Date() } = {}) {
+    return newNoteDocument(title, tags, lang, { author, created: isoTimestamp(now) });
+  },
+};
+
+/** The formats known to the core; the first that handles a path wins. */
+export const noteFormats: readonly NoteFormat[] = [htmlFormat];
+
+export function formatFor(path: string, formats: readonly NoteFormat[] = noteFormats): NoteFormat | null {
+  return formats.find((f) => f.handles(path)) ?? null;
+}

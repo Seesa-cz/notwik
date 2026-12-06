@@ -1,6 +1,7 @@
 // User operations on notes and folders: create, rename, move; validation and collision checks.
 import { rewriteLinks, type Moves } from './links';
-import { isoTimestamp, readTitle, setMeta, setTitle, newNoteDocument } from './meta';
+import { isoTimestamp, readTitle, setMeta, setTitle } from './meta';
+import { htmlFormat } from './note-format';
 import { joinNote, splitNote } from './note';
 import {
   NOTE_EXT, assetsDirFor, basename, childNames, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName,
@@ -117,7 +118,7 @@ export async function createNote(storage: Storage, dir: string, title: string, a
   const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
   const path = joinDocRootPath(dir, name);
   assertPathLength(storage.root, path);
-  await storage.writeText(path, newNoteDocument(clean || fileStemFromTitle(clean), [], 'cs', { author, created: isoTimestamp(now) }));
+  await storage.writeText(path, htmlFormat.newDocument(clean || fileStemFromTitle(clean), { author, now }));
   return path;
 }
 
