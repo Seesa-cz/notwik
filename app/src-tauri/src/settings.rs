@@ -24,6 +24,9 @@ struct Settings {
   /// Optional semantic search service (notwik-semantic).
   #[serde(default)]
   semantic: Semantic,
+  /// Optional MCP server.
+  #[serde(default)]
+  mcp: Mcp,
 }
 
 fn language(stored: Option<&str>) -> &'static str {
@@ -53,17 +56,38 @@ impl Navigation {
   }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
+/// The app starts and stops the sidecar itself (D51); older files also hold a url and a token, which are ignored.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
 pub struct Semantic {
   enabled: bool,
-  url: String,
-  token: String,
 }
 
-impl Default for Semantic {
+/// The MCP server the app runs: off by default; reads the whole DocRoot, writes only below `write_dir` ('.' = everywhere).
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Mcp {
+  pub enabled: bool,
+  pub port: u16,
+  pub write_dir: String,
+}
+
+impl Default for Mcp {
   fn default() -> Self {
-    Semantic { enabled: false, url: "http://127.0.0.1:7731".into(), token: String::new() }
+    Mcp { enabled: false, port: crate::services::DEFAULT_MCP_PORT, write_dir: ".".into() }
   }
+}
+
+/// A folder inside the DocRoot as the MCP server takes it: '.' or a relative path without '..'.
+fn clean_write_dir(input: &str) -> Result<String, String> {
+  let text = input.trim().replace('\\', "/");
+  let text = text.trim_matches('/');
+  if text.is_empty() || text == "." {
+    return Ok(".".into());
+  }
+  if text.contains(':') || text.split('/').any(|part| part == ".." || part.is_empty()) {
+    return Err(format!("{input}: not a folder inside the DocRoot"));
+  }
+  Ok(text.split('/').filter(|part| *part != ".").collect::<Vec<_>>().join("/"))
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
@@ -122,7 +146,10 @@ pub fn settings_doc_root(app: AppHandle) -> Result<Option<String>, String> {
 
 #[tauri::command]
 pub fn settings_set_doc_root(app: AppHandle, path: String) -> Result<(), String> {
-  update(&app, |s| s.doc_root = Some(path))
+  update(&app, |s| s.doc_root = Some(path))?;
+  // The MCP server runs over the open DocRoot.
+  crate::services::apply(&app);
+  Ok(())
 }
 
 #[tauri::command]
@@ -222,6 +249,25 @@ mod tests {
   }
 
   #[test]
+  fn the_write_folder_is_a_relative_path_inside_the_docroot() {
+    for (input, clean) in [("", "."), (".", "."), (" ./ ", "."), ("Projects", "Projects"), ("/a\\b/", "a/b"), ("./x/./y", "x/y")] {
+      assert_eq!(super::clean_write_dir(input).as_deref(), Ok(clean), "{input}");
+    }
+    for bad in ["..", "a/../b", "../x", "C:/x", "a//b"] {
+      assert!(super::clean_write_dir(bad).is_err(), "{bad}");
+    }
+  }
+
+  #[test]
+  fn semantic_and_mcp_settings_read_older_files() {
+    let s: super::Settings = serde_json::from_str(r#"{"semantic":{"enabled":true,"url":"http://x","token":"t"}}"#).unwrap();
+    assert!(s.semantic.enabled);
+    assert_eq!((s.mcp.enabled, s.mcp.port, s.mcp.write_dir.as_str()), (false, 7732, "."));
+    let s: super::Settings = serde_json::from_str(r#"{"mcp":{"enabled":true,"writeDir":"Notes"}}"#).unwrap();
+    assert_eq!((s.mcp.enabled, s.mcp.port, s.mcp.write_dir.as_str()), (true, 7732, "Notes"));
+  }
+
+  #[test]
   fn older_settings_files_are_still_read() {
     let s: super::Settings = serde_json::from_str(r#"{"vault":"/x","author":"a"}"#).unwrap();
     assert_eq!((s.doc_root.as_deref(), s.author.as_deref(), s.tabs.len()), (Some("/x"), Some("a"), 0));
@@ -236,8 +282,38 @@ pub fn settings_semantic(app: AppHandle) -> Result<Semantic, String> {
 }
 
 #[tauri::command]
-pub fn settings_set_semantic(app: AppHandle, enabled: bool, url: String, token: String) -> Result<(), String> {
-  update(&app, |s| s.semantic = Semantic { enabled, url: url.trim().to_string(), token: token.trim().to_string() })
+pub fn settings_set_semantic(app: AppHandle, enabled: bool) -> Result<(), String> {
+  update(&app, |s| s.semantic = Semantic { enabled })?;
+  crate::services::apply(&app);
+  Ok(())
+}
+
+#[tauri::command]
+pub fn settings_mcp(app: AppHandle) -> Result<Mcp, String> {
+  Ok(load(&app)?.mcp)
+}
+
+#[tauri::command]
+pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: String) -> Result<(), String> {
+  if port < 1024 || port == crate::services::SEMANTIC_PORT {
+    return Err(format!("{port}: choose a port from 1024 up, other than {}", crate::services::SEMANTIC_PORT));
+  }
+  let write_dir = clean_write_dir(&write_dir)?;
+  update(&app, |s| s.mcp = Mcp { enabled, port, write_dir })?;
+  crate::services::apply(&app);
+  Ok(())
+}
+
+/// What the services should be, for the services module.
+pub struct ServicesWanted {
+  pub semantic: bool,
+  pub mcp: Mcp,
+  pub doc_root: Option<String>,
+}
+
+pub fn services_wanted(app: &AppHandle) -> Result<ServicesWanted, String> {
+  let s = load(app)?;
+  Ok(ServicesWanted { semantic: s.semantic.enabled, mcp: s.mcp, doc_root: s.doc_root })
 }
 
 #[tauri::command]

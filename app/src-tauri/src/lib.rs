@@ -1,6 +1,7 @@
 // Tauri setup and self-test commands (load the note given on the command line, read/write files, finish).
 mod dropped;
 mod index_cache;
+mod services;
 mod settings;
 mod themes;
 mod doc_root;
@@ -60,6 +61,8 @@ fn selftest_finish(app: tauri::AppHandle, report: String, ok: bool) {
 /// Restarts the app (after a language change); the caller has saved or discarded the open notes before.
 #[tauri::command]
 fn app_restart(app: tauri::AppHandle) {
+  // restart() does not run the exit handler, and the new process would find the ports taken.
+  services::stop_all(&app);
   app.restart();
 }
 
@@ -69,6 +72,12 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
     .manage(doc_root::DocRootState::default())
+    .manage(services::Services::default())
+    .setup(|app| {
+      // Enabled services start with the app (D51).
+      services::apply(app.handle());
+      Ok(())
+    })
     .register_uri_scheme_protocol("docroot", |ctx, request| doc_root::serve(&ctx.app_handle().state(), request.uri().path()))
     .invoke_handler(tauri::generate_handler![
       load_note,
@@ -96,6 +105,10 @@ pub fn run() {
       settings::settings_set_language,
       settings::settings_semantic,
       settings::settings_set_semantic,
+      settings::settings_mcp,
+      settings::settings_set_mcp,
+      services::services_status,
+      services::semantic_connection,
       settings::settings_set_theme,
       themes::themes_list,
       themes::theme_read,
@@ -113,8 +126,13 @@ pub fn run() {
       doc_root::doc_root_watch,
       doc_root::doc_root_unwatch,
     ])
-    .run(tauri::generate_context!())
-    .expect("error while running tauri application");
+    .build(tauri::generate_context!())
+    .expect("error while building tauri application")
+    .run(|app, event| {
+      if let tauri::RunEvent::Exit = event {
+        services::stop_all(app);
+      }
+    });
 }
 
 #[cfg(test)]

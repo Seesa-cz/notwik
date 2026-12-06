@@ -156,7 +156,8 @@ notwik/
         └── src/
             ├── main.rs               # Binary entry
             ├── lib.rs                # Plugin and command registration; self-test commands
-            ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel, tag order and theme in the app config dir
+            ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel, tag order, theme, semantic and MCP switches in the app config dir
+            ├── services.rs           # Child processes of the optional services (sidecar, MCP server): start/stop/restart from the settings, token, logs, status (D51)
             ├── themes.rs             # List, read and install theme files in the app config dir (themes/*.txt)
             ├── index_cache.rs        # Search index cache in the app cache dir
             ├── dropped.rs            # Reads a dropped image file (images only)
@@ -260,7 +261,8 @@ notwik/
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search, tag filter button (indexing progress bar while the index is built), results |
 | `app/src/ui/TagDialog.svelte` | Choose the tags to filter by |
-| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme |
+| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme, semantic switch, MCP switch/port/write folder |
+| `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; executables from the repository checkout (`NOTWIK_REPO`), token in `<app data>/semantic/token`, logs in `<app data>/logs/` |
 | `app/src-tauri/src/themes.rs` | `themes/<name>.txt` in the app config dir: list, read, install the built-in template, open the folder |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
@@ -280,7 +282,7 @@ notwik/
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
 | Language settings | `settings_language() -> "cs" or "en"`, `settings_set_language(language)`; applied after a restart (the app asks and calls `app_restart()` after unsaved notes are settled) |
-| Semantic settings | `settings_semantic() -> {enabled, url, token}`, `settings_set_semantic(enabled, url, token)`; MCP env `NOTWIK_SEMANTIC_TOKEN` / `NOTWIK_SEMANTIC_TOKEN_FILE`, `NOTWIK_SEMANTIC_URL` |
+| Semantic and MCP services | `settings_semantic() -> {enabled}`, `settings_set_semantic(enabled)`, `settings_mcp() -> {enabled, port, writeDir}`, `settings_set_mcp(enabled, port, writeDir)` (start/stop the process), `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)` |
