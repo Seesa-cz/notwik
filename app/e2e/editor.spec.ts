@@ -260,3 +260,41 @@ test('palette classes and the canvas follow the theme inside the editor', async 
   expect(dark.red[0]).toBe('rgb(234, 138, 138)');
   expect(dark.green[1]).toBe('rgb(24, 98, 43)');
 });
+
+test('toolbar colors write palette classes, replace each other and round-trip', async ({ page }) => {
+  await load(page, '<p>plain</p><p><span style="color: #ff0000;">old</span></p>');
+  const run = (cmd: 'mceApplyTextcolor' | 'mceRemoveTextcolor', format: string, value?: string) =>
+    page.evaluate(([c, f, v]) => { const e = window.harness!.editor; (e as unknown as { execCommand(c: string, f: string, v?: string): void }).execCommand(c!, f!, v); }, [cmd, format, value] as const);
+  await page.evaluate(() => window.harness!.select('plain'));
+  await run('mceApplyTextcolor', 'forecolor', '#d42525');
+  expect(await body(page)).toContain('<span class="nw-red">plain</span>');
+  await run('mceApplyTextcolor', 'forecolor', '#207e37');
+  expect(await body(page)).toContain('<span class="nw-green">plain</span>');
+  expect(await body(page)).not.toContain('nw-red');
+  await run('mceApplyTextcolor', 'hilitecolor', '#cef3d7');
+  expect(await body(page)).toMatch(/<span class="nw-(green nw-bg-green|bg-green nw-green)">plain<\/span>|<span class="nw-green"><span class="nw-bg-green">plain<\/span><\/span>|<span class="nw-bg-green"><span class="nw-green">plain<\/span><\/span>/);
+  // A sticker (inline hex) is replaced by the palette color.
+  await page.evaluate(() => window.harness!.select('old'));
+  await run('mceApplyTextcolor', 'forecolor', '#207e37');
+  expect(await body(page)).toContain('<p><span class="nw-green">old</span></p>');
+  // Unknown colors are ignored; removing clears the class.
+  await run('mceApplyTextcolor', 'forecolor', '#123456');
+  expect(await body(page)).toContain('nw-green">old');
+  await run('mceRemoveTextcolor', 'forecolor');
+  expect(await body(page)).toContain('<p>old</p>');
+  // Saved classes survive a reload unchanged.
+  const saved = await body(page);
+  await load(page, saved);
+  expect(await body(page)).toBe(saved);
+});
+
+test('the text color menu offers only the palette and applies a class', async ({ page }) => {
+  await load(page, '<p>plain</p>');
+  await page.evaluate(() => window.harness!.select('plain'));
+  await page.getByRole('button', { name: /Text color/ }).last().click();
+  const swatches = page.locator('.tox-swatch');
+  // 18 palette colors and the 'Remove color' item; no custom color.
+  await expect(swatches).toHaveCount(19);
+  await page.locator('.tox-swatch[aria-label="Red"]').click();
+  expect(await body(page)).toContain('<span class="nw-red">plain</span>');
+});

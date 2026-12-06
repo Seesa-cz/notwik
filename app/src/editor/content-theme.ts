@@ -5,6 +5,7 @@ import type { Editor } from 'hugerte';
 
 const ID = 'nw-content-theme';
 let css = '';
+let current: Readonly<Record<string, string>> = {};
 const editors = new Set<Editor>();
 
 /** The stylesheet for a note document from the merged theme values (every key present). */
@@ -41,6 +42,7 @@ function apply(editor: Editor): void {
 
 /** Applies a theme to every editor that follows it, now and when it is created later. */
 export function setContentTheme(values: Readonly<Record<string, string>>): void {
+  current = values;
   css = contentThemeCss(values);
   editors.forEach(apply);
 }
@@ -50,4 +52,9 @@ export function followContentTheme(editor: Editor): void {
   editors.add(editor);
   editor.on('init', () => apply(editor));
   editor.on('remove', () => editors.delete(editor));
+}
+
+/** The palette as the current theme shows it: `[name, hex]` per name, for text (`kind` 'text') or highlight ('bg') colors. */
+export function paletteSwatches(kind: 'text' | 'bg'): [string, string][] {
+  return paletteNames.map((n) => [n, current[kind === 'text' ? `palette-${n}` : `palette-${n}-bg`] ?? '#808080']);
 }

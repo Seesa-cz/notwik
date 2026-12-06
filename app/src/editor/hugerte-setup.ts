@@ -12,6 +12,7 @@ import 'hugerte/plugins/code';
 import './skin';
 import '../theme';
 import { followContentTheme } from './content-theme';
+import { paletteColorOptions, setupPaletteColors } from './palette-colors';
 import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
@@ -46,6 +47,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     toolbar_mode: 'wrap',
     plugins: 'table lists link image code',
     toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist checklist | table link notelink image | code',
+    ...paletteColorOptions(),
     skin: false,
     content_css: false,
     content_style: `${contentUiCss}\n${contentCss}\n${placeholderCss(placeholder.label)}`,
@@ -64,6 +66,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     },
     setup: (e: Editor) => {
       followContentTheme(e);
+      setupPaletteColors(e);
       setupChecklist(e, checklistLabel);
       setupLinks(e, links);
       if (options.images) setupImages(e, options.images);
