@@ -132,7 +132,6 @@ fn remember(app: &AppHandle, name: &str, pid: Option<u32>) {
 }
 
 /// What a process of each service looks like on the command line; a recycled pid of another program is left alone.
-#[cfg(unix)]
 fn marker(name: &str) -> &'static str {
   if name == "semantic" { "notwik-semantic" } else { "notwik-mcp.mjs" }
 }
@@ -145,7 +144,25 @@ fn end_stale(name: &str, pid: u32) {
   }
 }
 
-#[cfg(not(unix))]
+/// Windows: the command line comes from WMI; the whole tree is ended, since the sidecar's launcher runs Python as a child.
+#[cfg(windows)]
+fn end_stale(name: &str, pid: u32) {
+  use std::os::windows::process::CommandExt;
+  // No console window flashes up from the GUI app.
+  const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+  let query = format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine");
+  let args = Command::new("powershell")
+    .args(["-NoProfile", "-NonInteractive", "-Command", &query])
+    .creation_flags(CREATE_NO_WINDOW)
+    .output()
+    .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    .unwrap_or_default();
+  if args.contains(marker(name)) {
+    let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(CREATE_NO_WINDOW).output();
+  }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn end_stale(_name: &str, _pid: u32) {}
 
 /// At startup: ends services a previous run left behind.
@@ -340,6 +357,7 @@ pub fn semantic_connection(app: AppHandle) -> Result<Option<SemanticConnection>,
 mod tests {
   use super::*;
 
+  #[cfg(unix)]
   fn sleeper() -> Command {
     let mut c = Command::new("sleep");
     c.arg("30");
@@ -408,6 +426,20 @@ mod tests {
     let alive = |c: &mut Child| c.try_wait().unwrap().is_none();
     let mut mine = Command::new("sh").args(["-c", "sleep 30 # notwik-mcp.mjs"]).spawn().unwrap();
     let mut other = Command::new("sleep").arg("30").spawn().unwrap();
+    end_stale("mcp", mine.id());
+    end_stale("mcp", other.id());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!alive(&mut mine), "a process that looks like the MCP server is ended");
+    assert!(alive(&mut other), "an unrelated process with a recycled pid is left alone");
+    let _ = other.kill();
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn a_leftover_is_ended_only_when_the_command_line_matches() {
+    let alive = |c: &mut Child| c.try_wait().unwrap().is_none();
+    let mut mine = Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul & rem notwik-mcp.mjs"]).spawn().unwrap();
+    let mut other = Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
     end_stale("mcp", mine.id());
     end_stale("mcp", other.id());
     std::thread::sleep(std::time::Duration::from_millis(300));
