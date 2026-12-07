@@ -132,6 +132,7 @@ fn remember(app: &AppHandle, name: &str, pid: Option<u32>) {
 }
 
 /// What a process of each service looks like on the command line; a recycled pid of another program is left alone.
+#[cfg(unix)]
 fn marker(name: &str) -> &'static str {
   if name == "semantic" { "notwik-semantic" } else { "notwik-mcp.mjs" }
 }

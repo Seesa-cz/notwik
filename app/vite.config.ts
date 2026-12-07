@@ -6,4 +6,6 @@ export default defineConfig({
   plugins: [svelte()],
   build: { target: 'es2022' },
   clearScreen: false,
+  // The Rust side lives in src-tauri; watching its build output fails on Windows (EBUSY on locked binaries).
+  server: { watch: { ignored: ['**/src-tauri/**'] } },
 });
