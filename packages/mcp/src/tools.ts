@@ -3,7 +3,7 @@ import './dom';
 import {
   addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, newNoteDocument, parseDecisions,
   parseTasks, setDecisionStatus, setTaskState, type DevKind, type NewDecision, createNote, formatFor, isHiddenName, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
-  normalizeDocRootPath, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
+  normalizeDocRootPath, FOLDER_TEXT_FILE, writeFolderText, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
   NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
 
@@ -109,6 +109,42 @@ export class NotwikTools {
       .filter((n) => n.path.startsWith(prefix))
       .map((n) => ({ path: n.path, title: n.title, tags: this.index.tagsOf(n.path) }))
       .sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  /**
+   * Folders at and below `dir` ('' = the DocRoot) with their description (D58) and the number of notes directly in them; hidden folders are
+   * left out. The counterpart of Mimir's category schema.
+   */
+  async folders(dir = ''): Promise<{ path: string; description: string; notes: number }[]> {
+    const base = dir ? normalizeDocRootPath(dir) : '';
+    const entries = await this.storage.list();
+    const hidden = (path: string) => path.split('/').some((part) => isHiddenName(part, 'dir'));
+    const below = (path: string) => !base || path === base || path.startsWith(`${base}/`);
+    const dirs = entries.filter((e) => e.kind === 'dir' && below(e.path) && !hidden(e.path)).map((e) => e.path);
+    if (base && !dirs.includes(base)) throw new Error(`no such folder: ${dir}`);
+    if (!base) dirs.push('');
+    await this.refresh();
+    const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+    const counts = new Map<string, number>();
+    for (const n of this.index.notes) counts.set(parentOf(n.path), (counts.get(parentOf(n.path)) ?? 0) + 1);
+    const texts = new Set(entries.filter((e) => e.kind === 'file' && e.path.endsWith(FOLDER_TEXT_FILE)).map((e) => e.path));
+    const result = [];
+    for (const path of dirs.sort((a, b) => a.localeCompare(b))) {
+      const file = path ? `${path}/${FOLDER_TEXT_FILE}` : FOLDER_TEXT_FILE;
+      const description = texts.has(file) ? (await this.storage.readText(file)).trim() : '';
+      result.push({ path, description, notes: counts.get(path) ?? 0 });
+    }
+    return result;
+  }
+
+  /** Sets the description of an existing folder inside the write folder; blank text removes it. */
+  async setFolderDescription(dir: string, text: string): Promise<{ path: string; description: string }> {
+    const clean = dir ? normalizeDocRootPath(dir) : '';
+    this.assertWritable(clean);
+    if (clean.split('/').some((part) => part && isHiddenName(part, 'dir'))) throw new Error(`hidden folder: ${dir}`);
+    if (clean && !(await this.storage.list()).some((e) => e.kind === 'dir' && e.path === clean)) throw new Error(`no such folder: ${dir}`);
+    await writeFolderText(this.storage, clean, text.trim());
+    return { path: clean, description: text.trim() };
   }
 
   /**

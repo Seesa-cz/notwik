@@ -58,3 +58,14 @@ it('dev history notes keep task states as text and stay readable by the dev tool
   expect(other).toContain('<input type="checkbox" checked>');
   expect(other).toContain('<a href="http://README.md">');
 });
+
+it('Mimir category usage texts become folder descriptions', () => {
+  const out = convert({
+    'kb/projects/.mimir.yaml': "usage: 'Per-project documents: stack,\n  modules and decisions.'\nsearch_weight: 0.5\n",
+    'kb/projects/x/.mimir.yaml': 'search_weight: 0.5\n',
+    'kb/projects/x/Note.md': '# Note\n',
+  });
+  expect(out('kb/projects/.notwik-folder.txt')).toBe('Per-project documents: stack, modules and decisions.');
+  expect(() => out('kb/projects/x/.notwik-folder.txt')).toThrow();
+  expect(() => out('kb/projects/.mimir.yaml')).toThrow();
+});

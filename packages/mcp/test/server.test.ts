@@ -22,7 +22,7 @@ it('the bundled server answers tool calls over stdio', async () => {
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bundle, root] }));
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  expect(names).toEqual(['notwik_create', 'notwik_delete', 'notwik_dev_decision', 'notwik_dev_log', 'notwik_dev_task', 'notwik_links', 'notwik_list', 'notwik_move', 'notwik_patch', 'notwik_read', 'notwik_reindex', 'notwik_search', 'notwik_set_properties', 'notwik_status', 'notwik_tags', 'notwik_write']);
+  expect(names).toEqual(['notwik_create', 'notwik_delete', 'notwik_dev_decision', 'notwik_dev_log', 'notwik_dev_task', 'notwik_folders', 'notwik_links', 'notwik_list', 'notwik_move', 'notwik_patch', 'notwik_read', 'notwik_reindex', 'notwik_search', 'notwik_set_folder_description', 'notwik_set_properties', 'notwik_status', 'notwik_tags', 'notwik_write']);
   const result = await client.callTool({ name: 'notwik_search', arguments: { query: 'needle' } });
   expect(JSON.stringify(result.content)).toContain('A.html');
   const bad = await client.callTool({ name: 'notwik_read', arguments: { path: '../x.html' } });

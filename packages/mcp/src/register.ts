@@ -28,6 +28,19 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     inputSchema: { dir: z.string().optional().describe("DocRoot-relative folder, e.g. 'projects/x'") },
   }, ({ dir }) => respond('notwik_list', { dir }, () => tools.list(dir)));
 
+  server.registerTool('notwik_folders', {
+    description: 'Folders at and below dir (default: the whole DocRoot, shown as path "") with their description — what belongs in the folder — and the number of notes directly in each. Check it before choosing where to create a note.',
+    inputSchema: { dir: z.string().optional().describe("DocRoot-relative folder, e.g. 'projects'") },
+  }, ({ dir }) => respond('notwik_folders', { dir }, () => tools.folders(dir)));
+
+  server.registerTool('notwik_set_folder_description', {
+    description: 'Set the description of an existing folder (what belongs in it), only inside the write folder; an empty text removes it.',
+    inputSchema: {
+      dir: z.string().describe("DocRoot-relative folder, e.g. 'projects/x'; '' = the DocRoot"),
+      text: z.string(),
+    },
+  }, ({ dir, text }) => respond('notwik_set_folder_description', { dir, text }, () => tools.setFolderDescription(dir, text)));
+
   server.registerTool('notwik_read', {
     description: 'Read a note: the HTML file plus title, tags and properties. A long note can be read in parts: offset is the first line (1-based; negative = from the end, -30 = the last 30 lines), limit the number of lines; total_lines says how long the note is.',
     inputSchema: {

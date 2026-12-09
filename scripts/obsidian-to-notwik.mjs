@@ -4,6 +4,7 @@
 // --exclude leaves a folder (and everything below it) out; wikilinks to excluded notes stay as text.
 // Dev history notes (projects/<slug>/dev/TASK|PROGRESS|DECISIONS.md) are converted to the form the notwik_dev_* tools read and write (D55):
 // task states stay as text ([x] T1 ...), no automatic links, decision fields as separate paragraphs.
+// A Mimir category file (<folder>/.mimir.yaml) becomes the folder description <folder>/.notwik-folder.txt (its `usage` text, D58).
 import fs from 'node:fs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
@@ -28,7 +29,9 @@ function walk(dir) {
 const files = folders.flatMap((f) => walk(path.join(src, f))).map((p) => posix(path.relative(src, p)))
   .filter((rel) => !excluded.some((x) => rel === x || rel.startsWith(`${x}/`)));
 const notes = files.filter((rel) => rel.endsWith('.md'));
-const skipped = files.filter((rel) => !rel.endsWith('.md'));
+const isCategory = (rel) => path.posix.basename(rel) === '.mimir.yaml';
+const categories = files.filter(isCategory);
+const skipped = files.filter((rel) => !rel.endsWith('.md') && !isCategory(rel));
 
 // Wikilink targets: by vault path without extension and by bare file name (Obsidian shortest-path form).
 const byPath = new Map();
@@ -55,7 +58,7 @@ const hrefFrom = (fromRel, toRel) => {
   return r.split('/').map(encodeURIComponent).join('/');
 };
 
-const stats = { notes: 0, links: 0, unresolved: new Map(), callouts: 0, checkboxes: 0, devNotes: 0 };
+const stats = { notes: 0, links: 0, unresolved: new Map(), callouts: 0, checkboxes: 0, devNotes: 0, folderTexts: 0 };
 
 function wikilinkPlugin(md) {
   md.inline.ruler.before('link', 'wikilink', (state, silent) => {
@@ -167,8 +170,18 @@ function convert(rel) {
   stats.notes++;
 }
 
+function convertCategory(rel) {
+  const usage = YAML.parse(fs.readFileSync(path.join(src, rel), 'utf8'))?.usage;
+  if (typeof usage !== 'string' || !usage.trim()) return;
+  const out = path.join(dest, path.posix.dirname(rel), '.notwik-folder.txt');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, usage.trim(), 'utf8');
+  stats.folderTexts++;
+}
+
 notes.forEach(convert);
+categories.forEach(convertCategory);
 console.log(JSON.stringify({
-  notes: stats.notes, devNotes: stats.devNotes, links: stats.links, callouts: stats.callouts, checkboxes: stats.checkboxes,
+  notes: stats.notes, devNotes: stats.devNotes, folderTexts: stats.folderTexts, links: stats.links, callouts: stats.callouts, checkboxes: stats.checkboxes,
   skippedNonMd: skipped, unresolvedTargets: Object.fromEntries([...stats.unresolved].sort((a, b) => b[1] - a[1])),
 }, null, 1));
