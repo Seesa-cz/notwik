@@ -56,9 +56,8 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let png = dir.path().join("a b.png");
     fs::write(&png, b"\x89PNG\r\n\x1a\nrest").unwrap();
-    let uri = format!("file://{}", png.display().to_string().replace(' ', "%20"));
     #[cfg(unix)]
-    assert!(read_image(&uri).is_ok());
+    assert!(read_image(&format!("file://{}", png.display().to_string().replace(' ', "%20"))).is_ok());
     fs::write(dir.path().join("secret.png"), "password").unwrap();
     assert!(read_image(&format!("file://{}/secret.png", dir.path().display())).is_err());
     assert!(read_image("file:///etc/hostname").is_err());

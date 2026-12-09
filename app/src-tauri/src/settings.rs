@@ -273,7 +273,9 @@ mod tests {
 
   #[test]
   fn the_usage_log_path_is_empty_or_absolute() {
-    for (input, clean) in [("", ""), ("  ", ""), (" /var/log/u.jsonl ", "/var/log/u.jsonl")] {
+    // An absolute path differs per platform: `/var/log` has no drive letter on Windows.
+    let abs = if cfg!(windows) { "C:\\logs\\u.jsonl" } else { "/var/log/u.jsonl" };
+    for (input, clean) in [("", ""), ("  ", ""), (&format!(" {abs} ") as &str, abs)] {
       assert_eq!(super::clean_usage_log_path(input).as_deref(), Ok(clean), "{input}");
     }
     assert!(super::clean_usage_log_path("logs/u.jsonl").is_err());
