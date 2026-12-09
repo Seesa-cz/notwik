@@ -298,6 +298,37 @@ test('theme: Dark is installed; a dark background switches the editor toolbar sk
   expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
 });
 
+test('theme: the toolbar color swatches and the last used color follow a theme change', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Dark' });
+  await openNote(page, 'Alpha');
+  const forecolor = page.getByRole('group', { name: /^Barva textu/ }).filter({ visible: true }).first();
+  const menu = forecolor.getByRole('button', { name: /^Nabídka Barva textu/ });
+  const red = () => page.getByRole('menuitemradio', { name: 'Červená' }).evaluate((e) => (e as HTMLElement).style.backgroundColor);
+  const hexToRgb = (h: string) => `rgb(${[1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ')})`;
+  const darkRed = await cssVar(page, 'palette-red');
+  await editorBody(page).getByText('apples').dblclick();
+  await menu.click();
+  expect(await red()).toBe(hexToRgb(darkRed));
+  await page.getByRole('menuitemradio', { name: 'Červená' }).click();
+  await expect(editorBody(page).locator('span.nw-red')).toContainText('apples');
+  await openSettings(page);
+  await dialog(page).getByRole('combobox', { name: 'Téma' }).selectOption('Light');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => skin(page)).toBe('light');
+  await page.keyboard.press('Escape');
+  const lightRed = await cssVar(page, 'palette-red');
+  expect(lightRed.toLowerCase()).not.toBe(darkRed.toLowerCase());
+  await expect(forecolor.locator('path.tox-icon-text-color__color')).toHaveAttribute('fill', new RegExp(lightRed, 'i'));
+  await menu.click();
+  expect(await red()).toBe(hexToRgb(lightRed));
+  await page.keyboard.press('Escape');
+  // The main part of the button applies the last color by its name in the new theme.
+  await editorBody(page).getByText('Beta').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await forecolor.getByRole('button').first().click();
+  await expect(editorBody(page).locator('.nw-red', { hasText: 'Beta' }).first()).toBeVisible();
+});
+
 test('theme: Paper is installed and applies its warm background with the light toolbar skin', async ({ page }) => {
   await start(page, { ...SEED, theme: 'Paper' });
   await expect(item(page, 'Alpha')).toBeVisible();

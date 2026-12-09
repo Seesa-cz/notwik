@@ -4,6 +4,8 @@ import { blockAliases, paletteNames } from '@notwik/core';
 import type { Editor } from 'hugerte';
 
 const ID = 'nw-content-theme';
+/** Editor event fired after the content theme of the editor changed. */
+export const CONTENT_THEME_EVENT = 'NwContentTheme';
 let css = '';
 let current: Readonly<Record<string, string>> = {};
 const editors = new Set<Editor>();
@@ -38,6 +40,8 @@ function apply(editor: Editor): void {
     doc.head.append(style);
   }
   style.textContent = css;
+  // The toolbar swatches follow the theme too (palette-colors.ts).
+  editor.dispatch(CONTENT_THEME_EVENT);
 }
 
 /** Applies a theme to every editor that follows it, now and when it is created later. */
