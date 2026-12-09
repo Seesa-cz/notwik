@@ -30,6 +30,13 @@ describe('NotwikTools', () => {
     expect(await tools.list('sub')).toEqual([{ path: 'sub/B.html', title: 'Beta', tags: ['y'] }]);
   });
 
+  it('lists tags, optionally by prefix and capped to the most used', async () => {
+    expect(await tools.tags()).toEqual([{ tag: 'x', count: 1 }, { tag: 'y', count: 2 }]);
+    expect(await tools.tags('Y')).toEqual([{ tag: 'y', count: 2 }]);
+    expect(await tools.tags('q')).toEqual([]);
+    expect(await tools.tags(undefined, 1)).toEqual([{ tag: 'y', count: 2 }]);
+  });
+
   it('reads a note with title, tags and properties', async () => {
     const r = await tools.read('sub/B.html');
     expect(r.title).toBe('Beta');

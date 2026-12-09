@@ -49,9 +49,12 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   }, ({ query, tags, mode, dir, k }) => respond('notwik_search', { query, tags, mode, dir, k }, async () => ({ hits: await tools.search(query, tags, mode, dir, k), indexing: tools.indexingNote() ?? undefined })));
 
   server.registerTool('notwik_tags', {
-    description: 'All tags with the number of notes using them.',
-    inputSchema: {},
-  }, () => respond('notwik_tags', {}, () => tools.tags()));
+    description: 'Tags with the number of notes using them, alphabetical. There can be hundreds: narrow them with prefix (case and accents ignored) or keep only the limit most used.',
+    inputSchema: {
+      prefix: z.string().optional(),
+      limit: z.number().int().min(1).optional(),
+    },
+  }, ({ prefix, limit }) => respond('notwik_tags', { prefix, limit }, () => tools.tags(prefix, limit)));
 
   server.registerTool('notwik_reindex', {
     description: 'Rebuild the fulltext index from the files and bring the semantic index up to date (in the background). Use it when the index seems out of step with the folder.',

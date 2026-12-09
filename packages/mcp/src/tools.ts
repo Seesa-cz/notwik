@@ -146,10 +146,10 @@ export class NotwikTools {
     return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet, score: h.score }));
   }
 
-  /** All tags with the number of notes using them. */
-  async tags(): Promise<{ tag: string; count: number }[]> {
+  /** All tags with the number of notes using them; optional prefix filter and cap on the most used. */
+  async tags(prefix?: string, limit?: number): Promise<{ tag: string; count: number }[]> {
     await this.refresh();
-    return this.index.tags();
+    return this.index.tags({ prefix, limit });
   }
 
   /** Drops the fulltext index and builds it again from the files; the semantic service is brought up to date right after, in the background. */

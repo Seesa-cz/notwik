@@ -78,8 +78,11 @@ export class NoteIndex {
     return search(documents, query, tags, options.limit);
   }
 
-  /** All tags with the number of notes using them; spellings differing in case or accents count together. */
-  tags(): { tag: string; count: number }[] {
+  /**
+   * All tags with the number of notes using them; spellings differing in case or accents count together.
+   * `prefix` keeps tags starting with it (case and accents ignored); `limit` keeps the most used ones. Alphabetical either way.
+   */
+  tags(options: { prefix?: string; limit?: number } = {}): { tag: string; count: number }[] {
     const all = new Map<string, { tag: string; count: number }>();
     for (const note of this.index.values()) {
       for (const tag of note.tags) {
@@ -89,7 +92,12 @@ export class NoteIndex {
         else all.set(key, { tag, count: 1 });
       }
     }
-    return [...all.values()].sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
+    const start = fold(options.prefix ?? '');
+    let result = [...all.entries()].filter(([key]) => key.startsWith(start)).map(([, value]) => value);
+    if (options.limit !== undefined && options.limit < result.length) {
+      result = result.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'cs')).slice(0, Math.max(0, options.limit));
+    }
+    return result.sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
   }
 
   /** Status values used by any note, sorted. */
