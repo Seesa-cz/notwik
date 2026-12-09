@@ -145,20 +145,28 @@ fn end_stale(name: &str, pid: u32) {
 }
 
 /// Windows: the command line comes from WMI; the whole tree is ended, since the sidecar's launcher runs Python as a child.
+/// Windows: a console program started from the GUI app (windows_subsystem) would open its own console window.
+#[cfg(windows)]
+fn no_window(command: &mut Command) -> &mut Command {
+  use std::os::windows::process::CommandExt;
+  const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+  command.creation_flags(CREATE_NO_WINDOW)
+}
+
+#[cfg(not(windows))]
+fn no_window(command: &mut Command) -> &mut Command {
+  command
+}
+
 #[cfg(windows)]
 fn end_stale(name: &str, pid: u32) {
-  use std::os::windows::process::CommandExt;
-  // No console window flashes up from the GUI app.
-  const CREATE_NO_WINDOW: u32 = 0x0800_0000;
   let query = format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine");
-  let args = Command::new("powershell")
-    .args(["-NoProfile", "-NonInteractive", "-Command", &query])
-    .creation_flags(CREATE_NO_WINDOW)
+  let args = no_window(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &query]))
     .output()
     .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
     .unwrap_or_default();
   if args.contains(marker(name)) {
-    let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(CREATE_NO_WINDOW).output();
+    let _ = no_window(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"])).output();
   }
 }
 
@@ -281,7 +289,7 @@ fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>, record: &dyn F
         Ok((a, b)) => (Stdio::from(a), Stdio::from(b)),
         Err(_) => (Stdio::null(), Stdio::null()),
       };
-      match spec.command.stdin(Stdio::null()).stdout(out).stderr(err).spawn() {
+      match no_window(&mut spec.command).stdin(Stdio::null()).stdout(out).stderr(err).spawn() {
         Ok(child) => {
           record(Some(child.id()));
           slot.child = Some(child);
