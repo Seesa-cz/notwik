@@ -154,6 +154,21 @@ test('renaming a note rewrites links to it', async ({ page }) => {
   await expect.poll(() => file(page, 'Alpha.html')).toContain('href="Projekty/Bravo.html"');
 });
 
+test('right click on a folder edits its description, kept in a hidden file', async ({ page }) => {
+  await start(page);
+  await item(page, 'Projekty').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Upravit popis složky…' }).click();
+  await expect(dialog(page).getByRole('textbox')).toHaveValue('');
+  await answer(page, 'Poznámky k projektům', 'Uložit');
+  expect(await file(page, 'Projekty/.notwik-folder.txt')).toBe('Poznámky k projektům');
+  await expect(item(page, 'Projekty')).toBeVisible();
+  await item(page, 'Projekty').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Upravit popis složky…' }).click();
+  await expect(dialog(page).getByRole('textbox')).toHaveValue('Poznámky k projektům');
+  await answer(page, '', 'Uložit');
+  expect(await file(page, 'Projekty/.notwik-folder.txt')).toBeNull();
+});
+
 test('deleting a folder moves it to the trash after confirmation', async ({ page }) => {
   await start(page);
   await item(page, 'Projekty').click();

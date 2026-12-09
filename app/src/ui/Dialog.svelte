@@ -2,9 +2,11 @@
 <script lang="ts">
   import { t } from '../i18n';
 
-  let { message, value, confirmLabel, check, done }: {
+  let { message, value, multiline, confirmLabel, check, done }: {
     message: string;
     value?: string;
+    /** A text area instead of a one-line field. */
+    multiline?: boolean;
     confirmLabel: string;
     /** Why the value cannot be used, or null; the dialog stays open and shows the reason. */
     check?: (value: string) => string | null;
@@ -25,7 +27,7 @@
 
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
-    dialog.querySelector('input')?.select();
+    dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')?.[multiline ? 'focus' : 'select']();
   }
 </script>
 
@@ -33,7 +35,8 @@
   <form onsubmit={submit}>
     <label>
       <span>{message}</span>
-      {#if value !== undefined}<input type="text" bind:value={text} oninput={() => (problem = null)} />{/if}
+      {#if value !== undefined && multiline}<textarea rows="8" bind:value={text} oninput={() => (problem = null)}></textarea>
+      {:else if value !== undefined}<input type="text" bind:value={text} oninput={() => (problem = null)} />{/if}
     </label>
     {#if problem}<p role="alert">{problem}</p>{/if}
     <div>
@@ -46,7 +49,7 @@
 <style>
   dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 16px; min-width: 320px; max-width: 480px; }
   label span { display: block; margin-bottom: 8px; }
-  input { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
   p { margin: 8px 0 0; color: var(--nw-error); }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

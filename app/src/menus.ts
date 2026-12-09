@@ -67,7 +67,7 @@ export class Menus {
       items: node.kind === 'note'
         ? [{ label: t.openInNewTab, run: () => this.showNote(node.path, true) }, ...shared,
           { label: t.copyNote, run: () => (fileOps.copied = node.path) }, pasteItem, last]
-        : [...create, ...shared, pasteItem, last],
+        : [...create, { label: t.editFolderText, run: () => void fileOps.editFolderText(node) }, ...shared, pasteItem, last],
     };
   };
 

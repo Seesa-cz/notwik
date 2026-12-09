@@ -36,6 +36,7 @@ notwik/
 │       │   ├── remote.ts             # Block / restore remote resource URLs
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
+│       │   ├── folder-text.ts        # Folder description in the hidden file `.notwik-folder.txt` (D57)
 │       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
 │       │   ├── palette.ts            # Palette names, block aliases and the Light palette values (source of the Light theme keys, D43)
 │       │   ├── devlog.ts             # project dev history as HTML notes (TASK, PROGRESS, DECISIONS): parse and edit on the DOM (D55)
@@ -59,6 +60,7 @@ notwik/
 │           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
+│           ├── folder-text.test.ts   # folder description read/write
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           ├── links.test.ts         # href resolving, rewriting, index
@@ -205,6 +207,7 @@ notwik/
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
 | `app/src/theme.ts` | `lightPalette()` for pasted colors; default UI theme (`--nw-<key>` colors), `darkTheme`, `paperTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
+| `packages/core/src/folder-text.ts` | `readFolderText(storage, dir)`, `writeFolderText(storage, dir, text)` (blank text removes the file), `FOLDER_TEXT_FILE` |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
 | `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red), `lightPaletteColors`, `paletteThemeEntries` |
 | `packages/core/src/devlog.ts` | `devSkeleton(kind, slug, today)`, `addTask`, `setTaskState`, `parseTasks`, `appendLog`, `addDecision`, `setDecisionStatus`, `parseDecisions`, `checkSlug`, `devDir(slug)` = `projects/<slug>/dev`; body HTML in, body HTML out; `DevlogError` |

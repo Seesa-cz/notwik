@@ -2,7 +2,7 @@
 import type { IndexedNote } from '@notwik/core';
 import type { MenuItem, UnsavedChoice, UnsavedQuestion } from './ui/types';
 
-export interface Question { message: string; value?: string; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
+export interface Question { message: string; value?: string; multiline?: boolean; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
 
 export class Dialogs {
   question = $state.raw<Question | null>(null);

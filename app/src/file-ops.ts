@@ -3,7 +3,7 @@
 import { tick } from 'svelte';
 import {
   assetsDirFor, copyNote, createFolder, createNote, dirname, fold, isHiddenName, moveEntry, noteStem, remapPath,
-  removeEntry, renameEntry, renameProblem, updateLinksAfterMove, type TreeNode,
+  readFolderText, removeEntry, renameEntry, renameProblem, updateLinksAfterMove, writeFolderText, type TreeNode,
 } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
@@ -58,6 +58,16 @@ export class FileOps {
       app.reveal(path);
       app.selected = { name, path, kind: 'dir', children: [] };
     });
+  };
+
+  /** Edits the description of a folder (D57): a plain text kept in a hidden file inside it. */
+  editFolderText = async (node: TreeNode) => {
+    const storage = this.app.storage!;
+    const text = await this.dialogs.ask({
+      message: t.folderTextTitle(folderLabel(node.path)), value: await readFolderText(storage, node.path), multiline: true, confirmLabel: t.saveText,
+    });
+    if (text === null) return;
+    await this.queue.run(() => writeFolderText(storage, node.path, text));
   };
 
   /** After a rename or move: updates links, the open note, the selection and the expanded folders. */
