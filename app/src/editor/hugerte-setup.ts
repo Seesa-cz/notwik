@@ -48,6 +48,8 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
   const [editor] = await hugerte.init({
     target,
     height,
+    // The editor fills the space the window gives it; a resize handle could only shrink it for good (T124).
+    resize: false,
     menubar: false,
     language: language === 'cs' ? 'cs' : 'en',
     // Keep every button visible; the default hides the overflow behind a '…' button.

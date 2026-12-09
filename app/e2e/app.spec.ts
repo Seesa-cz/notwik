@@ -515,3 +515,11 @@ test('editor toolbar is English with the English UI', async ({ page }) => {
   await openNote(page, 'Alpha');
   await expect(page.getByRole('button', { name: 'Bold' }).first()).toBeVisible();
 });
+
+test('the editor has no resize handle; it fills the space the window gives it', async ({ page }) => {
+  await start(page);
+  await openNote(page, 'Alpha');
+  const editor = page.locator('.tox-hugerte').filter({ visible: true }).first();
+  await expect(editor).toBeVisible();
+  await expect(page.locator('.tox-statusbar__resize-handle')).toHaveCount(0);
+});
