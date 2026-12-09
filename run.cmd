@@ -11,7 +11,22 @@ cd /d "%CLONE%" || goto :fail
 set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
 
 for /f %%h in ('git rev-parse HEAD') do set "BEFORE=%%h"
-git pull --ff-only || goto :fail
+git fetch -q origin || goto :fail
+rem The clone only mirrors origin. Changes made here reach origin rebased (new hashes), so a plain pull would see diverging
+rem branches. The clone is reset to origin/master unless it holds work origin does not have.
+git status --porcelain --untracked-files=no | findstr . >nul && (
+  echo The clone %CLONE% has uncommitted changes:
+  git status --short --untracked-files=no
+  echo Commit them in C:\_dev\notwik or discard them, then start again.
+  goto :fail
+)
+git cherry origin/master HEAD | findstr /b "+" >nul && (
+  echo The clone %CLONE% has commits that are not in C:\_dev\notwik:
+  git cherry -v origin/master HEAD | findstr /b "+"
+  echo Bring them over to C:\_dev\notwik, or reset the clone by hand, then start again.
+  goto :fail
+)
+git reset -q --hard origin/master || goto :fail
 
 rem Reinstall packages only when they are missing or the lock file changed.
 if not exist node_modules set NEED_CI=1
