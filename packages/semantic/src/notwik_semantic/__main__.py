@@ -1,4 +1,5 @@
-"""Command line: `notwik-semantic serve --data <dir> [--port 7731] [--model <fastembed model>]`."""
+"""Command line: `notwik-semantic serve --data <dir> [--port 7731] [--model <fastembed model>]`,
+`notwik-semantic download [--model <fastembed model>]` (fetches the model ahead, used by the install script)."""
 from __future__ import annotations
 
 import argparse
@@ -31,10 +32,17 @@ def main() -> None:
     serve.add_argument("--data", required=True, type=Path, help="index folder, outside the DocRoot")
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     serve.add_argument("--model", default=DEFAULT_MODEL)
+    download = sub.add_parser("download", help="fetch the embedding model into the cache and exit")
+    download.add_argument("--model", default=DEFAULT_MODEL)
     args = parser.parse_args()
 
     # fastembed's default cache is in the temp folder; keep the model between runs.
     os.environ.setdefault("FASTEMBED_CACHE_PATH", str(Path.home() / '.cache' / 'fastembed'))
+    if args.command == "download":
+        from fastembed import TextEmbedding
+        TextEmbedding(args.model)
+        print(f"model {args.model} in {os.environ['FASTEMBED_CACHE_PATH']}", flush=True)
+        return
     import uvicorn
     from .app import create_app, warm_up
     from .service import Service

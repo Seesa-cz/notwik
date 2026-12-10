@@ -239,6 +239,7 @@
   <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
+    semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}

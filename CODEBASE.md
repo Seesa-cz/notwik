@@ -68,7 +68,8 @@ notwik/
 │           ├── assets.test.ts        # assets: names, move/remove with note, orphans, URL localizing
 │           └── memory-storage.ts     # In-memory Storage for tests
 ├── packages/mcp/                     # @notwik/mcp — headless MCP server (HTTP daemon or stdio) over a DocRoot folder (D44, D49)
-│   ├── package.json                  # MCP SDK, zod, jsdom (external in the bundle); build = esbuild → dist/notwik-mcp.mjs
+│   ├── package.json                  # MCP SDK, zod, jsdom (external in the bundle); build = esbuild → dist/notwik-mcp.mjs; build:sea → dist/notwik-mcp[.exe]
+│   ├── build-sea.mjs                 # Single executable (Node SEA): CommonJS bundle with jsdom inside (sync-XHR worker lookup stubbed), node --build-sea (T130)
 │   ├── tsconfig.json                 # Strict TS, noEmit
 │   ├── src/
 │   │   ├── dom.ts                    # jsdom globals (document, DOMParser, …) for the core outside a browser
@@ -77,7 +78,7 @@ notwik/
 │   │   ├── register.ts               # buildServer(tools, usage): registers the notwik_* tools on an McpServer; every call goes to the usage log
 │   │   ├── usage-log.ts              # UsageLog: JSONL usage log (ts, machine, client, tool, args, answer, hits), rotating (D52)
 │   │   ├── http.ts                   # Streamable-HTTP daemon on 127.0.0.1:7732 /mcp (stateless, loopback Host check), /health
-│   │   └── server.ts                 # Entry: args/env, semantic client, `--http` daemon or stdio transport
+│   │   └── server.ts                 # Entry: args/env, semantic client, `--http` daemon or stdio transport (async main, no top-level await)
 │   └── test/                         # tools over a temp folder; the bundled server over stdio and over HTTP with the SDK clients
 ├── packages/semantic/                # notwik-semantic — optional Python sidecar for semantic search (D44, spec T88)
 │   ├── pyproject.toml                # fastembed, sqlite-vec, starlette, uvicorn; script notwik-semantic; uv.lock
@@ -85,7 +86,9 @@ notwik/
 │   │   ├── store.py                  # VectorStore vendored from Mimir: sqlite-vec + FTS5 + RRF, embedding cache
 │   │   ├── service.py                # Service: sync, upsert, remove, search (tags/folder filter, one hit per note)
 │   │   ├── app.py                    # Starlette app: /health, /v1/sync|upsert|remove|search, bearer token, 503 while the model loads
-│   │   └── __main__.py               # CLI `serve --data --port --model`; token file; model warm-up in a thread
+│   │   └── __main__.py               # CLI `serve --data --port --model`, `download --model`; token file; model warm-up in a thread
+│   ├── install/install-semantic.sh   # Linux: uv if missing, `uv tool install` (repo folder or GitHub archive), model download; last line NOTWIK_SEMANTIC_EXE=<path>
+│   ├── install/install-semantic.ps1  # Windows: the same in PowerShell
 │   └── tests/test_service.py         # pytest with a fake embedder (no model download)
 └── app/                              # @notwik/app — Tauri 2 desktop app
     ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
@@ -164,6 +167,7 @@ notwik/
             ├── paths.rs              # App folders: --config, NOTWIK_CONFIG_DIR, notwik-data next to the exe, OS folders (D62, D63); --paths; take-over from dev.notwik.app
             ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel, tag order, theme, semantic and MCP switches in the app config dir
             ├── services.rs           # Child processes of the optional services (sidecar, MCP server): start/stop/restart from the settings, token, logs, status (D51)
+            ├── semantic_install.rs   # Runs install-semantic.sh/.ps1 in the background, saves the reported program path (T130)
             ├── themes.rs             # List, read and install theme files in the app config dir (themes/*.txt)
             ├── index_cache.rs        # Search index cache in the app cache dir
             ├── dropped.rs            # Reads a dropped image file (images only)
@@ -181,6 +185,8 @@ notwik/
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`, usage log in `$NOTWIK_USAGE_LOG`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
+| `npm run build:sea -w @notwik/mcp` | `packages/mcp/dist/notwik-mcp[.exe]`: the MCP server as one executable without Node (~160 MB); the app runs it when it lies next to the app's executable |
+| `packages/semantic/install/install-semantic.sh [source]` / `.ps1 [-Source]` | Installs uv, notwik-semantic (`uv tool install`) and the model; run from Settings → Semantic search → Install |
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
@@ -218,7 +224,7 @@ notwik/
 | `packages/core/src/semantic.ts` | `SemanticIndex` (`available`, `sync`, `upsert`, `remove`, `search`), `NullSemanticIndex`, `HttpSemanticIndex(url, token, fetch?)`, `SemanticUnavailableError` |
 | `packages/core/src/semantic-sync.ts` | `SemanticSync(storage, index)`: `syncAll(entries, progress?)`, `upsert(entry)`, `remove(paths)` |
 | `app/src/services.ts` | `ServiceControl`: `load`, `refresh` (`services_status`), `applyMcp(settings)`, `refreshSoon` |
-| `app/src/semantic.ts` | `Semantic`: `load`, `apply({enabled})`, `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
+| `app/src/semantic.ts` | `Semantic`: `load`, `apply({enabled, executable})`, `install()` (runs the script, polls `semantic_install_status`), `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
 | `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
@@ -271,9 +277,10 @@ notwik/
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search, tag filter button (indexing progress bar while the index is built), results |
 | `app/src/ui/TagDialog.svelte` | Choose the tags to filter by |
-| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme, semantic switch, MCP switch/port/write folder |
-| `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; executables from the repository checkout (`NOTWIK_REPO`), token in `<app data>/semantic/token`, logs in `<app data>/logs/`, started pids in `<app data>/services.pids` (leftovers of a killed run are ended at the next start) |
+| `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme, semantic switch and program path, MCP switch/port/write folder |
+| `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; MCP: `notwik-mcp[.exe]` next to the app's executable, else `node <repo>/packages/mcp/dist/notwik-mcp.mjs`; sidecar: path from the settings, else the repository venv (`NOTWIK_REPO`); token in `<app data>/semantic/token`, logs in `<app data>/logs/`, started pids in `<app data>/services.pids` (leftovers of a killed run are ended at the next start) |
 | `app/src-tauri/src/themes.rs` | `themes/<name>.txt` in the app config dir: list, read, install the built-in template, open the folder |
+| `app/src-tauri/src/semantic_install.rs` | `semantic_install()` starts the script (next to the app, else `packages/semantic/install/`) with output in `<data>/logs/semantic-install.log`; on `NOTWIK_SEMANTIC_EXE=<path>` saves the path and applies the services; `semantic_install_status()` |
 | `app/src-tauri/src/paths.rs` | `paths()` (chosen once) → `{source: argument|environment|portable|system, config, data, cache}`; rules 1–3 = one root with config/, data/, cache/; system = `<config_dir>/notwik[-dev]`, `<data_local_dir>/notwik[-dev]`, `<cache_dir>/notwik[-dev]` (Windows: `<data>/cache`); `webview_dir()` = `<data>/webview`; debug build on system folders copies settings.json and themes from `dev.notwik.app` once; `--paths`, bad `--config` exits 2 |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note; the main window (`create: false` in tauri.conf.json) is built in `setup` with the webview data folder |
@@ -293,7 +300,7 @@ notwik/
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
 | Language settings | `settings_language() -> "cs" or "en"`, `settings_set_language(language)`; applied after a restart (the app asks and calls `app_restart()` after unsaved notes are settled) |
-| Semantic and MCP services | `settings_semantic() -> {enabled}`, `settings_set_semantic(enabled)`, `settings_mcp() -> {enabled, port, writeDir}`, `settings_set_mcp(enabled, port, writeDir)` (start/stop the process), `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
+| Semantic and MCP services | `settings_semantic() -> {enabled, executable}`, `settings_set_semantic(enabled, executable)` (absolute or empty), `semantic_install()`, `semantic_install_status() -> {state: idle|running|done|failed, detail}`, `settings_mcp() -> {enabled, port, writeDir}`, `settings_set_mcp(enabled, port, writeDir)` (start/stop the process), `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
 | Folder commands | `paths_info() -> {source, config, data, cache}`, `paths_open(kind: config|data|cache)` (creates and opens the folder; settings dialog section Locations) |

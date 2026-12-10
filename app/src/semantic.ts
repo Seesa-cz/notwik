@@ -2,11 +2,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { HttpSemanticIndex, NullSemanticIndex, SemanticSync, type SearchHit, type SemanticIndex } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
-import type { SemanticSettings } from './ui/types';
+import type { SemanticInstallStatus, SemanticSettings } from './ui/types';
 
 const SYNC_DELAY_MS = 2000;
 /** The service needs a moment after the app starts it (model loading); until it answers, the app asks again. */
 const RETRY_MS = 4000;
+const INSTALL_POLL_MS = 1000;
 
 export class Semantic {
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,11 +33,27 @@ export class Semantic {
 
   /** Saves new settings and starts a sync when the service is on. */
   apply = async (next: SemanticSettings) => {
-    await invoke('settings_set_semantic', { enabled: next.enabled });
+    await invoke('settings_set_semantic', { enabled: next.enabled, executable: next.executable });
     this.connection = null;
     this.app.semantic = next;
     this.app.semanticMode &&= next.enabled;
     this.syncSoon();
+  };
+
+  /** Runs the install script (T130) and follows it; when it is done the app has saved the program path already. */
+  install = async () => {
+    await invoke('semantic_install');
+    for (;;) {
+      const status = await invoke<SemanticInstallStatus>('semantic_install_status');
+      this.app.semanticInstall = status;
+      if (status.state !== 'running') break;
+      await new Promise((resolve) => setTimeout(resolve, INSTALL_POLL_MS));
+    }
+    if (this.app.semanticInstall.state === 'done') {
+      this.app.semantic = { ...this.app.semantic, executable: this.app.semanticInstall.detail };
+      this.connection = null;
+      this.syncSoon();
+    }
   };
 
   /** After the index changed: uploads changed notes once things have been quiet for a moment. */

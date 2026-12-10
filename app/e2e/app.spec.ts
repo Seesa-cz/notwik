@@ -393,13 +393,27 @@ test('semantic search: off by default; the settings dialog turns it on and saves
   await dialog(page).getByRole('checkbox', { name: /Hledat také podle významu/ }).check();
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   // The app starts the service itself and talks to it with the token it owns (no address or token in the settings).
-  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true });
+  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true, executable: '' });
   expect([...seen.auth]).toEqual([]);
   await expect.poll(() => seen.upserts.length, { timeout: 8000 }).toBe(3);
   expect([...seen.auth]).toEqual(['Bearer tok']);
   await expect(page.getByRole('checkbox', { name: 'Podle významu' })).toBeVisible();
   await openSettings(page);
   await expect(dialog(page).getByTestId('semantic-status')).toHaveText('Připraveno');
+});
+
+test('semantic search: the install button runs the script and fills in the program path', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.evaluate(() => { window.fake!.installPolls = 2; });
+  await openSettings(page);
+  await dialog(page).getByRole('button', { name: 'Nainstalovat sémantické hledání…' }).click();
+  await expect(dialog(page).getByTestId('semantic-install')).toContainText('Instaluje se…');
+  await expect(dialog(page).getByTestId('semantic-install')).toHaveText('Nainstalováno: /fake/bin/notwik-semantic');
+  await expect(dialog(page).getByLabel('Program notwik-semantic')).toHaveValue('/fake/bin/notwik-semantic');
+  await dialog(page).getByRole('checkbox', { name: /Hledat také podle významu/ }).check();
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true, executable: '/fake/bin/notwik-semantic' });
 });
 
 test('semantic search: an unreachable service is reported in the settings', async ({ page }) => {
@@ -442,7 +456,7 @@ test('MCP server: off by default; the settings turn it on with a port and a writ
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => page.evaluate(() => window.fake!.settings.mcp)).toEqual({ enabled: true, port: 7800, writeDir: 'Projekty', usageLog: true, usageLogPath: '' });
   // MCP does not need the semantic service.
-  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: false });
+  expect(await page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: false, executable: '' });
   await openSettings(page);
   await expect(dialog(page).getByTestId('mcp-status')).toHaveText('Běží na http://127.0.0.1:7800/mcp');
   await expect(dialog(page).getByLabel('Složka pro zápis')).toHaveValue('Projekty');

@@ -1,6 +1,7 @@
 // Tauri setup and self-test commands (load the note given on the command line, read/write files, finish).
 mod dropped;
 mod paths;
+mod semantic_install;
 mod index_cache;
 mod services;
 mod settings;
@@ -78,6 +79,7 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .manage(doc_root::DocRootState::default())
     .manage(services::Services::default())
+    .manage(semantic_install::SemanticInstall::default())
     .setup(|app| {
       // The window is made here rather than from the config alone, so that the webview keeps its data in the chosen data folder (D63).
       let config = app.config().app.windows.first().ok_or("no window in tauri.conf.json")?.clone();
@@ -126,6 +128,8 @@ pub fn run() {
       themes::themes_dir_open,
       paths::paths_info,
       paths::paths_open,
+      semantic_install::semantic_install,
+      semantic_install::semantic_install_status,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,

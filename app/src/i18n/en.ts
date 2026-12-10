@@ -60,6 +60,13 @@ export const en: Strings = {
     }
   },
   semanticSearch: 'Semantic search',
+  semanticExecutable: 'notwik-semantic program',
+  semanticExecutableAuto: 'automatic (copy in the repository)',
+  semanticInstall: 'Install semantic search…',
+  semanticInstallHint: 'Downloads and installs uv, the notwik-semantic service and the model (about 120 MB). May take several minutes.',
+  semanticInstalling: (line: string) => `Installing… ${line}`,
+  semanticInstalled: (path: string) => `Installed: ${path}`,
+  semanticInstallFailed: (reason: string) => `Install failed: ${reason}`,
   semanticEnabled: 'Also search by meaning (starts the notwik-semantic service)',
   mcpServer: 'MCP server',
   mcpEnabled: 'Run the MCP server (for AI agents)',

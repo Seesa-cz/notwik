@@ -13,7 +13,7 @@ export interface FakeSeed {
   /** Theme files by name (without .txt) and the chosen theme. */
   themes?: Record<string, string>;
   theme?: string | null;
-  semantic?: { enabled: boolean };
+  semantic?: { enabled: boolean; executable?: string };
   mcp?: { enabled: boolean; port: number; writeDir: string; usageLog?: boolean; usageLogPath?: string };
   language?: 'cs' | 'en';
   /** Remembered DocRoot; null starts without one. */
@@ -28,7 +28,7 @@ export interface Fake {
   dirs: Set<string>;
   /** Paths moved to the trash, in order. */
   trashed: string[];
-  settings: Record<string, unknown> & { semantic: { enabled: boolean }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string } };
+  settings: Record<string, unknown> & { semantic: { enabled: boolean; executable: string }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string } };
   /** Theme files by name, as in the themes folder. */
   themes: Map<string, string>;
   /** Every invoked command, in order. */
@@ -38,6 +38,8 @@ export interface Fake {
   /** Changes a file as another program would and sends the watcher event. */
   /** Why a service the app started is not running (set by a test). */
   serviceProblems: { semantic?: string; mcp?: string };
+  /** Polls of semantic_install_status that still report 'running' before the fake install ends (set by a test). */
+  installPolls: number;
   /** Delays every write of a note (a slow disk); the write is applied after the delay. */
   writeDelayMs: number;
   externalWrite(path: string, content: string): Promise<void>;
@@ -66,6 +68,7 @@ const fake: Fake = {
   openedFolders: [],
   writeDelayMs: 0,
   serviceProblems: {},
+  installPolls: 0,
   themes,
   settings: {
     author: null,
@@ -74,7 +77,7 @@ const fake: Fake = {
     tagSort: 'name',
     theme: seed.theme ?? null,
     language: seed.language ?? 'cs',
-    semantic: seed.semantic ?? { enabled: false },
+    semantic: { enabled: false, executable: '', ...seed.semantic },
     mcp: { enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', ...seed.mcp },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
@@ -141,7 +144,14 @@ const commands: Record<string, (a: Args) => unknown> = {
   app_restart: () => {},
   settings_set_language: (a) => { fake.settings.language = a.language; },
   settings_semantic: () => fake.settings.semantic,
-  settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled }; },
+  settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled, executable: a.executable }; },
+  // The fake install runs for `installPolls` status reads, then reports the path and saves it like the app does.
+  semantic_install: () => {},
+  semantic_install_status: () => {
+    if (fake.installPolls > 0) { fake.installPolls -= 1; return { state: 'running', detail: 'Installing notwik-semantic' }; }
+    fake.settings.semantic.executable = '/fake/bin/notwik-semantic';
+    return { state: 'done', detail: '/fake/bin/notwik-semantic' };
+  },
   settings_mcp: () => fake.settings.mcp,
   settings_set_mcp: (a) => { fake.settings.mcp = { enabled: a.enabled, port: a.port, writeDir: a.writeDir, usageLog: a.usageLog, usageLogPath: a.usageLogPath }; },
   mcp_usage_log_default: () => '/fake/data/logs/mcp-usage.jsonl',

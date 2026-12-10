@@ -1,10 +1,10 @@
 <!-- Application settings, one group per area; changes apply with Apply, actions (index rebuild) run at once. -->
 <script lang="ts">
-  import type { AppFolder, AppPaths, Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
+  import type { AppFolder, AppPaths, Autosave, McpSettings, SemanticInstallStatus, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
 
-  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder }: {
+  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
@@ -24,6 +24,9 @@
     /** The app folders (D62); null while not read. */
     paths: AppPaths | null;
     openFolder: (kind: AppFolder) => void;
+    semanticInstall: SemanticInstallStatus;
+    /** Runs the install script of the semantic search (T130). */
+    installSemantic: () => void;
   } = $props();
 
   const FOLDERS: AppFolder[] = ['config', 'data', 'cache'];
@@ -39,6 +42,17 @@
   let languageChoice = $state<Language>(storedLanguage);
   // svelte-ignore state_referenced_locally
   let semanticOn = $state(semantic.enabled);
+  // svelte-ignore state_referenced_locally
+  let semanticExe = $state(semantic.executable);
+  // A finished install fills in the program path it reported.
+  $effect(() => {
+    if (semanticInstall.state === 'done') semanticExe = semanticInstall.detail;
+  });
+  const installText = $derived(
+    semanticInstall.state === 'running' ? t.semanticInstalling(semanticInstall.detail)
+      : semanticInstall.state === 'done' ? t.semanticInstalled(semanticInstall.detail)
+        : semanticInstall.state === 'failed' ? t.semanticInstallFailed(semanticInstall.detail) : '',
+  );
   // svelte-ignore state_referenced_locally
   let mcpOn = $state(mcp.enabled);
   // svelte-ignore state_referenced_locally
@@ -65,7 +79,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice); }}>
     <h2>{t.settings}</h2>
     <fieldset>
       <legend>{t.saving}</legend>
@@ -100,6 +114,9 @@
       <legend>{t.semanticSearch}</legend>
       <label><input type="checkbox" bind:checked={semanticOn} /> {t.semanticEnabled}</label>
       <small class:bad={semanticOn && (services.semantic.state === 'failed' || semanticStatus === 'unreachable')} data-testid="semantic-status">{semanticText}</small>
+      <label>{t.semanticExecutable} <input type="text" placeholder={t.semanticExecutableAuto} bind:value={semanticExe} /></label>
+      <button type="button" title={t.semanticInstallHint} disabled={semanticInstall.state === 'running'} onclick={installSemantic}>{t.semanticInstall}</button>
+      {#if installText}<small class:bad={semanticInstall.state === 'failed'} data-testid="semantic-install">{installText}</small>{/if}
     </fieldset>
     <fieldset>
       <legend>{t.mcpServer}</legend>

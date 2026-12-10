@@ -8,7 +8,7 @@ import { lockScroll } from './editor/scroll-lock';
 import { errorText, type Language } from './i18n';
 import type { LocalFsStorage } from './storage/local-fs';
 import type { Tab } from './tab';
-import type { AppPaths, Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus, TabView } from './ui/types';
+import type { AppPaths, Autosave, McpSettings, SemanticInstallStatus, SemanticSettings, SemanticStatus, ServicesStatus, TabView } from './ui/types';
 import { BUILT_IN_THEME, type ThemeState } from './theme-files';
 
 export class AppState {
@@ -54,7 +54,8 @@ export class AppState {
   /** Bumped when the index changes, so that the results are recomputed. */
   indexVersion = $state(0);
   /** Optional semantic search: settings, state of the service, the "by meaning" switch of the search box and its hits. */
-  semantic = $state.raw<SemanticSettings>({ enabled: false });
+  semantic = $state.raw<SemanticSettings>({ enabled: false, executable: '' });
+  semanticInstall = $state.raw<SemanticInstallStatus>({ state: 'idle', detail: '' });
   /** The MCP server the app runs, and the state of both services (D51). */
   mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '' });
   /** Where the MCP usage log goes when the settings give no path. */

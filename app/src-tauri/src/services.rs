@@ -56,7 +56,7 @@ pub struct SemanticConnection {
 }
 
 /// The repository checkout the services are run from.
-fn repo_root() -> PathBuf {
+pub(crate) fn repo_root() -> PathBuf {
   if let Ok(path) = std::env::var("NOTWIK_REPO") {
     return PathBuf::from(path);
   }
@@ -70,6 +70,25 @@ fn sidecar_exe(repo: &Path) -> PathBuf {
 
 fn mcp_bundle(repo: &Path) -> PathBuf {
   repo.join("packages/mcp/dist/notwik-mcp.mjs")
+}
+
+/// A file shipped next to the app's executable (installed or portable app, D62).
+pub(crate) fn beside_exe(name: &str) -> Option<PathBuf> {
+  std::env::current_exe().ok()?.parent().map(|dir| dir.join(name)).filter(|path| path.is_file())
+}
+
+/// The MCP server as a single executable next to the app (T130), else the bundle of the repository run by node.
+fn mcp_command(repo: &Path) -> Result<Command, String> {
+  if let Some(exe) = beside_exe(if cfg!(windows) { "notwik-mcp.exe" } else { "notwik-mcp" }) {
+    return Ok(Command::new(exe));
+  }
+  let bundle = mcp_bundle(repo);
+  if !bundle.exists() {
+    return Err(format!("notwik-mcp not found next to the app, nor {}: run `npm run build -w @notwik/mcp`", bundle.display()));
+  }
+  let mut command = Command::new("node");
+  command.arg(bundle);
+  Ok(command)
 }
 
 fn data_dir(_app: &AppHandle) -> Result<PathBuf, String> {
@@ -133,7 +152,8 @@ fn remember(app: &AppHandle, name: &str, pid: Option<u32>) {
 
 /// What a process of each service looks like on the command line; a recycled pid of another program is left alone.
 fn marker(name: &str) -> &'static str {
-  if name == "semantic" { "notwik-semantic" } else { "notwik-mcp.mjs" }
+  // notwik-mcp matches both the single executable and the repository bundle notwik-mcp.mjs.
+  if name == "semantic" { "notwik-semantic" } else { "notwik-mcp" }
 }
 
 #[cfg(unix)]
@@ -147,14 +167,14 @@ fn end_stale(name: &str, pid: u32) {
 /// Windows: the command line comes from WMI; the whole tree is ended, since the sidecar's launcher runs Python as a child.
 /// Windows: a console program started from the GUI app (windows_subsystem) would open its own console window.
 #[cfg(windows)]
-fn no_window(command: &mut Command) -> &mut Command {
+pub(crate) fn no_window(command: &mut Command) -> &mut Command {
   use std::os::windows::process::CommandExt;
   const CREATE_NO_WINDOW: u32 = 0x0800_0000;
   command.creation_flags(CREATE_NO_WINDOW)
 }
 
 #[cfg(not(windows))]
-fn no_window(command: &mut Command) -> &mut Command {
+pub(crate) fn no_window(command: &mut Command) -> &mut Command {
   command
 }
 
@@ -184,16 +204,17 @@ pub fn end_leftovers(app: &AppHandle) {
   std::thread::sleep(std::time::Duration::from_millis(300));
 }
 
-fn log_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn log_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
   let dir = data_dir(app)?.join("logs");
   fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
   Ok(dir.join(name))
 }
 
-fn semantic_spec(app: &AppHandle) -> Result<Spec, String> {
-  let exe = sidecar_exe(&repo_root());
+/// The sidecar the settings name (installed by the install script, T130), else the one of the repository checkout.
+fn semantic_spec(app: &AppHandle, executable: &str) -> Result<Spec, String> {
+  let exe = if executable.is_empty() { sidecar_exe(&repo_root()) } else { PathBuf::from(executable) };
   if !exe.exists() {
-    return Err(format!("{} not found: run `uv sync` in packages/semantic", exe.display()));
+    return Err(format!("{} not found: install semantic search in the settings", exe.display()));
   }
   let token = token_file(app)?;
   ensure_token(&token)?;
@@ -214,13 +235,9 @@ fn usage_log_file(app: &AppHandle, mcp: &crate::settings::Mcp) -> Result<Option<
 fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp, semantic: bool) -> Result<Spec, String> {
   let (port, write_dir) = (mcp.port, mcp.write_dir.as_str());
   let usage = usage_log_file(app, mcp)?;
-  let bundle = mcp_bundle(&repo_root());
-  if !bundle.exists() {
-    return Err(format!("{} not found: run `npm run build -w @notwik/mcp`", bundle.display()));
-  }
+  let mut command = mcp_command(&repo_root())?;
   let root = doc_root.filter(|r| Path::new(r).is_dir()).ok_or("open a folder first")?;
-  let mut command = Command::new("node");
-  command.arg(&bundle).arg("--http").arg(root).env("NOTWIK_MCP_PORT", port.to_string()).env("NOTWIK_WRITE_DIR", write_dir);
+  command.arg("--http").arg(root).env("NOTWIK_MCP_PORT", port.to_string()).env("NOTWIK_WRITE_DIR", write_dir);
   if let Some(usage) = &usage {
     command.env("NOTWIK_USAGE_LOG", usage);
   }
@@ -318,7 +335,7 @@ fn info(slot: &mut Slot, enabled: bool) -> ServiceInfo {
 pub fn apply(app: &AppHandle) {
   let Ok(wanted) = crate::settings::services_wanted(app) else { return };
   let services = app.state::<Services>();
-  let semantic_want = if wanted.semantic { semantic_spec(app).map(Some) } else { Ok(None) };
+  let semantic_want = if wanted.semantic { semantic_spec(app, &wanted.semantic_executable).map(Some) } else { Ok(None) };
   reconcile(&mut services.semantic.lock().unwrap(), semantic_want, &|pid| remember(app, "semantic", pid));
   let mcp_want = if wanted.mcp.enabled {
     mcp_spec(app, wanted.doc_root.as_deref(), &wanted.mcp, wanted.semantic).map(Some)

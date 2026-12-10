@@ -23,13 +23,21 @@ const semantic = semanticToken ? new HttpSemanticIndex(process.env.NOTWIK_SEMANT
 // Reading covers the whole DocRoot; writes only go below NOTWIK_WRITE_DIR (default '.' = everywhere).
 const tools = new NotwikTools(new NodeStorage(root), semantic, { writeDir: process.env.NOTWIK_WRITE_DIR });
 const usage = process.env.NOTWIK_USAGE_LOG ? new UsageLog(process.env.NOTWIK_USAGE_LOG) : undefined;
-await tools.start();
-if (process.argv.includes('--http')) {
-  const port = Number(process.env.NOTWIK_MCP_PORT ?? DEFAULT_PORT);
-  await startHttp(tools, port, usage);
-  console.error(`notwik MCP on http://127.0.0.1:${port}/mcp  (DocRoot ${root})`);
-} else {
-  await buildServer(tools, { log: usage }).connect(new StdioServerTransport());
-  // The watcher would keep the process alive after the client has gone.
-  process.stdin.on('close', () => process.exit(0));
+// No top-level await: the same source also builds the CommonJS bundle of the single executable (build-sea.mjs).
+async function main() {
+  await tools.start();
+  if (process.argv.includes('--http')) {
+    const port = Number(process.env.NOTWIK_MCP_PORT ?? DEFAULT_PORT);
+    await startHttp(tools, port, usage);
+    console.error(`notwik MCP on http://127.0.0.1:${port}/mcp  (DocRoot ${root})`);
+  } else {
+    await buildServer(tools, { log: usage }).connect(new StdioServerTransport());
+    // The watcher would keep the process alive after the client has gone.
+    process.stdin.on('close', () => process.exit(0));
+  }
 }
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

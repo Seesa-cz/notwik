@@ -58,8 +58,11 @@ impl Navigation {
 
 /// The app starts and stops the sidecar itself (D51); older files also hold a url and a token, which are ignored.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Semantic {
   enabled: bool,
+  /// Absolute path of notwik-semantic; empty = the one in the repository checkout (T130).
+  executable: String,
 }
 
 /// The MCP server the app runs: off by default; reads the whole DocRoot, writes only below `write_dir` ('.' = everywhere).
@@ -81,11 +84,11 @@ impl Default for Mcp {
   }
 }
 
-/// The usage log path as typed: empty or an absolute path (the server runs elsewhere than the app, so a relative path would be ambiguous).
-fn clean_usage_log_path(input: &str) -> Result<String, String> {
+/// A path as typed: empty or absolute (a service runs elsewhere than the app, so a relative path would be ambiguous).
+fn clean_absolute_path(input: &str, what: &str) -> Result<String, String> {
   let text = input.trim();
   if !text.is_empty() && !std::path::Path::new(text).is_absolute() {
-    return Err(format!("{input}: the usage log path must be absolute"));
+    return Err(format!("{input}: {what} must be an absolute path"));
   }
   Ok(text.to_string())
 }
@@ -276,9 +279,9 @@ mod tests {
     // An absolute path differs per platform: `/var/log` has no drive letter on Windows.
     let abs = if cfg!(windows) { "C:\\logs\\u.jsonl" } else { "/var/log/u.jsonl" };
     for (input, clean) in [("", ""), ("  ", ""), (&format!(" {abs} ") as &str, abs)] {
-      assert_eq!(super::clean_usage_log_path(input).as_deref(), Ok(clean), "{input}");
+      assert_eq!(super::clean_absolute_path(input, "the usage log").as_deref(), Ok(clean), "{input}");
     }
-    assert!(super::clean_usage_log_path("logs/u.jsonl").is_err());
+    assert!(super::clean_absolute_path("logs/u.jsonl", "the usage log").is_err());
   }
 
   #[test]
@@ -314,8 +317,9 @@ pub fn settings_semantic(app: AppHandle) -> Result<Semantic, String> {
 }
 
 #[tauri::command]
-pub fn settings_set_semantic(app: AppHandle, enabled: bool) -> Result<(), String> {
-  update(&app, |s| s.semantic = Semantic { enabled })?;
+pub fn settings_set_semantic(app: AppHandle, enabled: bool, executable: String) -> Result<(), String> {
+  let executable = clean_absolute_path(&executable, "the semantic search program")?;
+  update(&app, |s| s.semantic = Semantic { enabled, executable })?;
   crate::services::apply(&app);
   Ok(())
 }
@@ -331,7 +335,7 @@ pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: Str
     return Err(format!("{port}: choose a port from 1024 up, other than {}", crate::services::SEMANTIC_PORT));
   }
   let write_dir = clean_write_dir(&write_dir)?;
-  let usage_log_path = clean_usage_log_path(&usage_log_path)?;
+  let usage_log_path = clean_absolute_path(&usage_log_path, "the usage log")?;
   update(&app, |s| s.mcp = Mcp { enabled, port, write_dir, usage_log, usage_log_path })?;
   crate::services::apply(&app);
   Ok(())
@@ -340,13 +344,19 @@ pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: Str
 /// What the services should be, for the services module.
 pub struct ServicesWanted {
   pub semantic: bool,
+  pub semantic_executable: String,
   pub mcp: Mcp,
   pub doc_root: Option<String>,
 }
 
 pub fn services_wanted(app: &AppHandle) -> Result<ServicesWanted, String> {
   let s = load(app)?;
-  Ok(ServicesWanted { semantic: s.semantic.enabled, mcp: s.mcp, doc_root: s.doc_root })
+  Ok(ServicesWanted { semantic: s.semantic.enabled, semantic_executable: s.semantic.executable, mcp: s.mcp, doc_root: s.doc_root })
+}
+
+/// Saves where the install script put notwik-semantic (T130); the switch stays as it is.
+pub fn set_semantic_executable(app: &AppHandle, executable: &str) -> Result<(), String> {
+  update(app, |s| s.semantic.executable = executable.to_string())
 }
 
 #[tauri::command]
