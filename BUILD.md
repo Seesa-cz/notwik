@@ -16,6 +16,20 @@ Each platform is built on that platform: the Linux files on Linux, the Windows f
 
 The semantic search service is not built into any of these. The app installs it on request (*Settings → Semantic search → Install semantic search…*). On Windows it needs the Microsoft Visual C++ Redistributable (x64) on the machine where the app runs (see *Troubleshooting*).
 
+## Requirements of the installed app
+
+These are needed where notwik runs, not where it is built.
+
+| | Requirement | Where it comes from |
+|---|---|---|
+| Linux `.deb` | `libwebkit2gtk-4.1-0`, `libgtk-3-0` | `apt install ./<file>.deb` installs them |
+| Windows | WebView2 Runtime | part of Windows 11 and current Windows 10; the NSIS installer installs it when missing |
+| Semantic search, Windows | Microsoft Visual C++ Redistributable (x64) | install it first: `winget install Microsoft.VCRedist.2015+.x64`; without it `onnxruntime` fails to load (see *Troubleshooting*) |
+| Semantic search, Linux | `curl` (only to fetch uv) | usually present |
+| Semantic search, both | Internet access, about 120 MB for the model | the install script fetches uv, Python 3.13 (pinned, uv downloads it), the service and the model |
+
+Nothing else is needed: no Node, no Python and no Rust on the target machine.
+
 ## Prerequisites
 
 ### Both platforms
@@ -96,6 +110,17 @@ git push origin v0.2.0     # before you hand the build out, see below
 
 A release build installs the semantic search service from the GitHub archive of **its own tag**. If the tag is not on GitHub, it falls back to `master`. Push the tag so that the installed app and the service match.
 
+### Release checklist
+
+1. Commit everything, including `uv.lock` and the docs; the working tree must be clean.
+2. `npm run typecheck && npm test`, plus the other checks of the change.
+3. Tag the commit and push the commit and the tag: `git tag -a vX.Y.Z -m "notwik X.Y.Z" && git push && git push origin vX.Y.Z`.
+4. Build on each platform from that exact commit: `npm run release` on Linux and in the Windows checkout (`git pull` there first).
+5. Install the files on a clean machine (see below) and try *Settings → Semantic search → Install semantic search…* there.
+6. Hand the files from `release/` out.
+
+The tag also selects the service source, so it must lie on a commit that already holds every fix to `packages/semantic`. Do not move a published tag; make a new one.
+
 ## WSL and a shared Windows drive
 
 - **Linux build inside WSL:** keep the Rust output off `/mnt/c`, because it is slow and fails on file locks:
@@ -123,6 +148,14 @@ notwik --paths
 
 Uninstalling leaves the settings folders in place. `notwik --paths` shows them before you remove the app.
 
+After installing, check on the target machine:
+
+- `notwik --paths` names the release folders (`notwik`, not `notwik-dev`) and, for the portable zip, `notwik-data` next to the exe.
+- The app starts, opens a DocRoot, edits and saves a note, searches.
+- With MCP switched on in *Settings*, the bundled `notwik-mcp` runs (`/usr/bin/notwik-mcp` on Linux, next to `notwik.exe` on Windows).
+- *Settings → Semantic search → Install semantic search…* ends with a path to `notwik-semantic`. On a clean Windows, install the Visual C++ Redistributable first.
+- When testing a Windows build again, unpack it into a new folder: an old `install-semantic.ps1` next to `notwik.exe` is used before any other copy.
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
@@ -134,4 +167,6 @@ Uninstalling leaves the settings folders in place. `notwik --paths` shows them b
 | Windows build fails with `EBUSY` / locked files | The build runs on a WSL-shared folder; use a Windows-local clone |
 | Installed app: *Install semantic search* fails on the download | The tag is not on GitHub and `master` has no compatible service; push the tag |
 | Installed app on Windows: *Install semantic search* ends with `DLL load failed while importing onnxruntime_pybind11_state` | The Microsoft Visual C++ Redistributable (x64) is missing: `winget install Microsoft.VCRedist.2015+.x64` or <https://aka.ms/vs/17/release/vc_redist.x64.exe>, then install again |
+| `npm run release` prints `DEP0190` (child process with `shell: true`) | Harmless Node warning from `scripts/build-release.mjs` on Windows |
+| `unzip` on Linux warns that the portable zip uses backslashes | `Compress-Archive` writes backslashes; Windows unpacks the zip correctly |
 | Windows SmartScreen warns when the installer or `notwik.exe` is started | The files are not code-signed; choose *More info → Run anyway* |
