@@ -41,6 +41,8 @@ Release builds are made with `npm run release`; see `BUILD.md` for building from
 
 The MCP server (`notwik-mcp`) comes with the app and needs no Node. Semantic search is optional: *Settings → Semantic search → Install semantic search…* downloads uv, the `notwik-semantic` service and its model (about 120 MB).
 
+Prerequisite of semantic search on Windows: the **Microsoft Visual C++ Redistributable (x64)**, which `onnxruntime` loads. A clean Windows may lack it; the install then ends with `DLL load failed while importing onnxruntime_pybind11_state`. Install it with `winget install Microsoft.VCRedist.2015+.x64` or from <https://aka.ms/vs/17/release/vc_redist.x64.exe>, then run the install again. Python is not needed: uv fetches Python 3.13 itself.
+
 ### Where notwik keeps its files
 
 The first rule that applies chooses one location; nothing is merged:

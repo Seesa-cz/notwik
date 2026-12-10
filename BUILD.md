@@ -14,7 +14,7 @@ Each platform is built on that platform: the Linux files on Linux, the Windows f
 | `notwik_<version>_x64-setup.exe` | Windows | `npm run release` | NSIS installer for the current user (no admin rights): `notwik.exe`, `notwik-mcp.exe`, `install-semantic.ps1` |
 | `notwik_<version>_x64_portable.zip` | Windows | `npm run release` | `notwik/` with `notwik.exe`, `notwik-mcp.exe`, `install-semantic.ps1` and an empty `notwik-data/` (portable mode) |
 
-The semantic search service is not built into any of these. The app installs it on request (*Settings → Semantic search → Install semantic search…*).
+The semantic search service is not built into any of these. The app installs it on request (*Settings → Semantic search → Install semantic search…*). On Windows it needs the Microsoft Visual C++ Redistributable (x64) on the machine where the app runs (see *Troubleshooting*).
 
 ## Prerequisites
 
@@ -133,4 +133,5 @@ Uninstalling leaves the settings folders in place. `notwik --paths` shows them b
 | `link.exe` not found on Windows | Install the C++ Build Tools above |
 | Windows build fails with `EBUSY` / locked files | The build runs on a WSL-shared folder; use a Windows-local clone |
 | Installed app: *Install semantic search* fails on the download | The tag is not on GitHub and `master` has no compatible service; push the tag |
+| Installed app on Windows: *Install semantic search* ends with `DLL load failed while importing onnxruntime_pybind11_state` | The Microsoft Visual C++ Redistributable (x64) is missing: `winget install Microsoft.VCRedist.2015+.x64` or <https://aka.ms/vs/17/release/vc_redist.x64.exe>, then install again |
 | Windows SmartScreen warns when the installer or `notwik.exe` is started | The files are not code-signed; choose *More info → Run anyway* |
