@@ -12,7 +12,7 @@ notwik/
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
 ├── run.sh                            # Linux: npm ci when needed, rebuild the MCP bundle when stale, then tauri dev (the app starts the services, D51)
-├── run.cmd                           # Windows: pull the %LOCALAPPDATA%\notwik-win clone, npm ci when needed, tauri dev
+├── run.cmd                           # Windows: reset the %LOCALAPPDATA%\notwik-win clone to origin, npm ci and MCP bundle build when needed, tauri dev
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
 ├── scripts/
 │   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta, .mimir.yaml usage → .notwik-folder.txt)
@@ -184,7 +184,7 @@ notwik/
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |
 | `./run.sh` (Linux) | `npm ci` only if `node_modules` is missing or older than the lock file; rebuilds `dist/notwik-mcp.mjs` when core/mcp sources are newer; hints when the semantic venv is missing; then `tauri dev`. Semantic search and the MCP server are started by the app from its Settings |
-| `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, `git pull --ff-only`, `npm ci` only if `node_modules` is missing or the lock file changed |
+| `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, resets it to `origin/master` (stops when it holds own changes or commits), `npm ci` only if `node_modules` is missing or older than the lock file, rebuilds `dist/notwik-mcp.mjs` when core/mcp sources are newer, then `tauri dev` |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
 | `npm run import:obsidian -- <vault> <docRoot> <folder>... [--exclude=<folder>]...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
 | `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
