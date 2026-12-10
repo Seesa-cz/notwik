@@ -29,10 +29,10 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 echo "Installing notwik-semantic from $source"
-if ! uv tool install --force "$source"; then
+if ! uv tool install --force --python 3.13 "$source"; then
   [ -n "$fallback" ] || exit 1
   echo "Tag ${NOTWIK_SEMANTIC_REF} not available, installing from master"
-  uv tool install --force "$fallback"
+  uv tool install --force --python 3.13 "$fallback"
 fi
 exe="$(uv tool dir --bin)/notwik-semantic"
 echo "Downloading the embedding model (about 120 MB the first time)"

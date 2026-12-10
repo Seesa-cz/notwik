@@ -27,11 +27,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 }
 
 Write-Output "Installing notwik-semantic from $Source"
-uv tool install --force $Source
+uv tool install --force --python 3.13 $Source
 if ($LASTEXITCODE -ne 0) {
   if (-not $Fallback) { exit $LASTEXITCODE }
   Write-Output "Tag $($env:NOTWIK_SEMANTIC_REF) not available, installing from master"
-  uv tool install --force $Fallback
+  uv tool install --force --python 3.13 $Fallback
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 $exe = Join-Path (uv tool dir --bin) 'notwik-semantic.exe'
