@@ -4,16 +4,16 @@
 
 ```
 notwik/
-├── README.md                         # Project goals and note format
+├── README.md                         # Project goals, note format, install, config locations, release build
 ├── CODEBASE.md                       # This map
-├── .gitignore                        # Ignore rules (dev history files, node_modules, Tauri build, test output)
+├── .gitignore                        # Ignore rules (dev history files, node_modules, dist/, Tauri build, binaries/, release/, test output)
 ├── docs/
 │   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
 ├── run.sh                            # Linux: npm ci when needed, rebuild the MCP bundle when stale, then tauri dev (the app starts the services, D51)
 ├── run.cmd                           # Windows: reset the %LOCALAPPDATA%\notwik-win clone to origin, npm ci and MCP bundle build when needed, tauri dev
-├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
+├── package.json                      # npm workspaces root (packages/core, packages/mcp, app); typecheck/test/build/tauri/test:e2e/import:obsidian/release scripts
 ├── scripts/
 │   ├── build-release.mjs             # Release build: deb (Linux), NSIS installer + portable zip (Windows) with the MCP executable and install script (T131)
 │   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta, .mimir.yaml usage → .notwik-folder.txt)
@@ -69,7 +69,7 @@ notwik/
 │           ├── assets.test.ts        # assets: names, move/remove with note, orphans, URL localizing
 │           └── memory-storage.ts     # In-memory Storage for tests
 ├── packages/mcp/                     # @notwik/mcp — headless MCP server (HTTP daemon or stdio) over a DocRoot folder (D44, D49)
-│   ├── package.json                  # MCP SDK, zod, jsdom (external in the bundle); build = esbuild → dist/notwik-mcp.mjs; build:sea → dist/notwik-mcp[.exe]
+│   ├── package.json                  # MCP SDK, zod, jsdom; build = esbuild → dist/notwik-mcp.mjs (jsdom external); build:sea → dist/notwik-mcp[.exe] (jsdom inside)
 │   ├── build-sea.mjs                 # Single executable (Node SEA): CommonJS bundle with jsdom inside (sync-XHR worker lookup stubbed), node --build-sea (T130)
 │   ├── tsconfig.json                 # Strict TS, noEmit
 │   ├── src/
@@ -80,7 +80,7 @@ notwik/
 │   │   ├── usage-log.ts              # UsageLog: JSONL usage log (ts, machine, client, tool, args, answer, hits), rotating (D52)
 │   │   ├── http.ts                   # Streamable-HTTP daemon on 127.0.0.1:7732 /mcp (stateless, loopback Host check), /health
 │   │   └── server.ts                 # Entry: args/env, semantic client, `--http` daemon or stdio transport (async main, no top-level await)
-│   └── test/                         # tools over a temp folder; the bundled server over stdio and over HTTP with the SDK clients
+│   └── test/                         # tools*.test.ts over a temp folder, usage-log.test.ts; server.test.ts: the bundled server over stdio and HTTP with the SDK clients
 ├── packages/semantic/                # notwik-semantic — optional Python sidecar for semantic search (D44, spec T88)
 │   ├── pyproject.toml                # fastembed, sqlite-vec, starlette, uvicorn; script notwik-semantic; uv.lock
 │   ├── src/notwik_semantic/
@@ -108,7 +108,7 @@ notwik/
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── semantic.ts               # Semantic: switch, connection from the app, status, debounced sync (retries while the service starts), "by meaning" search
-    │   ├── services.ts               # ServiceControl: MCP settings (incl. usage log), state of both services (settings dialog)
+    │   ├── services.ts               # ServiceControl: MCP settings (incl. usage log), state of both services, app folders; openAppFolder
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
     │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
@@ -148,7 +148,7 @@ notwik/
     │   │   ├── TagBar.svelte         # Tag chips and input (inside PropertiesPanel)
     │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
     │   │   ├── PickerDialog.svelte   # Pick one item by typing and arrows: target folder for "move to", note for a link
-    │   │   ├── SettingsDialog.svelte # Application settings (autosave), index rebuild button
+    │   │   ├── SettingsDialog.svelte # Settings: saving, language, theme, semantic search (program path, install), MCP, index rebuild, locations
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
     │   │   ├── SearchPanel.svelte    # Search box, tag filter or indexing progress, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
@@ -159,9 +159,10 @@ notwik/
     │       └── local-fs.ts           # LocalFsStorage: Storage over doc_root_* Tauri commands + doc-root-change events
     └── src-tauri/
         ├── Cargo.toml                # Crate notwik (lib notwik_lib)
-        ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off, native drag-drop disabled (HTML5 DnD), CSP
+        ├── tauri.conf.json           # productName notwik, devUrl :5180, frontendDist ../dist, bundling off (npm run release turns it on), main window create:false, native drag-drop disabled (HTML5 DnD), CSP
         ├── capabilities/default.json # Core defaults, window destroy, folder dialog, opener (http/https/mailto)
         ├── icons/                    # Generated default icons
+        ├── binaries/                 # (ignored) notwik-mcp-<target triple>[.exe] copied by npm run release for externalBin
         └── src/
             ├── main.rs               # Binary entry
             ├── lib.rs                # Plugin and command registration; self-test commands
@@ -182,8 +183,8 @@ notwik/
 | `nvm use` | Switch to Node 26 LTS from `.nvmrc` (engines: node >=26) |
 | `npm install` | Install all workspaces |
 | `npm run typecheck` | `tsc` in every workspace, `svelte-check` in app (TypeScript 6) |
-| `npm test` | vitest in packages/core |
-| `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
+| `npm test` | vitest in packages/core and packages/mcp |
+| `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot containment and file ops, settings, app folders, services, semantic install) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`, usage log in `$NOTWIK_USAGE_LOG`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `npm run release` | `scripts/build-release.mjs`: SEA → `app/src-tauri/binaries/notwik-mcp-<triple>`, generated `--config` (version from the newest `vX.Y.Z` tag, externalBin, install script as resource, NSIS currentUser), `tauri build --bundles deb|nsis`; Windows also `notwik_<ver>_x64_portable.zip` (exe, notwik-mcp.exe, install script, `notwik-data/`); results in `release/` |
@@ -198,7 +199,7 @@ notwik/
 | `npm run import:obsidian -- <vault> <docRoot> <folder>... [--exclude=<folder>]...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
 | `notwik --paths` | Prints which rule chose the folders and the config, data and cache folders, then exits |
 | `notwik --config <dir>` | Uses `<dir>/config`, `<dir>/data`, `<dir>/cache`; first found wins: `--config`, `NOTWIK_CONFIG_DIR`, `notwik-data/` next to the executable (only if it exists), OS folders (D63) |
-| `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
+| `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass; add `NOTWIK_CONFIG_DIR=<tmp>` to keep your settings untouched |
 
 ## Module Responsibilities
 
@@ -226,7 +227,7 @@ notwik/
 | `packages/core/src/chunks.ts` | `chunkBody(body, size?)` → `{ heading, text }[]`; `NoteFormat.chunks(content)` uses it |
 | `packages/core/src/semantic.ts` | `SemanticIndex` (`available`, `sync`, `upsert`, `remove`, `search`), `NullSemanticIndex`, `HttpSemanticIndex(url, token, fetch?)`, `SemanticUnavailableError` |
 | `packages/core/src/semantic-sync.ts` | `SemanticSync(storage, index)`: `syncAll(entries, progress?)`, `upsert(entry)`, `remove(paths)` |
-| `app/src/services.ts` | `ServiceControl`: `load`, `refresh` (`services_status`), `applyMcp(settings)`, `refreshSoon` |
+| `app/src/services.ts` | `ServiceControl`: `load` (MCP settings, usage log default, `paths_info`), `refresh` (`services_status`), `applyMcp(settings)`, `refreshSoon`; `openAppFolder(kind)` |
 | `app/src/semantic.ts` | `Semantic`: `load`, `apply({enabled, executable})`, `install()` (runs the script, polls `semantic_install_status`), `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
 | `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
@@ -253,7 +254,7 @@ notwik/
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
-| `app/src/ui/SettingsDialog.svelte` | Edit application settings; rebuild the note index |
+| `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |
@@ -275,7 +276,7 @@ notwik/
 | `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open` |
 | `app/src/ui/EditorArea.svelte` | Editor frames in creation order (hidden ones stay mounted), divider and split, shared toolbar height and `:global(.tox-…)` CSS (D27); props `app`, `mount` |
 | `app/src/ui/Dialog.svelte` | Modal prompt (with an optional check of the value) and confirmation |
-| `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `TagSort`, `TabView`, `AppPaths`, `AppFolder`, `PathSource` |
+| `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `SemanticSettings`, `SemanticInstallStatus`, `McpSettings`, `ServiceState`, `ServicesStatus`, `SemanticStatus`, `PathSource`, `AppPaths`, `AppFolder`, `TagSort`, `TabView` |
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search, tag filter button (indexing progress bar while the index is built), results |
@@ -283,7 +284,7 @@ notwik/
 | `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme, semantic switch and program path, MCP switch/port/write folder |
 | `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; MCP: `notwik-mcp[.exe]` next to the app's executable, else `node <repo>/packages/mcp/dist/notwik-mcp.mjs`; sidecar: path from the settings, else the repository venv (`NOTWIK_REPO`); token in `<app data>/semantic/token`, logs in `<app data>/logs/`, started pids in `<app data>/services.pids` (leftovers of a killed run are ended at the next start) |
 | `app/src-tauri/src/themes.rs` | `themes/<name>.txt` in the app config dir: list, read, install the built-in template, open the folder |
-| `app/src-tauri/src/semantic_install.rs` | `semantic_install()` starts the script (next to the app, else `packages/semantic/install/`) with output in `<data>/logs/semantic-install.log`; on `NOTWIK_SEMANTIC_EXE=<path>` saves the path and applies the services; `semantic_install_status()` |
+| `app/src-tauri/src/semantic_install.rs` | `semantic_install()` starts the script (next to the app, else the resource folder (`/usr/lib/notwik` of the .deb), else `packages/semantic/install/`; a release build sets `NOTWIK_SEMANTIC_REF=v<version>`) with output in `<data>/logs/semantic-install.log`; on `NOTWIK_SEMANTIC_EXE=<path>` saves the path and applies the services; `semantic_install_status()` |
 | `app/src-tauri/src/paths.rs` | `paths()` (chosen once) → `{source: argument|environment|portable|system, config, data, cache}`; rules 1–3 = one root with config/, data/, cache/; system = `<config_dir>/notwik[-dev]`, `<data_local_dir>/notwik[-dev]`, `<cache_dir>/notwik[-dev]` (Windows: `<data>/cache`); `webview_dir()` = `<data>/webview`; debug build on system folders copies settings.json and themes from `dev.notwik.app` once; `--paths`, bad `--config` exits 2 |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
 | `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note; the main window (`create: false` in tauri.conf.json) is built in `setup` with the webview data folder |
@@ -303,24 +304,27 @@ notwik/
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
 | Language settings | `settings_language() -> "cs" or "en"`, `settings_set_language(language)`; applied after a restart (the app asks and calls `app_restart()` after unsaved notes are settled) |
-| Semantic and MCP services | `settings_semantic() -> {enabled, executable}`, `settings_set_semantic(enabled, executable)` (absolute or empty), `semantic_install()`, `semantic_install_status() -> {state: idle|running|done|failed, detail}`, `settings_mcp() -> {enabled, port, writeDir}`, `settings_set_mcp(enabled, port, writeDir)` (start/stop the process), `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
+| Semantic and MCP services | `settings_semantic() -> {enabled, executable}`, `settings_set_semantic(enabled, executable)` (absolute or empty), `semantic_install()`, `semantic_install_status() -> {state: idle|running|done|failed, detail}`, `settings_mcp() -> {enabled, port, writeDir, usageLog, usageLogPath}`, `settings_set_mcp(enabled, port, writeDir, usageLog, usageLogPath)` (start/stop the process), `mcp_usage_log_default() -> path`, `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
 | Folder commands | `paths_info() -> {source, config, data, cache}`, `paths_open(kind: config|data|cache)` (creates and opens the folder; settings dialog section Locations) |
-| Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)` |
+| Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)`, `app_restart()` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 
 ## How to Add X
 
 | Task | Steps |
 |------|-------|
-| MCP tool | Method in `packages/mcp/src/tools.ts` (test in `test/tools.test.ts`), `server.registerTool` in `src/server.ts`, name in `test/server.test.ts` |
+| MCP tool | Method in `packages/mcp/src/tools.ts` (test in `test/tools*.test.ts`), `server.registerTool` in `src/register.ts`, name in `test/server.test.ts` |
 | Core function | Add to `packages/core/src/<module>.ts`, export from `src/index.ts`, test in `test/<module>.test.ts` |
-| Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`), register in `generate_handler!`, call via `invoke` from `app/src` |
+| Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`, declared with `mod` in `lib.rs`), register in `generate_handler!`, call via `invoke` from `app/src`, mock it in `app/e2e/app-harness.ts` |
 | Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
 | UI text | Add the key to `app/src/i18n/cs.ts` and `en.ts` (typecheck enforces both); never inline in components |
 | UI language | Add the code to `Language` / `LANGUAGES` / `STRINGS` in `i18n/index.ts`, a file like `en.ts`, an option in the settings dialog, `language()` in `settings.rs` |
 | App UI test | Test in `app/e2e/app.spec.ts`; a new `invoke` command needs a handler in `commands` of `app/e2e/app-harness.ts`, new seed data a field in `FakeSeed` |
 | Editor text in Czech | Add the English key and its translation to `app/src/editor/lang-cs.ts` (collect missing keys by wrapping `hugerte.util.I18n.translate` and opening the menu or dialog); a missing key stays English |
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |
-| Windows build | Clone repo to a Windows-local folder, `npm ci`, `npm run tauri -- build --debug --no-bundle` (do not share node_modules with WSL) |
+| Windows build | Use the clone `%LOCALAPPDATA%\notwik-win` (pulls from `C:\_dev\notwik`, commit first): `run.cmd` for dev, `npm run release` there for the installer and zip; do not share node_modules with WSL |
+| File shipped with the app | Release: add it in `scripts/build-release.mjs` (`bundle.resources` for deb/NSIS, copy into the portable stage); runtime lookup: next to the exe (`services::beside_exe`), then `app.path().resource_dir()`, then the repository |
+| App folder / setting file | Take the folder from `paths::paths()` (`config`, `data`, `cache`); never from Tauri's `app_*_dir` (they ignore `--config` and the portable mode) |
+| Release | Tag `vX.Y.Z`, `npm run release` on Linux (`CARGO_TARGET_DIR` outside /mnt/c) and in the Windows clone; push the tag so a release's semantic install finds its sidecar |
