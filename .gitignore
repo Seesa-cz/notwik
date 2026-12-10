@@ -18,6 +18,9 @@ dist/
 # Rust / Tauri
 target/
 src-tauri/gen/
+# Release build: sidecar copy and the results (scripts/build-release.mjs)
+app/src-tauri/binaries/
+release/
 
 # OS / editors
 .DS_Store

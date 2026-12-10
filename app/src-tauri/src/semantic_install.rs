@@ -33,16 +33,19 @@ pub struct InstallStatus {
 #[derive(Default)]
 pub struct SemanticInstall(Mutex<InstallStatus>);
 
-/// The script shipped next to the app, else the one of the repository checkout.
-fn script() -> Result<PathBuf, String> {
+/// The script shipped with the app (next to it on Windows, in the resource folder of the .deb), else the repository's.
+fn script(app: &AppHandle) -> Result<PathBuf, String> {
   if let Some(path) = crate::services::beside_exe(SCRIPT) {
+    return Ok(path);
+  }
+  if let Some(path) = app.path().resource_dir().ok().map(|dir| dir.join(SCRIPT)).filter(|p| p.is_file()) {
     return Ok(path);
   }
   let path = crate::services::repo_root().join("packages/semantic/install").join(SCRIPT);
   if path.is_file() { Ok(path) } else { Err(format!("{SCRIPT} not found next to the app nor in {}", path.display())) }
 }
 
-fn command(script: &Path) -> Command {
+fn command(app: &AppHandle, script: &Path) -> Command {
   let mut command = if cfg!(windows) {
     let mut c = Command::new("powershell");
     c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(script);
@@ -52,6 +55,10 @@ fn command(script: &Path) -> Command {
     c.arg(script);
     c
   };
+  // A release installs the sidecar of its own version (tag vX.Y.Z); a dev build takes the repository or master.
+  if !cfg!(debug_assertions) {
+    command.env("NOTWIK_SEMANTIC_REF", format!("v{}", app.package_info().version));
+  }
   crate::services::no_window(&mut command);
   command
 }
@@ -84,7 +91,7 @@ pub fn semantic_install(app: AppHandle) -> Result<(), String> {
     let log = crate::services::log_file(&app, LOG)?;
     let out = File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
-    let child = command(&script()?).stdin(Stdio::null()).stdout(out).stderr(err).spawn().map_err(|e| format!("cannot start {SCRIPT}: {e}"))?;
+    let child = command(&app, &script(&app)?).stdin(Stdio::null()).stdout(out).stderr(err).spawn().map_err(|e| format!("cannot start {SCRIPT}: {e}"))?;
     Ok((child, log))
   })();
   let (mut child, log) = match started {

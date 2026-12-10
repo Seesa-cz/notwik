@@ -13,7 +13,8 @@
     "build": "npm run build -w @notwik/app",
     "tauri": "npm run tauri -w @notwik/app --",
     "test:e2e": "npm run test:e2e -w @notwik/app --",
-    "import:obsidian": "node scripts/obsidian-to-notwik.mjs"
+    "import:obsidian": "node scripts/obsidian-to-notwik.mjs",
+    "release": "node scripts/build-release.mjs"
   },
   "engines": {
     "node": ">=26"
