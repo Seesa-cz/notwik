@@ -69,8 +69,8 @@ fn app_restart(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  if paths::handle_cli() {
-    return;
+  if let Some(code) = paths::handle_cli() {
+    std::process::exit(code);
   }
   paths::migrate_legacy();
   tauri::Builder::default()
@@ -79,6 +79,9 @@ pub fn run() {
     .manage(doc_root::DocRootState::default())
     .manage(services::Services::default())
     .setup(|app| {
+      // The window is made here rather than from the config alone, so that the webview keeps its data in the chosen data folder (D63).
+      let config = app.config().app.windows.first().ok_or("no window in tauri.conf.json")?.clone();
+      tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.data_directory(paths::webview_dir()?).build()?;
       // Enabled services start with the app (D51); ones left behind by a killed run are ended first.
       services::end_leftovers(app.handle());
       services::apply(app.handle());

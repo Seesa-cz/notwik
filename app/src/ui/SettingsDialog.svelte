@@ -125,7 +125,7 @@
             <button type="button" aria-label={`${t.openFolder}: ${t.locationNames[kind]}`} onclick={() => openFolder(kind)}>{t.openFolder}</button>
           </span>
         {/each}
-        <small>{t.locationsHint}</small>
+        <small data-testid="location-source">{t.locationSources[paths.source]}</small>
       </fieldset>
     {/if}
     <div>

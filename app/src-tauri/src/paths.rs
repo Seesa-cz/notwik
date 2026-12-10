@@ -1,62 +1,142 @@
-// Where the app keeps its files (D62): config, data and cache folders named after the build (notwik, or notwik-dev
-// for a debug build), overridable by NOTWIK_CONFIG_DIR and NOTWIK_DATA_DIR. A debug build takes over the settings
-// and themes of the former dev.notwik.app config folder on its first start.
+// Where the app keeps its files (D62, D63). The first rule that applies wins, nothing is merged:
+//   1. `--config <dir>`  2. NOTWIK_CONFIG_DIR  3. `notwik-data/` next to the executable, only when it exists
+//   4. the OS folders, named after the build (notwik, or notwik-dev for a debug build).
+// Rules 1–3 name one root folder with config/, data/ and cache/ inside. A debug build on the OS folders takes over
+// the settings and themes of the former dev.notwik.app config folder on its first start.
 use std::{
+  ffi::OsString,
   fs,
   path::{Path, PathBuf},
+  sync::OnceLock,
 };
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
-/// Folder name of this build under the system folders.
+/// Folder name of this build under the OS folders.
 pub const NAME: &str = if cfg!(debug_assertions) { "notwik-dev" } else { "notwik" };
 /// Config folder of the builds before D62 (the Tauri identifier), migrated by a debug build.
 const LEGACY_NAME: &str = "dev.notwik.app";
+/// Folder next to the executable that turns on the portable mode.
+const PORTABLE_DIR: &str = "notwik-data";
+const ENV: &str = "NOTWIK_CONFIG_DIR";
+
+/// Which rule chose the folders.
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+  Argument,
+  Environment,
+  Portable,
+  System,
+}
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
 pub struct Paths {
+  pub source: Source,
   /// settings.json, themes/.
   pub config: PathBuf,
-  /// logs/, the service token, services.pids.
+  /// logs/, the service token, services.pids, the webview data.
   pub data: PathBuf,
   /// Note index cache.
   pub cache: PathBuf,
 }
 
-/// The system folders the app folders are made in.
-struct Base {
-  config: Option<PathBuf>,
-  local_data: Option<PathBuf>,
-  cache: Option<PathBuf>,
+/// What the folders are chosen from; gathered once, so the rules can be tested without the real process.
+struct Inputs {
+  argument: Option<PathBuf>,
+  env: Option<OsString>,
+  /// `notwik-data/` next to the executable, when it is a folder.
+  portable: Option<PathBuf>,
+  os_config: Option<PathBuf>,
+  os_local_data: Option<PathBuf>,
+  os_cache: Option<PathBuf>,
+  /// Windows has no separate cache folder: the cache goes inside the data folder (%LOCALAPPDATA%\notwik\cache).
+  cache_in_data: bool,
 }
 
-fn non_empty(value: Option<String>) -> Option<PathBuf> {
-  value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(PathBuf::from)
+fn under(root: PathBuf, source: Source) -> Paths {
+  Paths { source, config: root.join("config"), data: root.join("data"), cache: root.join("cache") }
 }
 
-/// Windows has no separate cache folder: the cache goes inside the data folder (%LOCALAPPDATA%\notwik\cache).
-fn resolve(name: &str, config_env: Option<String>, data_env: Option<String>, base: Base, cache_in_data: bool) -> Result<Paths, String> {
-  let config = match non_empty(config_env) {
-    Some(dir) => dir,
-    None => base.config.ok_or("no config folder on this system (set NOTWIK_CONFIG_DIR)")?.join(name),
+fn resolve(name: &str, inputs: Inputs) -> Result<Paths, String> {
+  if let Some(root) = inputs.argument {
+    return Ok(under(root, Source::Argument));
+  }
+  if let Some(root) = inputs.env.filter(|v| !v.is_empty()) {
+    return Ok(under(PathBuf::from(root), Source::Environment));
+  }
+  if let Some(root) = inputs.portable {
+    return Ok(under(root, Source::Portable));
+  }
+  let config = inputs.os_config.ok_or(format!("no config folder on this system (use --config or {ENV})"))?.join(name);
+  let data = inputs.os_local_data.ok_or(format!("no data folder on this system (use --config or {ENV})"))?.join(name);
+  let cache = if inputs.cache_in_data { data.join("cache") } else { inputs.os_cache.ok_or("no cache folder on this system")?.join(name) };
+  Ok(Paths { source: Source::System, config, data, cache })
+}
+
+/// The value of `--config <dir>` or `--config=<dir>`; Err when the option has no value.
+fn config_argument(args: &[OsString]) -> Result<Option<PathBuf>, String> {
+  let mut iter = args.iter();
+  while let Some(arg) = iter.next() {
+    let text = arg.to_string_lossy();
+    if text == "--config" {
+      return match iter.next() {
+        Some(value) if !value.is_empty() => Ok(Some(PathBuf::from(value))),
+        _ => Err("--config needs a folder".into()),
+      };
+    }
+    if let Some(value) = text.strip_prefix("--config=") {
+      return if value.is_empty() { Err("--config needs a folder".into()) } else { Ok(Some(PathBuf::from(value))) };
+    }
+  }
+  Ok(None)
+}
+
+/// A relative path from the command line or the environment is taken from the folder the app was started in.
+fn absolute(path: PathBuf) -> PathBuf {
+  if path.is_absolute() { path } else { std::env::current_dir().map(|cwd| cwd.join(&path)).unwrap_or(path) }
+}
+
+fn compute() -> Result<Paths, String> {
+  let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+  let portable = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(PORTABLE_DIR))).filter(|dir| dir.is_dir());
+  let inputs = Inputs {
+    argument: config_argument(&args)?.map(absolute),
+    env: std::env::var_os(ENV).map(|v| absolute(PathBuf::from(v)).into_os_string()),
+    portable,
+    os_config: dirs::config_dir(),
+    os_local_data: dirs::data_local_dir(),
+    os_cache: dirs::cache_dir(),
+    cache_in_data: cfg!(windows),
   };
-  let data = match non_empty(data_env) {
-    Some(dir) => dir,
-    None => base.local_data.ok_or("no data folder on this system (set NOTWIK_DATA_DIR)")?.join(name),
-  };
-  let cache = if cache_in_data { data.join("cache") } else { base.cache.ok_or("no cache folder on this system")?.join(name) };
-  Ok(Paths { config, data, cache })
+  resolve(NAME, inputs)
 }
 
-/// The folders of this build; the environment is read on every call, so a test or a restart sees a change.
+/// The folders of this process; chosen once, as the command line, the environment and the executable do not change.
 pub fn paths() -> Result<Paths, String> {
-  let base = Base { config: dirs::config_dir(), local_data: dirs::data_local_dir(), cache: dirs::cache_dir() };
-  resolve(NAME, std::env::var("NOTWIK_CONFIG_DIR").ok(), std::env::var("NOTWIK_DATA_DIR").ok(), base, cfg!(windows))
+  static PATHS: OnceLock<Result<Paths, String>> = OnceLock::new();
+  PATHS.get_or_init(compute).clone()
+}
+
+/// Folder of the webview's own data (WebView2 / WebKitGTK profile), so that it follows the chosen location.
+pub fn webview_dir() -> Result<PathBuf, String> {
+  Ok(paths()?.data.join("webview"))
 }
 
 /// Text printed by `notwik --paths`.
 pub fn describe(paths: &Paths) -> String {
-  format!("config  {}\ndata    {}\ncache   {}\n", paths.config.display(), paths.data.display(), paths.cache.display())
+  let source = match paths.source {
+    Source::Argument => "--config",
+    Source::Environment => ENV,
+    Source::Portable => "notwik-data next to the executable",
+    Source::System => "system folders",
+  };
+  format!(
+    "source  {source}\nconfig  {}\ndata    {}\ncache   {}\n",
+    paths.config.display(),
+    paths.data.display(),
+    paths.cache.display()
+  )
 }
 
 /// Copies settings.json and the theme files from `legacy` into `config` when `config` has no settings yet.
@@ -83,20 +163,22 @@ fn take_over(legacy: &Path, config: &Path) -> std::io::Result<bool> {
   Ok(true)
 }
 
-/// Debug build only: takes over the settings of the former dev.notwik.app folder, unless the folder is overridden.
+/// Debug build on the OS folders only: takes over the settings of the former dev.notwik.app folder.
 pub fn migrate_legacy() {
-  if !cfg!(debug_assertions) || std::env::var_os("NOTWIK_CONFIG_DIR").is_some() {
+  let Ok(paths) = paths() else { return };
+  if !cfg!(debug_assertions) || paths.source != Source::System {
     return;
   }
-  let (Some(base), Ok(paths)) = (dirs::config_dir(), paths()) else { return };
-  match take_over(&base.join(LEGACY_NAME), &paths.config) {
-    Ok(true) => eprintln!("notwik: settings taken over from {}", base.join(LEGACY_NAME).display()),
+  let Some(base) = dirs::config_dir() else { return };
+  let legacy = base.join(LEGACY_NAME);
+  match take_over(&legacy, &paths.config) {
+    Ok(true) => eprintln!("notwik: settings taken over from {}", legacy.display()),
     Ok(false) => {}
-    Err(e) => eprintln!("notwik: settings not taken over from {}: {e}", base.join(LEGACY_NAME).display()),
+    Err(e) => eprintln!("notwik: settings not taken over from {}: {e}", legacy.display()),
   }
 }
 
-/// On Windows a release build has no console; `notwik --paths` from a console attaches to it to print.
+/// On Windows a release build has no console; output for a console it was started from needs attaching to it.
 #[cfg(windows)]
 fn attach_console() {
   unsafe extern "system" {
@@ -109,18 +191,25 @@ fn attach_console() {
   }
 }
 
-/// Handles `--paths` before the window starts; true = the process should exit.
-pub fn handle_cli() -> bool {
-  if !std::env::args().skip(1).any(|arg| arg == "--paths") {
-    return false;
+/// Handles `--paths` and a wrong `--config` before the window starts; Some(exit code) = the process should end.
+pub fn handle_cli() -> Option<i32> {
+  let wants_paths = std::env::args().skip(1).any(|arg| arg == "--paths");
+  let resolved = paths();
+  if !wants_paths && resolved.is_ok() {
+    return None;
   }
   #[cfg(windows)]
   attach_console();
-  match paths() {
-    Ok(paths) => print!("{}", describe(&paths)),
-    Err(e) => eprintln!("notwik: {e}"),
+  match resolved {
+    Ok(paths) => {
+      print!("{}", describe(&paths));
+      Some(0)
+    }
+    Err(e) => {
+      eprintln!("notwik: {e}");
+      Some(2)
+    }
   }
-  true
 }
 
 /// The folders shown in the settings dialog.
@@ -147,42 +236,65 @@ pub fn paths_open(app: AppHandle, kind: String) -> Result<(), String> {
 mod tests {
   use super::*;
 
-  fn base(root: &Path) -> Base {
-    Base { config: Some(root.join("cfg")), local_data: Some(root.join("local")), cache: Some(root.join("cache")) }
+  fn inputs(root: &Path) -> Inputs {
+    Inputs {
+      argument: None,
+      env: None,
+      portable: None,
+      os_config: Some(root.join("cfg")),
+      os_local_data: Some(root.join("local")),
+      os_cache: Some(root.join("cache")),
+      cache_in_data: false,
+    }
+  }
+
+  fn os(values: &[&str]) -> Vec<OsString> {
+    values.iter().map(OsString::from).collect()
   }
 
   #[test]
-  fn folders_are_named_after_the_build() {
+  fn system_folders_are_named_after_the_build() {
     let root = Path::new("/r");
-    let paths = resolve("notwik", None, None, base(root), false).unwrap();
-    assert_eq!(paths, Paths { config: root.join("cfg/notwik"), data: root.join("local/notwik"), cache: root.join("cache/notwik") });
+    let paths = resolve("notwik", inputs(root)).unwrap();
+    assert_eq!(paths, Paths { source: Source::System, config: root.join("cfg/notwik"), data: root.join("local/notwik"), cache: root.join("cache/notwik") });
   }
 
   #[test]
   fn windows_keeps_the_cache_inside_the_data_folder() {
     let root = Path::new("/r");
-    let paths = resolve("notwik", None, None, base(root), true).unwrap();
+    let paths = resolve("notwik", Inputs { cache_in_data: true, ..inputs(root) }).unwrap();
     assert_eq!(paths.cache, root.join("local/notwik/cache"));
   }
 
   #[test]
-  fn environment_overrides_config_and_data() {
+  fn first_rule_that_applies_wins() {
     let root = Path::new("/r");
-    let paths = resolve("notwik", Some("/x/conf".into()), Some(" /x/data ".into()), base(root), true).unwrap();
-    assert_eq!(paths.config, PathBuf::from("/x/conf"));
-    assert_eq!(paths.data, PathBuf::from("/x/data"));
-    assert_eq!(paths.cache, PathBuf::from("/x/data/cache"));
+    let all = || Inputs { argument: Some("/arg".into()), env: Some("/env".into()), portable: Some("/exe/notwik-data".into()), ..inputs(root) };
+    let paths = resolve("notwik", all()).unwrap();
+    assert_eq!(paths, Paths { source: Source::Argument, config: "/arg/config".into(), data: "/arg/data".into(), cache: "/arg/cache".into() });
+    let paths = resolve("notwik", Inputs { argument: None, ..all() }).unwrap();
+    assert_eq!((paths.source, paths.config), (Source::Environment, PathBuf::from("/env/config")));
+    let paths = resolve("notwik", Inputs { argument: None, env: None, ..all() }).unwrap();
+    assert_eq!((paths.source, paths.cache), (Source::Portable, PathBuf::from("/exe/notwik-data/cache")));
     // An empty variable counts as not set.
-    let paths = resolve("notwik", Some("  ".into()), None, base(root), false).unwrap();
-    assert_eq!(paths.config, root.join("cfg/notwik"));
+    let paths = resolve("notwik", Inputs { env: Some("".into()), ..inputs(root) }).unwrap();
+    assert_eq!(paths.source, Source::System);
   }
 
   #[test]
-  fn missing_system_folder_is_an_error_unless_overridden() {
-    let none = Base { config: None, local_data: None, cache: None };
-    assert!(resolve("notwik", None, Some("/d".into()), none, true).is_err());
-    let none = Base { config: None, local_data: None, cache: None };
-    assert!(resolve("notwik", Some("/c".into()), Some("/d".into()), none, true).is_ok());
+  fn missing_system_folder_is_an_error_unless_a_folder_is_given() {
+    let none = || Inputs { argument: None, env: None, portable: None, os_config: None, os_local_data: None, os_cache: None, cache_in_data: true };
+    assert!(resolve("notwik", none()).is_err());
+    assert!(resolve("notwik", Inputs { env: Some("/c".into()), ..none() }).is_ok());
+  }
+
+  #[test]
+  fn config_option_in_both_spellings() {
+    assert_eq!(config_argument(&os(&["--config", "/a"])).unwrap(), Some(PathBuf::from("/a")));
+    assert_eq!(config_argument(&os(&["x", "--config=/b"])).unwrap(), Some(PathBuf::from("/b")));
+    assert_eq!(config_argument(&os(&["--paths"])).unwrap(), None);
+    assert!(config_argument(&os(&["--config"])).is_err());
+    assert!(config_argument(&os(&["--config="])).is_err());
   }
 
   #[test]

@@ -84,7 +84,12 @@ export const cs = {
   locations: 'Umístění',
   locationNames: { config: 'Nastavení a témata', data: 'Data a logy', cache: 'Cache indexu' },
   openFolder: 'Otevřít',
-  locationsHint: 'Jinam je přesunou proměnné prostředí NOTWIK_CONFIG_DIR a NOTWIK_DATA_DIR.',
+  locationSources: {
+    argument: 'Vybráno parametrem --config.',
+    environment: 'Vybráno proměnnou prostředí NOTWIK_CONFIG_DIR.',
+    portable: 'Přenosný režim: složka notwik-data vedle aplikace.',
+    system: 'Systémové složky. Jinam je přesune parametr --config, proměnná NOTWIK_CONFIG_DIR nebo složka notwik-data vedle aplikace.',
+  },
   rebuildIndex: 'Znovu sestavit index',
   rebuildIndexHint: 'Přečte znovu všechny poznámky. Dialog se zavře bez použití ostatních změn.',
   autosave: 'Automatické ukládání',

@@ -156,7 +156,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   // Like the real command, an existing file is kept.
   theme_install: (a) => { if (!themes.has(a.name)) themes.set(a.name, a.text); },
   themes_dir_open: () => null,
-  paths_info: () => ({ config: '/fake/config/notwik-dev', data: '/fake/data/notwik-dev', cache: '/fake/cache/notwik-dev' }),
+  paths_info: () => ({ source: 'system', config: '/fake/config/notwik-dev', data: '/fake/data/notwik-dev', cache: '/fake/cache/notwik-dev' }),
   paths_open: (a) => { fake.openedFolders.push(a.kind); },
   settings_doc_root: () => fake.settings.docRoot,
   settings_set_doc_root: (a) => { fake.settings.docRoot = a.path; },

@@ -425,6 +425,7 @@ test('settings: locations show the app folders and open them', async ({ page }) 
   await expect(locations).toContainText('/fake/config/notwik-dev');
   await expect(locations).toContainText('/fake/data/notwik-dev');
   await expect(locations).toContainText('/fake/cache/notwik-dev');
+  await expect(locations.getByTestId('location-source')).toContainText('Systémové složky');
   await locations.getByRole('button', { name: 'Otevřít: Data a logy' }).click();
   expect(await page.evaluate(() => window.fake!.openedFolders)).toEqual(['data']);
 });

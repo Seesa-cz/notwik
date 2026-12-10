@@ -82,7 +82,12 @@ export const en: Strings = {
   locations: 'Locations',
   locationNames: { config: 'Settings and themes', data: 'Data and logs', cache: 'Index cache' },
   openFolder: 'Open',
-  locationsHint: 'The environment variables NOTWIK_CONFIG_DIR and NOTWIK_DATA_DIR move them elsewhere.',
+  locationSources: {
+    argument: 'Chosen by the --config option.',
+    environment: 'Chosen by the NOTWIK_CONFIG_DIR environment variable.',
+    portable: 'Portable mode: the notwik-data folder next to the application.',
+    system: 'System folders. The --config option, the NOTWIK_CONFIG_DIR variable or a notwik-data folder next to the application move them elsewhere.',
+  },
   rebuildIndex: 'Rebuild index',
   rebuildIndexHint: 'Reads all notes again. The dialog closes without applying the other changes.',
   autosave: 'Autosave',

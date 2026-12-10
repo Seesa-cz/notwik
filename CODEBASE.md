@@ -161,7 +161,7 @@ notwik/
         └── src/
             ├── main.rs               # Binary entry
             ├── lib.rs                # Plugin and command registration; self-test commands
-            ├── paths.rs              # App folders config/data/cache (notwik, notwik-dev), env overrides, --paths, take-over from dev.notwik.app (D62)
+            ├── paths.rs              # App folders: --config, NOTWIK_CONFIG_DIR, notwik-data next to the exe, OS folders (D62, D63); --paths; take-over from dev.notwik.app
             ├── settings.rs           # Last DocRoot, default author, open tabs, autosave, navigation panel, tag order, theme, semantic and MCP switches in the app config dir
             ├── services.rs           # Child processes of the optional services (sidecar, MCP server): start/stop/restart from the settings, token, logs, status (D51)
             ├── themes.rs             # List, read and install theme files in the app config dir (themes/*.txt)
@@ -188,7 +188,8 @@ notwik/
 | `run.cmd` (Windows) | Same in the Windows clone `%LOCALAPPDATA%\notwik-win`: checks it exists, resets it to `origin/master` (stops when it holds own changes or commits), `npm ci` only if `node_modules` is missing or older than the lock file, rebuilds `dist/notwik-mcp.mjs` when core/mcp sources are newer, then `tauri dev` |
 | `npm run tauri -- build --debug --no-bundle` | Debug binary with embedded `dist/` (WSL: set `CARGO_TARGET_DIR` outside /mnt/c) |
 | `npm run import:obsidian -- <vault> <docRoot> <folder>... [--exclude=<folder>]...` | Convert vault folders to HTML notes: title/tags/author/status/created/updated → `<title>`/keywords/author/status/created/modified, other keys → `<meta name>`; wikilinks → relative anchors |
-| `notwik --paths` | Prints the config, data and cache folders of this build and exits (`NOTWIK_CONFIG_DIR`, `NOTWIK_DATA_DIR` override them) |
+| `notwik --paths` | Prints which rule chose the folders and the config, data and cache folders, then exits |
+| `notwik --config <dir>` | Uses `<dir>/config`, `<dir>/data`, `<dir>/cache`; first found wins: `--config`, `NOTWIK_CONFIG_DIR`, `notwik-data/` next to the executable (only if it exists), OS folders (D63) |
 | `NOTWIK_SELFTEST=<out.html> notwik <note.html>` | Self-test in native webview: editor round-trip + storage steps in `<out>.docroot-<ts>`; prints JSON, exit 0 = pass |
 
 ## Module Responsibilities
@@ -265,7 +266,7 @@ notwik/
 | `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open` |
 | `app/src/ui/EditorArea.svelte` | Editor frames in creation order (hidden ones stay mounted), divider and split, shared toolbar height and `:global(.tox-…)` CSS (D27); props `app`, `mount` |
 | `app/src/ui/Dialog.svelte` | Modal prompt (with an optional check of the value) and confirmation |
-| `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `TagSort`, `TabView`, `AppPaths`, `AppFolder` |
+| `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `TagSort`, `TabView`, `AppPaths`, `AppFolder`, `PathSource` |
 | `app/src-tauri/src/dropped.rs` | `read_dropped_image(uri)` — extension, content and size checked |
 | `app/src-tauri/src/index_cache.rs` | `index-<hash of DocRoot>.json` in the app cache dir |
 | `app/src/ui/SearchPanel.svelte` | Search, tag filter button (indexing progress bar while the index is built), results |
@@ -273,9 +274,9 @@ notwik/
 | `app/src-tauri/src/settings.rs` | `settings.json`: last DocRoot, default note author, open tabs per DocRoot, autosave, navigation panel, tag order, theme, semantic switch, MCP switch/port/write folder |
 | `app/src-tauri/src/services.rs` | `Services` state with one `Slot` per service; `apply()` after startup and every change of the settings or DocRoot; `stop_all()` on exit and before a restart; executables from the repository checkout (`NOTWIK_REPO`), token in `<app data>/semantic/token`, logs in `<app data>/logs/`, started pids in `<app data>/services.pids` (leftovers of a killed run are ended at the next start) |
 | `app/src-tauri/src/themes.rs` | `themes/<name>.txt` in the app config dir: list, read, install the built-in template, open the folder |
-| `app/src-tauri/src/paths.rs` | `paths()` → config `<config_dir>/notwik[-dev]`, data `<data_local_dir>/notwik[-dev]`, cache `<cache_dir>/notwik[-dev]` (Windows: `<data>/cache`); `NOTWIK_CONFIG_DIR` / `NOTWIK_DATA_DIR`; debug build copies settings.json and themes from `dev.notwik.app` once; `--paths` CLI |
+| `app/src-tauri/src/paths.rs` | `paths()` (chosen once) → `{source: argument|environment|portable|system, config, data, cache}`; rules 1–3 = one root with config/, data/, cache/; system = `<config_dir>/notwik[-dev]`, `<data_local_dir>/notwik[-dev]`, `<cache_dir>/notwik[-dev]` (Windows: `<data>/cache`); `webview_dir()` = `<data>/webview`; debug build on system folders copies settings.json and themes from `dev.notwik.app` once; `--paths`, bad `--config` exits 2 |
 | `app/src/editor/hugerte-setup.ts` | `createHugeRte(target, {height, paste, checklistLabel, links})`, `selectTextIn(editor, text)` |
-| `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note |
+| `app/src-tauri/src/lib.rs` | Self-test commands; with `NOTWIK_SELFTEST` the first CLI argument is the note; the main window (`create: false` in tauri.conf.json) is built in `setup` with the webview data folder |
 
 ## API / Interface
 
@@ -295,7 +296,7 @@ notwik/
 | Semantic and MCP services | `settings_semantic() -> {enabled}`, `settings_set_semantic(enabled)`, `settings_mcp() -> {enabled, port, writeDir}`, `settings_set_mcp(enabled, port, writeDir)` (start/stop the process), `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
-| Folder commands | `paths_info() -> {config, data, cache}`, `paths_open(kind: config|data|cache)` (creates and opens the folder; settings dialog section Locations) |
+| Folder commands | `paths_info() -> {source, config, data, cache}`, `paths_open(kind: config|data|cache)` (creates and opens the folder; settings dialog section Locations) |
 | Tauri commands | `load_note() -> {path, content, selftestOut} or null`, `read_note(path) -> string`, `write_note(path, content)` (self-test only: path must equal NOTWIK_SELFTEST), `selftest_finish(report, ok)` |
 | DocRoot commands | `doc_root_open(root, create) -> canonical root`, `doc_root_list() -> Entry[]`, `doc_root_read(path)`, `doc_root_write(path, content)`, `doc_root_write_binary(raw body, header x-path)`, `doc_root_mkdir(path)`, `doc_root_copy(from, to)`, `doc_root_rename(from, to)`, `doc_root_remove(path)`, `doc_root_watch()`, `doc_root_unwatch()`; event `doc-root-change {kind, paths}`; URL scheme `docroot://localhost/<encoded path>` (images only) |
 
