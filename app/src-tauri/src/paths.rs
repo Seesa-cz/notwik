@@ -179,15 +179,21 @@ pub fn migrate_legacy() {
 }
 
 /// On Windows a release build has no console; output for a console it was started from needs attaching to it.
+/// A redirected output (`notwik --paths > file`, a pipe) already has a handle and must stay where it goes.
 #[cfg(windows)]
 fn attach_console() {
   unsafe extern "system" {
     fn AttachConsole(process_id: u32) -> i32;
+    fn GetStdHandle(std_handle: u32) -> isize;
   }
   const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
-  // Fails harmlessly when there is no parent console or one is attached already.
+  const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
   unsafe {
-    AttachConsole(ATTACH_PARENT_PROCESS);
+    let handle = GetStdHandle(STD_OUTPUT_HANDLE);
+    if handle == 0 || handle == -1 {
+      // Fails harmlessly when there is no parent console.
+      AttachConsole(ATTACH_PARENT_PROCESS);
+    }
   }
 }
 

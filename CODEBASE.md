@@ -15,6 +15,7 @@ notwik/
 ├── run.cmd                           # Windows: reset the %LOCALAPPDATA%\notwik-win clone to origin, npm ci and MCP bundle build when needed, tauri dev
 ├── package.json                      # npm workspaces root (packages/core, app); typecheck/test/build/tauri/import:obsidian scripts
 ├── scripts/
+│   ├── build-release.mjs             # Release build: deb (Linux), NSIS installer + portable zip (Windows) with the MCP executable and install script (T131)
 │   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta, .mimir.yaml usage → .notwik-folder.txt)
 ├── packages/
 │   └── core/                         # @notwik/core — reusable TS module, no Tauri imports (D1)
@@ -185,6 +186,7 @@ notwik/
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot path containment, file ops) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
 | `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`, usage log in `$NOTWIK_USAGE_LOG`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
+| `npm run release` | `scripts/build-release.mjs`: SEA → `app/src-tauri/binaries/notwik-mcp-<triple>`, generated `--config` (version from the newest `vX.Y.Z` tag, externalBin, install script as resource, NSIS currentUser), `tauri build --bundles deb|nsis`; Windows also `notwik_<ver>_x64_portable.zip` (exe, notwik-mcp.exe, install script, `notwik-data/`); results in `release/` |
 | `npm run build:sea -w @notwik/mcp` | `packages/mcp/dist/notwik-mcp[.exe]`: the MCP server as one executable without Node (~160 MB); the app runs it when it lies next to the app's executable |
 | `packages/semantic/install/install-semantic.sh [source]` / `.ps1 [-Source]` | Installs uv, notwik-semantic (`uv tool install`) and the model; run from Settings → Semantic search → Install |
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
@@ -202,6 +204,7 @@ notwik/
 
 | Module | Responsibility |
 |--------|----------------|
+| `scripts/build-release.mjs` | `version()` from git tags, sidecar copy with target triple, release config, `tauri build`, portable zip via `Compress-Archive` |
 | `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox; `projects/<slug>/dev/{TASK,PROGRESS,DECISIONS}.md` → D55 form (states as text, no linkify/HTML, decision fields as paragraphs); wikilink paths resolve by tail (`projects/x/y` → `mimir-kb/projects/x/y`); `<folder>/.mimir.yaml` `usage` → `<folder>/.notwik-folder.txt` |
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
 | `packages/core/src/note-format.ts` | `NoteFormat` (`handles`, `read` → `NoteInfo`, `newDocument`), `htmlFormat`, `noteFormats`, `formatFor(path)`; used by `NoteIndex` and `createNote` |

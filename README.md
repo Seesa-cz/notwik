@@ -29,6 +29,39 @@ DocRoot/
 - Internal links: standard relative anchors, e.g. `<a href="Other%20note.html">Other note</a>`.
 - Scripts are never executed; content is sanitized on render.
 
+## Install
+
+Release builds are made with `npm run release` (see *Building a release*).
+
+| System | File | Install | Uninstall |
+|--------|------|---------|-----------|
+| Linux (Debian/Ubuntu) | `notwik_<version>_amd64.deb` | `sudo apt install ./notwik_<version>_amd64.deb` | `sudo apt remove notwik` |
+| Windows | `notwik_<version>_x64-setup.exe` | run it; installs for the current user only, no admin rights | *Settings → Apps → notwik* |
+| Windows, portable | `notwik_<version>_x64_portable.zip` | unpack anywhere and run `notwik.exe` | delete the folder |
+
+The MCP server (`notwik-mcp`) comes with the app and needs no Node. Semantic search is optional: *Settings → Semantic search → Install semantic search…* downloads uv, the `notwik-semantic` service and its model (about 120 MB).
+
+### Where notwik keeps its files
+
+The first rule that applies chooses one location; nothing is merged:
+
+1. `notwik --config <folder>`
+2. the environment variable `NOTWIK_CONFIG_DIR=<folder>`
+3. a folder `notwik-data` next to the notwik executable (portable mode; the portable zip contains it)
+4. the system folders:
+
+| | Linux | Windows |
+|---|---|---|
+| settings, themes | `~/.config/notwik` | `%APPDATA%\notwik` |
+| logs, service token, webview data | `~/.local/share/notwik` | `%LOCALAPPDATA%\notwik` |
+| note index cache | `~/.cache/notwik` | `%LOCALAPPDATA%\notwik\cache` |
+
+Rules 1–3 use `<folder>/config`, `<folder>/data` and `<folder>/cache`. A development build uses `notwik-dev` instead of `notwik`. `notwik --paths` prints the chosen folders; *Settings → Locations* shows them too. The notes themselves stay in the DocRoot folder you choose in the app.
+
+### Building a release
+
+On Linux `npm run release` builds the `.deb`; on Windows it builds the installer and the portable zip. The results go to `release/`. The version comes from the newest `vX.Y.Z` git tag. A release installs the semantic service of its own tag from GitHub, so push the tag before you share the build. On WSL, set `CARGO_TARGET_DIR` to a folder outside `/mnt/c`.
+
 ## Setup / usage
 
 Requires Node 26 and Rust; on Linux also the Tauri system packages (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`).
