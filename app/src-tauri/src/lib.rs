@@ -1,5 +1,6 @@
 // Tauri setup and self-test commands (load the note given on the command line, read/write files, finish).
 mod dropped;
+mod paths;
 mod index_cache;
 mod services;
 mod settings;
@@ -68,6 +69,10 @@ fn app_restart(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  if paths::handle_cli() {
+    return;
+  }
+  paths::migrate_legacy();
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
@@ -116,6 +121,8 @@ pub fn run() {
       themes::theme_read,
       themes::theme_install,
       themes::themes_dir_open,
+      paths::paths_info,
+      paths::paths_open,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,

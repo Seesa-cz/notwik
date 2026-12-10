@@ -8,7 +8,7 @@ import { lockScroll } from './editor/scroll-lock';
 import { errorText, type Language } from './i18n';
 import type { LocalFsStorage } from './storage/local-fs';
 import type { Tab } from './tab';
-import type { Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus, TabView } from './ui/types';
+import type { AppPaths, Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus, TabView } from './ui/types';
 import { BUILT_IN_THEME, type ThemeState } from './theme-files';
 
 export class AppState {
@@ -59,6 +59,8 @@ export class AppState {
   mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '' });
   /** Where the MCP usage log goes when the settings give no path. */
   usageLogDefault = $state('');
+  /** Where the app keeps its files; null until read. */
+  paths = $state.raw<AppPaths | null>(null);
   services = $state.raw<ServicesStatus>({ semantic: { state: 'off', detail: '' }, mcp: { state: 'off', detail: '' } });
   /** The language saved in the settings; the shown one (`language` in i18n) changes after a restart. */
   storedLanguage = $state<Language>('cs');

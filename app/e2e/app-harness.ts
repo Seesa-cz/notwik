@@ -33,6 +33,8 @@ export interface Fake {
   themes: Map<string, string>;
   /** Every invoked command, in order. */
   calls: string[];
+  /** App folders opened from the settings (paths_open), in order. */
+  openedFolders: string[];
   /** Changes a file as another program would and sends the watcher event. */
   /** Why a service the app started is not running (set by a test). */
   serviceProblems: { semantic?: string; mcp?: string };
@@ -61,6 +63,7 @@ const fake: Fake = {
   dirs,
   trashed: [],
   calls: [],
+  openedFolders: [],
   writeDelayMs: 0,
   serviceProblems: {},
   themes,
@@ -153,6 +156,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   // Like the real command, an existing file is kept.
   theme_install: (a) => { if (!themes.has(a.name)) themes.set(a.name, a.text); },
   themes_dir_open: () => null,
+  paths_info: () => ({ config: '/fake/config/notwik-dev', data: '/fake/data/notwik-dev', cache: '/fake/cache/notwik-dev' }),
+  paths_open: (a) => { fake.openedFolders.push(a.kind); },
   settings_doc_root: () => fake.settings.docRoot,
   settings_set_doc_root: (a) => { fake.settings.docRoot = a.path; },
   settings_tabs: () => fake.settings.tabs,

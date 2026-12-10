@@ -417,6 +417,18 @@ test('semantic search: a service the app could not start shows the reason', asyn
   await expect(dialog(page).getByTestId('semantic-status')).toContainText('run `uv sync`');
 });
 
+test('settings: locations show the app folders and open them', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  const locations = dialog(page).getByTestId('locations');
+  await expect(locations).toContainText('/fake/config/notwik-dev');
+  await expect(locations).toContainText('/fake/data/notwik-dev');
+  await expect(locations).toContainText('/fake/cache/notwik-dev');
+  await locations.getByRole('button', { name: 'Otevřít: Data a logy' }).click();
+  expect(await page.evaluate(() => window.fake!.openedFolders)).toEqual(['data']);
+});
+
 test('MCP server: off by default; the settings turn it on with a port and a write folder', async ({ page }) => {
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();

@@ -1,12 +1,12 @@
 // Theme files: `themes/<name>.txt` in the app config folder. The app only lists, reads and installs them; parsing is done in the UI.
 use std::{fs, path::PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
 const EXTENSION: &str = ".txt";
 
-fn dir(app: &AppHandle) -> Result<PathBuf, String> {
-  Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("themes"))
+fn dir(_app: &AppHandle) -> Result<PathBuf, String> {
+  Ok(crate::paths::paths()?.config.join("themes"))
 }
 
 /// A theme name is a plain file name stem: no separators, no leading dot, no characters Windows forbids.

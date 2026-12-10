@@ -17,6 +17,9 @@ export interface McpSettings { enabled: boolean; port: number; writeDir: string;
 /** A background service the app runs; `detail` says why a service failed. */
 export interface ServiceState { state: 'off' | 'running' | 'failed'; detail: string }
 export interface ServicesStatus { semantic: ServiceState; mcp: ServiceState }
+/** The folders of the app (D62): settings and themes, logs and token, index cache. */
+export interface AppPaths { config: string; data: string; cache: string }
+export type AppFolder = keyof AppPaths;
 export type SemanticStatus = 'off' | 'connecting' | 'indexing' | 'ready' | 'unreachable';
 
 export type TagSort = 'name' | 'count';

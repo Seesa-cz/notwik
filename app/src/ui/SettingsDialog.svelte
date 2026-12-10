@@ -1,10 +1,10 @@
 <!-- Application settings, one group per area; changes apply with Apply, actions (index rebuild) run at once. -->
 <script lang="ts">
-  import type { Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
+  import type { AppFolder, AppPaths, Autosave, McpSettings, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
 
-  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex }: {
+  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
@@ -21,7 +21,12 @@
     openThemesFolder: () => void;
     /** Closes the dialog and rebuilds the note index; null without an open DocRoot. */
     rebuildIndex: (() => void) | null;
+    /** The app folders (D62); null while not read. */
+    paths: AppPaths | null;
+    openFolder: (kind: AppFolder) => void;
   } = $props();
+
+  const FOLDERS: AppFolder[] = ['config', 'data', 'cache'];
 
   // The dialog is recreated on every opening, so the initial values are enough.
   // svelte-ignore state_referenced_locally
@@ -110,6 +115,19 @@
       <legend>{t.noteIndex}</legend>
       <button type="button" title={t.rebuildIndexHint} disabled={!rebuildIndex} onclick={() => rebuildIndex?.()}>{t.rebuildIndex}</button>
     </fieldset>
+    {#if paths}
+      <fieldset data-testid="locations">
+        <legend>{t.locations}</legend>
+        {#each FOLDERS as kind (kind)}
+          <span class="location">
+            <span class="name">{t.locationNames[kind]}</span>
+            <code title={paths[kind]}>{paths[kind]}</code>
+            <button type="button" aria-label={`${t.openFolder}: ${t.locationNames[kind]}`} onclick={() => openFolder(kind)}>{t.openFolder}</button>
+          </span>
+        {/each}
+        <small>{t.locationsHint}</small>
+      </fieldset>
+    {/if}
     <div>
       <button type="button" onclick={cancel}>{t.cancel}</button>
       <button type="submit">{t.apply}</button>
@@ -128,6 +146,8 @@
   fieldset label { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
   fieldset label:has(input[type='checkbox']) { flex-direction: row; gap: 6px; }
   small.bad { color: var(--nw-error); }
+  .location { display: grid; grid-template-columns: 9em minmax(0, 1fr) auto; align-items: center; gap: 8px; align-self: stretch; }
+  .location code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; font-size: 12px; }
   .warnings { margin: 0; padding-left: 18px; color: var(--nw-error); font-size: 13px; max-height: 110px; overflow: auto; }
   div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

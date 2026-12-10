@@ -1,6 +1,6 @@
 // Search index cache in the OS app cache folder, one file per DocRoot. The content is opaque to Rust.
 use std::{fs, path::PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// FNV-1a: stable across builds, unlike the standard hasher.
 fn file_name(doc_root: &str) -> String {
@@ -8,8 +8,8 @@ fn file_name(doc_root: &str) -> String {
   format!("index-{hash:016x}.json")
 }
 
-fn file(app: &AppHandle, doc_root: &str) -> Result<PathBuf, String> {
-  Ok(app.path().app_cache_dir().map_err(|e| e.to_string())?.join(file_name(doc_root)))
+fn file(_app: &AppHandle, doc_root: &str) -> Result<PathBuf, String> {
+  Ok(crate::paths::paths()?.cache.join(file_name(doc_root)))
 }
 
 #[tauri::command]

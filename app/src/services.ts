@@ -1,10 +1,13 @@
 // The optional background services the app runs (D51): the MCP server's settings and the state of both services.
 import { invoke } from '@tauri-apps/api/core';
 import type { AppState } from './app-state.svelte';
-import type { McpSettings, ServicesStatus } from './ui/types';
+import type { AppFolder, AppPaths, McpSettings, ServicesStatus } from './ui/types';
 
 /** A started process can fail a moment later (a taken port), so the state is read again after a change. */
 const REFRESH_AFTER_MS = [800, 3000];
+
+/** Opens one of the app folders in the file manager (settings dialog, D62). */
+export const openAppFolder = (kind: AppFolder) => invoke<void>('paths_open', { kind });
 
 export class ServiceControl {
   constructor(private readonly app: AppState) {}
@@ -13,6 +16,7 @@ export class ServiceControl {
   load = async () => {
     this.app.mcp = await invoke<McpSettings>('settings_mcp');
     this.app.usageLogDefault = await invoke<string>('mcp_usage_log_default');
+    this.app.paths = await invoke<AppPaths>('paths_info');
     await this.refresh();
   };
 

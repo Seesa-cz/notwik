@@ -23,7 +23,7 @@
   import { Queue } from './queue';
   import { Saving } from './saving';
   import { Semantic } from './semantic';
-  import { ServiceControl } from './services';
+  import { ServiceControl, openAppFolder } from './services';
   import { Tabs } from './tabs';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
@@ -238,6 +238,7 @@
 {#if dialogs.settingsOpen}
   <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
+    paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}

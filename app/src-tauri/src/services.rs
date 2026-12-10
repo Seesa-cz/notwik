@@ -72,8 +72,8 @@ fn mcp_bundle(repo: &Path) -> PathBuf {
   repo.join("packages/mcp/dist/notwik-mcp.mjs")
 }
 
-fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-  Ok(app.path().app_data_dir().map_err(|e| e.to_string())?)
+fn data_dir(_app: &AppHandle) -> Result<PathBuf, String> {
+  Ok(crate::paths::paths()?.data)
 }
 
 fn token_file(app: &AppHandle) -> Result<PathBuf, String> {

@@ -1,6 +1,6 @@
 // App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel, tag order and theme.
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct Settings {
@@ -130,8 +130,8 @@ pub struct Tabs {
   side: Option<String>,
 }
 
-fn file(app: &AppHandle) -> Result<PathBuf, String> {
-  Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("settings.json"))
+fn file(_app: &AppHandle) -> Result<PathBuf, String> {
+  Ok(crate::paths::paths()?.config.join("settings.json"))
 }
 
 fn load(app: &AppHandle) -> Result<Settings, String> {
