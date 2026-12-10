@@ -10,7 +10,6 @@ if not exist "%CLONE%\.git" (
 cd /d "%CLONE%" || goto :fail
 set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
 
-for /f %%h in ('git rev-parse HEAD') do set "BEFORE=%%h"
 git fetch -q origin || goto :fail
 rem The clone only mirrors origin. Changes made here reach origin rebased (new hashes), so a plain pull would see diverging
 rem branches. The clone is reset to origin/master unless it holds work origin does not have.
@@ -28,10 +27,13 @@ git cherry origin/master HEAD | findstr /b "+" >nul && (
 )
 git reset -q --hard origin/master || goto :fail
 
-rem Reinstall packages only when they are missing or the lock file changed.
-if not exist node_modules set NEED_CI=1
-git diff --quiet %BEFORE% HEAD -- package-lock.json || set NEED_CI=1
+rem Reinstall packages only when they are missing or the lock file is newer than the install.
+powershell -NoProfile -NonInteractive -Command "if (-not (Test-Path node_modules\.package-lock.json) -or (Get-Item package-lock.json).LastWriteTime -gt (Get-Item node_modules\.package-lock.json).LastWriteTime) { exit 1 }" || set NEED_CI=1
 if defined NEED_CI call npm ci || goto :fail
+
+rem The MCP server the app runs is this bundle; it is rebuilt only when a source of core or mcp is newer than it.
+powershell -NoProfile -NonInteractive -Command "$b = 'packages\mcp\dist\notwik-mcp.mjs'; if (-not (Test-Path $b)) { exit 1 }; $t = (Get-Item $b).LastWriteTime; if (Get-ChildItem packages\core\src, packages\mcp\src -Recurse -File | Where-Object { $_.LastWriteTime -gt $t } | Select-Object -First 1) { exit 1 }" || set NEED_BUILD=1
+if defined NEED_BUILD call npm run build -w @notwik/mcp || goto :fail
 
 call npm run tauri -- dev
 exit /b
