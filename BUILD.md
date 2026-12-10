@@ -1,0 +1,136 @@
+# Building notwik
+
+How to build notwik from source: the app binary for Linux and Windows, the `.deb` package, the NSIS installer and the portable zip. For running the app during development see `README.md`; for the code layout see `CODEBASE.md`.
+
+Each platform is built on that platform: the Linux files on Linux, the Windows files on Windows. There is no cross-compilation.
+
+## What gets built
+
+| Output | Platform | Command | Contents |
+|--------|----------|---------|----------|
+| `notwik` / `notwik.exe` | Linux / Windows | `npm run tauri -- build --no-bundle` | The app with its frontend embedded |
+| `notwik-mcp` / `notwik-mcp.exe` | Linux / Windows | `npm run build:sea -w @notwik/mcp` | The MCP server as one executable (Node runtime included, no Node needed to run it) |
+| `notwik_<version>_amd64.deb` | Linux | `npm run release` | `/usr/bin/notwik`, `/usr/bin/notwik-mcp`, `/usr/lib/notwik/install-semantic.sh`, icons, desktop entry |
+| `notwik_<version>_x64-setup.exe` | Windows | `npm run release` | NSIS installer for the current user (no admin rights): `notwik.exe`, `notwik-mcp.exe`, `install-semantic.ps1` |
+| `notwik_<version>_x64_portable.zip` | Windows | `npm run release` | `notwik/` with `notwik.exe`, `notwik-mcp.exe`, `install-semantic.ps1` and an empty `notwik-data/` (portable mode) |
+
+The semantic search service is not built into any of these. The app installs it on request (*Settings → Semantic search → Install semantic search…*).
+
+## Prerequisites
+
+### Both platforms
+
+- **Git**
+- **Node.js 26** (`.nvmrc`; with nvm: `nvm install && nvm use`)
+- **Rust 1.90 or newer**, stable toolchain, installed with [rustup](https://rustup.rs)
+- An internet connection for the first build (npm packages, Rust crates; on Windows also the NSIS tools Tauri downloads)
+
+### Linux (Debian / Ubuntu)
+
+```bash
+sudo apt install build-essential curl wget file libssl-dev libxdo-dev \
+  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+```
+
+### Windows
+
+- **Microsoft C++ Build Tools** (Visual Studio Build Tools, workload *Desktop development with C++*), as the Rust `x86_64-pc-windows-msvc` toolchain needs.
+- **WebView2 Runtime**: part of Windows 11 and current Windows 10. The NSIS installer checks for it and installs it when it is missing.
+- **NSIS** does not need to be installed: Tauri downloads it on the first installer build.
+
+## Get the source
+
+```bash
+git clone https://github.com/Seesa-cz/notwik.git
+cd notwik
+nvm use          # Node 26
+npm ci           # exact versions from package-lock.json
+```
+
+Run `npm ci` again whenever `package-lock.json` changes. A missing tool such as `'esbuild' is not recognized` means stale `node_modules`.
+
+## Build the binaries
+
+### App binary
+
+```bash
+npm run tauri -- build --no-bundle            # release: target/release/notwik[.exe]
+npm run tauri -- build --debug --no-bundle    # debug:   target/debug/notwik[.exe]
+```
+
+The paths are relative to `app/src-tauri/`, or to `$CARGO_TARGET_DIR` when it is set. Vite builds the frontend first and the frontend is embedded in the binary, so the binary starts no dev server and opens no port. A debug build keeps its settings in `notwik-dev` folders, a release build in `notwik` folders.
+
+### MCP server
+
+```bash
+npm run build:sea -w @notwik/mcp              # packages/mcp/dist/notwik-mcp[.exe]
+```
+
+This builds a copy of the running `node` with the server bundled inside: about 160 MB on Linux and 110 MB on Windows. The app uses it when the file lies next to the app executable. Without it, a development checkout runs `node packages/mcp/dist/notwik-mcp.mjs`, built with `npm run build -w @notwik/mcp`.
+
+## Build the installers
+
+```bash
+npm run release
+```
+
+`scripts/build-release.mjs` runs these steps:
+
+1. Builds `notwik-mcp[.exe]` and copies it to `app/src-tauri/binaries/notwik-mcp-<target triple>[.exe]`, where Tauri expects a bundled executable.
+2. Writes a packaging config for this build only: version, the bundled executable, the install script as a resource, NSIS per-user mode. `tauri.conf.json` keeps bundling off, so an ordinary `cargo build` never needs the MCP executable.
+3. Runs `tauri build --bundles deb` on Linux or `--bundles nsis` on Windows.
+4. On Windows, also packs the portable zip.
+5. Copies the results to `release/`, which git ignores.
+
+Build times on a current machine: about 6 minutes on Linux and 9 minutes on Windows for a full build.
+
+### Version
+
+The version is the newest git tag `vX.Y.Z` without the `v`. The script warns when HEAD is not that tag. Without any tag it falls back to `version` in `app/src-tauri/tauri.conf.json`.
+
+```bash
+git tag v0.2.0
+npm run release
+git push origin v0.2.0     # before you hand the build out, see below
+```
+
+A release build installs the semantic search service from the GitHub archive of **its own tag**. If the tag is not on GitHub, it falls back to `master`. Push the tag so that the installed app and the service match.
+
+## WSL and a shared Windows drive
+
+- **Linux build inside WSL:** keep the Rust output off `/mnt/c`, because it is slow and fails on file locks:
+  ```bash
+  CARGO_TARGET_DIR=$HOME/.cache/notwik-target npm run release
+  ```
+- **Windows build:** use a separate Windows checkout, not the WSL one. `node_modules` and `target/` contain platform-specific binaries and must not be shared. This repository's `run.cmd` uses such a clone in `%LOCALAPPDATA%\notwik-win`, which pulls from the WSL checkout. Commit first, then run `npm ci` and `npm run release` in the clone from a Windows terminal.
+
+## Check the result
+
+```bash
+# Linux: package metadata and contents, without installing
+dpkg-deb -I release/notwik_<version>_amd64.deb
+dpkg-deb -c release/notwik_<version>_amd64.deb
+
+# Any binary: which settings folders it would use, then exit
+notwik --paths
+```
+
+| | Install | Uninstall |
+|---|---|---|
+| `.deb` | `sudo apt install ./release/notwik_<version>_amd64.deb` | `sudo apt remove notwik` |
+| NSIS | run `notwik_<version>_x64-setup.exe` | *Settings → Apps → notwik* |
+| Portable zip | unpack anywhere, run `notwik\notwik.exe` | delete the folder |
+
+Uninstalling leaves the settings folders in place. `notwik --paths` shows them before you remove the app.
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---------|-------------|
+| `'esbuild' is not recognized` / `Cannot find module` | Stale `node_modules`: run `npm ci` |
+| `jsdom changed: the xhr-sync-worker lookup was not found` | A jsdom upgrade changed the line `packages/mcp/build-sea.mjs` replaces; adapt the plugin there |
+| `webkit2gtk-4.1` not found while compiling on Linux | Install the Linux prerequisites above |
+| `link.exe` not found on Windows | Install the C++ Build Tools above |
+| Windows build fails with `EBUSY` / locked files | The build runs on a WSL-shared folder; use a Windows-local clone |
+| Installed app: *Install semantic search* fails on the download | The tag is not on GitHub and `master` has no compatible service; push the tag |
+| Windows SmartScreen warns when the installer or `notwik.exe` is started | The files are not code-signed; choose *More info → Run anyway* |

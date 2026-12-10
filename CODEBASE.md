@@ -4,7 +4,8 @@
 
 ```
 notwik/
-├── README.md                         # Project goals, note format, install, config locations, release build
+├── README.md                         # Project goals, note format, install, config locations, dev setup
+├── BUILD.md                          # Building from source: binaries, MCP executable, deb / NSIS / portable zip, WSL notes
 ├── CODEBASE.md                       # This map
 ├── .gitignore                        # Ignore rules (dev history files, node_modules, dist/, Tauri build, binaries/, release/, test output)
 ├── docs/

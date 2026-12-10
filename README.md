@@ -31,7 +31,7 @@ DocRoot/
 
 ## Install
 
-Release builds are made with `npm run release` (see *Building a release*).
+Release builds are made with `npm run release`; see `BUILD.md` for building from source.
 
 | System | File | Install | Uninstall |
 |--------|------|---------|-----------|
@@ -58,13 +58,9 @@ The first rule that applies chooses one location; nothing is merged:
 
 Rules 1–3 use `<folder>/config`, `<folder>/data` and `<folder>/cache`. A development build uses `notwik-dev` instead of `notwik`. `notwik --paths` prints the chosen folders; *Settings → Locations* shows them too. The notes themselves stay in the DocRoot folder you choose in the app.
 
-### Building a release
-
-On Linux `npm run release` builds the `.deb`; on Windows it builds the installer and the portable zip. The results go to `release/`. The version comes from the newest `vX.Y.Z` git tag. A release installs the semantic service of its own tag from GitHub, so push the tag before you share the build. On WSL, set `CARGO_TARGET_DIR` to a folder outside `/mnt/c`.
-
 ## Setup / usage
 
-Requires Node 26 and Rust; on Linux also the Tauri system packages (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`).
+Requires Node 26 and Rust; on Linux also the Tauri system packages (see *Prerequisites* in `BUILD.md`).
 
 ```bash
 nvm use
