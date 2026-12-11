@@ -25,8 +25,8 @@ export class Menus {
     const by = containingFolder(path, list);
     const inherited = by !== null && by.toLowerCase() !== path.toLowerCase();
     return {
-      label: t.semanticExcludeFolder,
-      checked: by !== null,
+      // The text shows the state of the folder (no check mark); a click switches it.
+      label: by === null ? t.semanticFolderOn : t.semanticFolderOff,
       disabled: inherited,
       title: inherited ? t.semanticExcludedBy(by) : undefined,
       run: () => void this.fileOps.setSemanticSearch([path], by !== null),
