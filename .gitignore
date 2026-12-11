@@ -12,6 +12,7 @@ CLAUDE.md
 # Node / frontend
 node_modules/
 dist/
+dist-web/
 .vite/
 *.log
 

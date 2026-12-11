@@ -1,4 +1,4 @@
-"""Command line: `notwik-semantic serve --data <dir> [--port 7731] [--model <fastembed model>]`,
+"""Command line: `notwik-semantic serve --data <dir> [--port 7731] [--host 127.0.0.1] [--model <fastembed model>]`,
 `notwik-semantic download [--model <fastembed model>]` (fetches the model ahead, used by the install script)."""
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ def main() -> None:
     serve = sub.add_parser("serve", help="run the HTTP service on 127.0.0.1")
     serve.add_argument("--data", required=True, type=Path, help="index folder, outside the DocRoot")
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    serve.add_argument("--host", default="127.0.0.1", help="address to listen on; 0.0.0.0 only inside a container network (web version)")
     serve.add_argument("--model", default=DEFAULT_MODEL)
     download = sub.add_parser("download", help="fetch the embedding model into the cache and exit")
     download.add_argument("--model", default=DEFAULT_MODEL)
@@ -53,8 +54,8 @@ def main() -> None:
     service = Service(VectorStore(args.data, args.model))
     ready = threading.Event()
     threading.Thread(target=warm_up, args=(service, ready), daemon=True).start()
-    print(f"notwik-semantic on http://127.0.0.1:{args.port}  token file: {args.data / 'token'}", flush=True)
-    uvicorn.run(create_app(service, token, args.model, ready.is_set), host="127.0.0.1", port=args.port, log_level="warning")
+    print(f"notwik-semantic on http://{args.host}:{args.port}  token file: {args.data / 'token'}", flush=True)
+    uvicorn.run(create_app(service, token, args.model, ready.is_set), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

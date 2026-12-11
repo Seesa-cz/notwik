@@ -87,3 +87,13 @@ npm run tauri -- dev
 ```
 
 In the app, choose a DocRoot folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. See `CODEBASE.md` for build and test commands.
+
+## Web version
+
+The same app runs in the browser for a team (T126): one shared DocRoot on a server, sign-in through a reverse-proxy login portal (netdock-portal, RADIUS/ISE; user name and role in the `Remote-User` / `Remote-Groups` headers), settings per user. The header shows the user; its menu creates and deletes **access tokens** for the MCP server at `https://<host>/mcp` (`Authorization: Bearer <token>`, validity 30/90/365 days or none; a token is shown once). Deleted notes go to `.notwik-trash/` in the DocRoot. Semantic search runs as a second container.
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d --build   # no published port: the portal joins the network notwik_default
+```
+
+The portal side is `nginx/conf.d/notwik.conf` in netdock-portal (`/mcp` without portal login, `/api/events` unbuffered) plus `notwik` in its `PORTAL_SERVICES`. Locally without the portal: build with `npm run build:web -w @notwik/app && npm run build -w @notwik/web`, then `NOTWIK_DOCROOT=<dir> NOTWIK_DATA=<dir> NOTWIK_DEV_USER=<name> node packages/web/dist/notwik-web.mjs` (port 8080). The server must never be reachable other than through the portal: it trusts `Remote-User`.

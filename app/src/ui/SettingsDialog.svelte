@@ -4,6 +4,7 @@
   import type { AppFolder, AppPaths, Autosave, McpSettings, SemanticInstallStatus, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
+  import { WEB } from '../platform';
 
   let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder }: {
     autosave: Autosave;
@@ -95,7 +96,8 @@
     { id: 'language', name: t.language },
     { id: 'appearance', name: t.appearance },
     { id: 'semantic', name: t.semanticSearch },
-    { id: 'mcp', name: t.mcpServer },
+    // The web version has MCP always on; its access tokens are in the user menu of the header.
+    ...(WEB ? [] : [{ id: 'mcp', name: t.mcpServer }]),
     { id: 'index', name: t.noteIndex },
     ...(paths ? [{ id: 'locations', name: t.locations }] : []),
   ]);
@@ -159,7 +161,7 @@
         </select>
       </label>
       <span class="row">
-        <button type="button" title={t.openThemesFolderHint} onclick={openThemesFolder}>{t.openThemesFolder}</button>
+        {#if !WEB}<button type="button" title={t.openThemesFolderHint} onclick={openThemesFolder}>{t.openThemesFolder}</button>{/if}
         <button type="button" title={t.reloadThemesHint} onclick={reloadThemes}>{t.reloadThemes}</button>
       </span>
       {#if theme.warnings.length}
@@ -168,11 +170,14 @@
     </fieldset>
     <fieldset data-section="semantic">
       <legend>{t.semanticSearch}</legend>
-      <label><input type="checkbox" bind:checked={semanticOn} /> {t.semanticEnabled}</label>
+      <!-- In the web version the server runs the service; only its state is shown. -->
+      {#if !WEB}<label><input type="checkbox" bind:checked={semanticOn} /> {t.semanticEnabled}</label>{/if}
       <small class:bad={semanticOn && (services.semantic.state === 'failed' || semanticStatus === 'unreachable')} data-testid="semantic-status">{semanticText}</small>
-      <label>{t.semanticExecutable} <input type="text" placeholder={t.semanticExecutableAuto} bind:value={semanticExe} /></label>
-      <button type="button" title={t.semanticInstallHint} disabled={semanticInstall.state === 'running'} onclick={installSemantic}>{t.semanticInstall}</button>
-      {#if installText}<small class:bad={semanticInstall.state === 'failed'} data-testid="semantic-install">{installText}</small>{/if}
+      {#if !WEB}
+        <label>{t.semanticExecutable} <input type="text" placeholder={t.semanticExecutableAuto} bind:value={semanticExe} /></label>
+        <button type="button" title={t.semanticInstallHint} disabled={semanticInstall.state === 'running'} onclick={installSemantic}>{t.semanticInstall}</button>
+        {#if installText}<small class:bad={semanticInstall.state === 'failed'} data-testid="semantic-install">{installText}</small>{/if}
+      {/if}
       {#if semanticExclude}
         <div class="excluded" role="group" aria-label={t.semanticExcluded} data-testid="semantic-excluded">
           <span>{t.semanticExcluded}</span>
@@ -189,6 +194,7 @@
         </div>
       {/if}
     </fieldset>
+    {#if !WEB}
     <fieldset data-section="mcp">
       <legend>{t.mcpServer}</legend>
       <label><input type="checkbox" bind:checked={mcpOn} /> {t.mcpEnabled}</label>
@@ -199,6 +205,7 @@
       <label>{t.mcpUsageLogPath} <input type="text" disabled={!mcpOn || !usageLog} placeholder={usageLogDefault} bind:value={usageLogPath} /></label>
       <small class:bad={mcpOn && services.mcp.state === 'failed'} data-testid="mcp-status">{mcpText}</small>
     </fieldset>
+    {/if}
     <fieldset data-section="index">
       <legend>{t.noteIndex}</legend>
       <button type="button" title={t.rebuildIndexHint} disabled={!rebuildIndex} onclick={() => rebuildIndex?.()}>{t.rebuildIndex}</button>

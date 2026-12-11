@@ -1,0 +1,36 @@
+# notwik web version on netdock (T126): reachable only through netdock-portal, which joins the network notwik_default
+# and sets Remote-User / Remote-Groups (nginx/conf.d/notwik.conf there). No port is published on the host.
+#   docker compose -f deploy/docker-compose.yml up -d --build
+name: notwik
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    environment:
+      NOTWIK_SEMANTIC_URL: http://semantic:7731
+      NOTWIK_SEMANTIC_TOKEN_FILE: /data/semantic/token
+    volumes:
+      - docroot:/data/docroot
+      - appdata:/data/app
+      - semantic:/data/semantic:ro
+    networks:
+      default:
+        aliases: [notwik-web]
+    depends_on:
+      - semantic
+    restart: unless-stopped
+
+  semantic:
+    build:
+      context: ..
+      dockerfile: deploy/semantic.Dockerfile
+    volumes:
+      - semantic:/data/semantic
+    restart: unless-stopped
+
+volumes:
+  docroot:
+  appdata:
+  semantic:

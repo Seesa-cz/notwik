@@ -1,0 +1,138 @@
+import '@notwik/mcp/dom';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { NodeStorage } from '@notwik/mcp/node-storage';
+import { NotwikTools } from '@notwik/mcp/tools';
+import { createWebServer } from '../src/app';
+import { TokenStore } from '../src/tokens';
+import { UserSettingsStore, userFileName } from '../src/user-settings';
+
+let dir: string;
+let server: Server;
+let base: string;
+let tokens: TokenStore;
+
+const NOTE = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Alpha</title></head><body><p>apples</p></body></html>';
+const asUser = (user: string, init: RequestInit = {}) => ({ ...init, headers: { 'remote-user': user, 'remote-groups': 'class-admin', 'x-requested-with': 'notwik', ...(init.headers ?? {}) } });
+const invoke = (user: string, cmd: string, args: unknown = {}) =>
+  fetch(`${base}/api/invoke/${cmd}`, asUser(user, { method: 'POST', body: JSON.stringify(args), headers: { 'content-type': 'application/json' } }));
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'notwik-web-'));
+  const root = join(dir, 'docroot');
+  await mkdir(join(root, 'a.assets'), { recursive: true });
+  await writeFile(join(root, 'a.html'), NOTE);
+  await writeFile(join(root, 'a.assets', 'p.png'), Buffer.from([137, 80, 78, 71]));
+  await mkdir(join(dir, 'app', 'assets'), { recursive: true });
+  await writeFile(join(dir, 'app', 'web.html'), '<html>app</html>');
+  const storage = new NodeStorage(root);
+  tokens = new TokenStore(join(dir, 'data', 'tokens.json'));
+  server = createWebServer({
+    storage, docRootDir: root, tools: new NotwikTools(storage), tokens, appDir: join(dir, 'app'), semantic: null,
+    settings: new UserSettingsStore(join(dir, 'data', 'users')), themesDir: join(dir, 'data', 'themes'), indexFile: join(dir, 'data', 'cache', 'index.json'),
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterEach(async () => {
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('web server', () => {
+  it('needs the portal identity except on /health and /mcp', async () => {
+    expect((await fetch(`${base}/health`)).status).toBe(200);
+    expect((await fetch(`${base}/api/me`)).status).toBe(401);
+    expect(await (await fetch(`${base}/api/me`, asUser('pavel'))).json()).toEqual({ user: 'pavel', role: 'class-admin' });
+    expect((await fetch(`${base}/mcp`, { method: 'POST' })).status).toBe(401);
+  });
+
+  it('serves the app, falls back to its page and never leaves its folder', async () => {
+    expect(await (await fetch(`${base}/`, asUser('u'))).text()).toBe('<html>app</html>');
+    expect(await (await fetch(`${base}/some/route`, asUser('u'))).text()).toBe('<html>app</html>');
+    expect(await (await fetch(`${base}/docroot/a.assets/p.png`, asUser('u'))).arrayBuffer()).toHaveProperty('byteLength', 4);
+    expect((await fetch(`${base}/docroot/..%2Fdata%2Ftokens.json`, asUser('u'))).status).toBe(404);
+  });
+
+  it('runs the app commands over the shared DocRoot with per-user settings', async () => {
+    expect(await (await invoke('u', 'doc_root_read', { path: 'a.html' })).text()).toContain('apples');
+    expect((await invoke('u', 'doc_root_write', { path: 'b.html', content: NOTE })).status).toBe(200);
+    expect(await readFile(join(dir, 'docroot', 'b.html'), 'utf8')).toBe(NOTE);
+    expect((await invoke('u', 'doc_root_read', { path: '../x' })).status).toBe(400);
+    expect((await invoke('u', 'no_such_command')).status).toBe(400);
+    // Settings belong to their user; the author defaults to the user name.
+    await invoke('anna', 'settings_set_language', { language: 'en' });
+    expect(await (await invoke('anna', 'settings_language')).json()).toBe('en');
+    expect(await (await invoke('petr', 'settings_language')).json()).toBe('cs');
+    expect(await (await invoke('petr', 'settings_author')).json()).toBe('petr');
+    expect(JSON.parse(await readFile(join(dir, 'data', 'users', userFileName('anna')), 'utf8'))).toEqual({ language: 'en' });
+  });
+
+  it('moves removed entries to the trash, which the listing hides', async () => {
+    expect((await invoke('u', 'doc_root_remove', { path: 'a.html' })).status).toBe(200);
+    const listing = (await (await invoke('u', 'doc_root_list')).json()) as { path: string }[];
+    expect(listing.map((e) => e.path)).toEqual(['a.assets', 'a.assets/p.png']);
+  });
+
+  it('refuses changes without the request header (cross-site forms)', async () => {
+    const r = await fetch(`${base}/api/invoke/doc_root_write`, { method: 'POST', body: 'path=x', headers: { 'remote-user': 'u', 'content-type': 'application/x-www-form-urlencoded' } });
+    expect(r.status).toBe(403);
+  });
+
+  it('creates, lists and deletes tokens of the signed-in user; MCP accepts only valid ones', async () => {
+    const created = (await (await fetch(`${base}/api/tokens`, asUser('pavel', { method: 'POST', body: JSON.stringify({ name: 'laptop', days: 30 }), headers: { 'content-type': 'application/json' } }))).json()) as { id: string; token: string; expires: string };
+    expect(created.token).toMatch(/^nwk_/);
+    expect(Date.parse(created.expires) - Date.now()).toBeGreaterThan(29 * 86_400_000);
+    const list = (await (await fetch(`${base}/api/tokens`, asUser('pavel'))).json()) as { tokens: { name: string; token?: string }[] };
+    expect(list.tokens.map((t) => t.name)).toEqual(['laptop']);
+    expect(list.tokens[0].token).toBeUndefined();
+    expect(((await (await fetch(`${base}/api/tokens`, asUser('anna'))).json()) as { tokens: unknown[] }).tokens).toEqual([]);
+    expect(await readFile(join(dir, 'data', 'tokens.json'), 'utf8')).not.toContain(created.token);
+
+    const call = (token: string) => fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } }),
+    });
+    expect((await call(created.token)).status).toBe(200);
+    expect((await call('nwk_wrong')).status).toBe(401);
+    // Somebody else cannot delete it; its owner can, and then it stops working.
+    expect((await fetch(`${base}/api/tokens/${created.id}`, asUser('anna', { method: 'DELETE' }))).status).toBe(404);
+    expect((await fetch(`${base}/api/tokens/${created.id}`, asUser('pavel', { method: 'DELETE' }))).status).toBe(200);
+    expect((await call(created.token)).status).toBe(401);
+  });
+
+  it('pushes DocRoot changes as server-sent events', async () => {
+    const controller = new AbortController();
+    const r = await fetch(`${base}/api/events`, { ...asUser('u'), signal: controller.signal });
+    const reader = r.body!.getReader();
+    await reader.read();
+    await writeFile(join(dir, 'docroot', 'c.html'), NOTE);
+    let text = '';
+    while (!text.includes('doc-root-change')) text += new TextDecoder().decode((await reader.read()).value);
+    controller.abort();
+    expect(text).toContain('event: doc-root-change');
+  });
+});
+
+describe('TokenStore', () => {
+  it('rejects expired tokens and duplicate names', async () => {
+    let now = new Date('2026-01-01T00:00:00Z');
+    const store = new TokenStore(join(dir, 'data', 't.json'), () => now);
+    const t = await store.create('u', 'a', 30);
+    expect(await store.verify(t.token)).toBe('u');
+    await expect(store.create('u', 'A', null)).rejects.toThrow('exists already');
+    await expect(store.create('u', 'b', 7)).rejects.toThrow('validity');
+    now = new Date('2026-02-01T00:00:00Z');
+    expect(await store.verify(t.token)).toBeNull();
+    const forever = await store.create('u', 'b', null);
+    expect(forever.expires).toBeNull();
+    expect(await new TokenStore(join(dir, 'data', 't.json'), () => now).verify(forever.token)).toBe('u');
+  });
+});

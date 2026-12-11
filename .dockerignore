@@ -1,0 +1,13 @@
+# Build context of deploy/*.Dockerfile is the repository root.
+**/node_modules
+**/dist
+**/dist-web
+**/.venv
+**/__pycache__
+**/target
+app/src-tauri
+release
+spike
+.git
+.env
+.env.*

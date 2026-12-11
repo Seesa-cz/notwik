@@ -5,6 +5,7 @@
   "workspaces": [
     "packages/core",
     "packages/mcp",
+    "packages/web",
     "app"
   ],
   "scripts": {

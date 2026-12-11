@@ -39,6 +39,8 @@
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
   import type { Autosave, McpSettings, NavigationState, SemanticSettings, TagSort } from './ui/types';
   import TreePanel from './ui/TreePanel.svelte';
+  import { WEB } from './platform';
+  import WebHeader from './web/WebHeader.svelte';
 
   const app = new AppState();
   const dialogs = new Dialogs();
@@ -172,6 +174,8 @@
   </div>
 {/snippet}
 
+<div class="root">
+{#if WEB}<WebHeader />{/if}
 <div class="app">
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => treePanel?.dragOutside()}>
@@ -231,6 +235,7 @@
     {#if app.openPath}<LinksPanel backlinks={app.backlinks} broken={app.brokenLinks} orphans={app.orphans} open={editors.showNote} />{/if}
   </main>
 </div>
+</div>
 
 {#if dialogs.question}
   <Dialog {...dialogs.question} />
@@ -264,7 +269,8 @@
 
 <style>
   :global(body), :global(dialog) { background: var(--nw-background); color: var(--nw-text); }
-  .app { display: flex; height: 100%; }
+  .root { display: flex; flex-direction: column; height: 100%; }
+  .app { display: flex; flex: 1; min-height: 0; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
   .actions { display: flex; gap: 2px; padding: 0 8px 4px; }

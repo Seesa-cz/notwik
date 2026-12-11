@@ -1,5 +1,6 @@
 // Context menus of the main window: tree entries, the note bar path, tabs and the App menu.
 import { containingFolder, type TreeNode } from '@notwik/core';
+import { WEB } from './platform';
 import { noteNode, type AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
@@ -95,7 +96,8 @@ export class Menus {
     this.dialogs.menu = {
       x, y,
       items: [
-        { label: t.chooseDocRoot, run: () => void this.docRoot.chooseDocRoot() },
+        // The web version has one DocRoot on the server.
+        ...(WEB ? [] : [{ label: t.chooseDocRoot, run: () => void this.docRoot.chooseDocRoot() }]),
         { label: t.settings, run: () => (this.dialogs.settingsOpen = true) },
       ],
     };

@@ -7,14 +7,15 @@ notwik/
 ├── README.md                         # Project goals, note format, install, config locations, dev setup
 ├── BUILD.md                          # Building from source: binaries, MCP executable, deb / NSIS / portable zip, WSL notes
 ├── CODEBASE.md                       # This map
-├── .gitignore                        # Ignore rules (dev history files, node_modules, dist/, Tauri build, binaries/, release/, test output)
+├── .gitignore                        # Ignore rules (dev history files, node_modules, dist/, dist-web/, Tauri build, binaries/, release/, test output)
+├── .dockerignore                     # Build context of deploy/*.Dockerfile (repo root): no node_modules, builds, Tauri, .git
 ├── docs/
 │   ├── notwik-zadani.html            # Project design document: requirements and desktop GUI layout (Czech)
 │   └── audit_2026-11-29.html         # Code audit: security, duplicates, efficiency, comments; recommended fixes (Czech)
 ├── .nvmrc                            # Node 26 LTS for WSL/nvm
 ├── run.sh                            # Linux: npm ci when needed, rebuild the MCP bundle when stale, then tauri dev (the app starts the services, D51)
 ├── run.cmd                           # Windows: reset the %LOCALAPPDATA%\notwik-win clone to origin, npm ci and MCP bundle build when needed, tauri dev
-├── package.json                      # npm workspaces root (packages/core, packages/mcp, app); typecheck/test/build/tauri/test:e2e/import:obsidian/release scripts
+├── package.json                      # npm workspaces root (packages/core, packages/mcp, packages/web, app); typecheck/test/build/tauri/test:e2e/import:obsidian/release scripts
 ├── scripts/
 │   ├── build-release.mjs             # Release build: deb (Linux), NSIS installer + portable zip (Windows) with the MCP executable and install script (T131)
 │   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta, .mimir.yaml usage → .notwik-folder.yaml description)
@@ -84,21 +85,35 @@ notwik/
 │   │   ├── http.ts                   # Streamable-HTTP daemon on 127.0.0.1:7732 /mcp (stateless, loopback Host check), /health
 │   │   └── server.ts                 # Entry: args/env, semantic client, `--http` daemon or stdio transport (async main, no top-level await)
 │   └── test/                         # tools*.test.ts over a temp folder, usage-log.test.ts; server.test.ts: the bundled server over stdio and HTTP with the SDK clients
+├── packages/web/                     # @notwik/web — web version server behind netdock-portal (T126, D70)
+│   ├── package.json                  # esbuild → dist/notwik-web.mjs (jsdom external); uses @notwik/mcp sources (exports ./*)
+│   ├── src/
+│   │   ├── server.ts                 # Entry: env (NOTWIK_DOCROOT, NOTWIK_DATA, NOTWIK_APP_DIR, NOTWIK_PORT, NOTWIK_SEMANTIC_URL/TOKEN_FILE, NOTWIK_DEV_USER), NotwikTools + HTTP server
+│   │   ├── app.ts                    # createWebServer: app files, /api/invoke/<cmd>, /api/events (SSE), /docroot/*, /api/me, /api/tokens, /api/semantic/* proxy, /mcp (Bearer)
+│   │   ├── commands.ts               # The app's Tauri commands for the web: shared DocRoot, per-user settings, trash, themes, index cache
+│   │   ├── tokens.ts                 # TokenStore: MCP access tokens per user (sha256, expiry 30/90/365 days or none)
+│   │   └── user-settings.ts          # UserSettingsStore: <data>/users/<user>.json
+│   └── test/web.test.ts              # HTTP server over a temp DocRoot: identity, commands, trash, CSRF header, tokens + MCP, SSE
+├── deploy/                           # Docker deployment of the web version (netdock)
+│   ├── docker-compose.yml            # project notwik: web (alias notwik-web, no published port) + semantic; volumes docroot, appdata, semantic
+│   ├── web.Dockerfile                # node:26: npm ci, build:web + @notwik/web bundle; runtime with jsdom only, user node
+│   └── semantic.Dockerfile           # python:3.13-slim: pip install packages/semantic, model baked in, serve --host 0.0.0.0
 ├── packages/semantic/                # notwik-semantic — optional Python sidecar for semantic search (D44, spec T88)
 │   ├── pyproject.toml                # fastembed, sqlite-vec, starlette, uvicorn; script notwik-semantic; uv.lock
 │   ├── src/notwik_semantic/
 │   │   ├── store.py                  # VectorStore vendored from Mimir: sqlite-vec + FTS5 + RRF, embedding cache
 │   │   ├── service.py                # Service: sync, upsert, remove, search (tags/folder filter, one hit per note)
 │   │   ├── app.py                    # Starlette app: /health, /v1/sync|upsert|remove|search, bearer token, 503 while the model loads
-│   │   └── __main__.py               # CLI `serve --data --port --model`, `download --model`; token file; model warm-up in a thread
+│   │   └── __main__.py               # CLI `serve --data --port --host --model`, `download --model`; token file; model warm-up in a thread
 │   ├── install/install-semantic.sh   # Linux: uv if missing, `uv tool install` (repo folder or GitHub archive), model download; last line NOTWIK_SEMANTIC_EXE=<path>
 │   ├── install/install-semantic.ps1  # Windows: the same in PowerShell
 │   └── tests/test_service.py         # pytest with a fake embedder (no model download)
 └── app/                              # @notwik/app — Tauri 2 desktop app
     ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
     ├── tsconfig.json                 # Strict TS, noEmit
-    ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await)
+    ├── vite.config.ts                # Svelte plugin; ES2022 build target (top-level await); `--mode web` → web.html into dist-web/
     ├── index.html                    # App page: mount point
+    ├── web.html                      # Web version page: entry src/web/main.ts
     ├── playwright.config.ts          # Editor and app UI tests in Chromium and WebKit (dev server :5181)
     ├── e2e/
     │   ├── harness.html, harness.ts  # Editor without Tauri, exposed on window
@@ -189,6 +204,9 @@ notwik/
 | `npm test` | vitest in packages/core and packages/mcp |
 | `cd app/src-tauri && cargo test` | Rust unit tests (DocRoot containment and file ops, settings, app folders, services, semantic install) |
 | `npm run test:e2e` | Playwright editor and app UI tests (`-- --project=chromium`; WebKit needs system libraries) |
+| `npm run build:web -w @notwik/app && npm run build -w @notwik/web` | Web version: app into `app/dist-web/`, server into `packages/web/dist/notwik-web.mjs` |
+| `NOTWIK_DOCROOT=<dir> NOTWIK_DATA=<dir> NOTWIK_DEV_USER=<name> node packages/web/dist/notwik-web.mjs` | Web version locally on :8080 without the portal (`NOTWIK_DEV_USER` stands in for Remote-User) |
+| `docker compose -f deploy/docker-compose.yml up -d --build` | Web version + semantic sidecar in Docker (behind netdock-portal, see README) |
 | `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`, usage log in `$NOTWIK_USAGE_LOG`), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `npm run release` | `scripts/build-release.mjs`: SEA → `app/src-tauri/binaries/notwik-mcp-<triple>`, generated `--config` (version from the newest `vX.Y.Z` tag, externalBin, install script as resource, NSIS currentUser), `tauri build --bundles deb|nsis`; Windows also `notwik_<ver>_x64_portable.zip` (exe, notwik-mcp.exe, install script, `notwik-data/`); results in `release/` |
 | `npm run build:sea -w @notwik/mcp` | `packages/mcp/dist/notwik-mcp[.exe]`: the MCP server as one executable without Node (~160 MB); the app runs it when it lies next to the app's executable |
@@ -271,6 +289,10 @@ notwik/
 | `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `copyNote`, `renameEntry`, `renameProblem`, `moveEntry`, `removeEntry`, `assertPathLength`; new paths (incl. contents and assets of moved entries) refused over the OneDrive limit counted from `Storage.root` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently; a read-only format is shown rendered (`EditorPort.load(..., readOnly)`), never dirty or written, tags/properties from its frontmatter |
 | `app/src/main.ts` | Chooses UI or self-test |
+| `app/src/platform.ts` | `WEB` — true in the web build (`vite --mode web`); hides desktop-only UI (DocRoot chooser, MCP and semantic service settings, themes folder) |
+| `app/src/web/shim.ts` | Tauri internals for the browser: `invoke` → `POST /api/invoke/<cmd>` (binary write with `x-path`), SSE `/api/events` → `doc-root-change`, `convertFileSrc` → `/docroot/`, opener → `window.open`; `signedOut` sends the user to the portal login |
+| `app/src/web/main.ts` | Web entry: `installShim()`, then `../main` |
+| `app/src/web/WebHeader.svelte` | Web header: app name, portal user; menu: create access token (name, validity; shown once), token list with delete, log out (`/_auth/logout`) |
 | `app/src/App.svelte` | Creates and wires AppState, Dialogs, Queue, Tabs, Saving, DocRoot, FileOps, Editors, Menus; File actions icons, note bar, banners, dialogs, window keys, startup and window close |
 | `app/src/selftest.ts` | CSP checks, editor round-trip, storage steps |
 | `app/src/i18n/index.ts` | `t` = strings of the language chosen at startup (`setLanguage` in `main.ts`, from `settings_language`); `errorText(e)`; `dateLocale()` |
@@ -332,5 +354,6 @@ notwik/
 | Editor option / toolbar button | `app/src/editor/hugerte-setup.ts` |
 | Windows build | Use the clone `%LOCALAPPDATA%\notwik-win` (pulls from `C:\_dev\notwik`, commit first): `run.cmd` for dev, `npm run release` there for the installer and zip; do not share node_modules with WSL |
 | File shipped with the app | Release: add it in `scripts/build-release.mjs` (`bundle.resources` for deb/NSIS, copy into the portable stage); runtime lookup: next to the exe (`services::beside_exe`), then `app.path().resource_dir()`, then the repository |
+| Backend command | Rust `#[tauri::command]` (see Tauri command), the same name in `packages/web/src/commands.ts` (web version; desktop-only features answer with an error or a neutral value), and the e2e fake |
 | App folder / setting file | Take the folder from `paths::paths()` (`config`, `data`, `cache`); never from Tauri's `app_*_dir` (they ignore `--config` and the portable mode) |
 | Release | Tag `vX.Y.Z`, `npm run release` on Linux (`CARGO_TARGET_DIR` outside /mnt/c) and in the Windows clone; push the tag so a release's semantic install finds its sidecar |
