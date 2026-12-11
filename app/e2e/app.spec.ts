@@ -623,7 +623,7 @@ test('settings: the section list scrolls the content to a section and marks it',
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
   const nav = dialog(page).getByRole('navigation', { name: 'Sekce nastavení' });
-  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Umístění']);
+  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Koš', 'Umístění']);
   await expect(nav.getByRole('button', { name: 'Ukládání' })).toHaveAttribute('aria-current', 'true');
   const box = await dialog(page).boundingBox();
   await nav.getByRole('button', { name: 'Umístění' }).click();
@@ -745,4 +745,42 @@ test('the editor has no resize handle; it fills the space the window gives it', 
   const editor = page.locator('.tox-hugerte').filter({ visible: true }).first();
   await expect(editor).toBeVisible();
   await expect(page.locator('.tox-statusbar__resize-handle')).toHaveCount(0);
+});
+
+test('trash: MCP deletions are not in the tree; the settings list, restore (free name) and delete them', async ({ page }) => {
+  const T = '.notwik-trash';
+  await start(page, { files: {
+    ...SEED.files,
+    [`${T}/20261210-100000-000/Projekty/Delta.html`]: note('Delta', '<p>deleted delta</p>'),
+    [`${T}/20261210-100000-000/.notwik-deleted.json`]: JSON.stringify({ path: 'Projekty/Delta.html', deleted: '2026-12-10T10:00:00+01:00', by: 'mcp' }),
+    [`${T}/20261209-090000-000/Old.html`]: note('Old', '<p>old</p>'),
+    [`${T}/20261208-080000-000/Alpha.html`]: note('Alpha', '<p>older alpha</p>'),
+  } });
+  await item(page, 'Projekty').click();
+  await expect(item(page, 'Beta')).toBeVisible();
+  await expect(item(page, 'Delta')).toHaveCount(0);
+  await openSettings(page);
+  await dialog(page).getByRole('navigation').getByRole('button', { name: 'Koš' }).click();
+  const trash = dialog(page).getByTestId('trash');
+  await expect(trash.getByTestId('trash-summary')).toHaveText(/^3 položky, celkem \d+ B$/);
+  const box = (name: string) => trash.getByRole('checkbox', { name, exact: true });
+  // Newest first: Delta, Old, Alpha. Shift+click selects the range, a click takes Old out again.
+  await box('Projekty/Delta.html').click();
+  await box('Alpha.html').click({ modifiers: ['Shift'] });
+  await expect(trash.getByRole('checkbox', { checked: true })).toHaveCount(4);
+  await box('Old.html').click();
+  await trash.getByRole('button', { name: 'Obnovit vybrané (2)' }).click();
+  await expect(trash.getByTestId('trash-message')).toHaveText('Obnoveno: Projekty/Delta.html, Alpha 2.html');
+  expect(await file(page, 'Alpha 2.html')).toContain('older alpha');
+  expect(await file(page, 'Alpha.html')).toContain('apples');
+  await expect(trash.getByTestId('trash-summary')).toHaveText(/^1 položka/);
+  await box('Old.html').click();
+  await trash.getByRole('button', { name: 'Smazat vybrané (1)' }).click();
+  await expect(trash.getByRole('alert')).toContainText('Trvale smazat 1 položku z koše?');
+  await trash.getByRole('button', { name: 'Trvale smazat' }).click();
+  await expect(trash.getByTestId('trash-summary')).toHaveText('Koš je prázdný.');
+  expect(await page.evaluate(() => window.fake!.trashed)).toEqual([`${T}/20261209-090000-000`]);
+  await dialog(page).getByRole('button', { name: 'Zrušit' }).click();
+  await expect(item(page, 'Delta')).toBeVisible();
+  await expect(item(page, 'Alpha 2')).toBeVisible();
 });

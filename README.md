@@ -86,7 +86,7 @@ npm install
 npm run tauri -- dev
 ```
 
-In the app, choose a DocRoot folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. See `CODEBASE.md` for build and test commands.
+In the app, choose a DocRoot folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. Notes deleted through MCP (and in the web version) go to `.notwik-trash/` in the DocRoot instead; they are not in the tree or the search, and **Settings → Trash** shows their size and lets you restore them (a taken name gets a free one), delete selected ones (checkboxes, Shift+click for a range) or empty the trash. See `CODEBASE.md` for build and test commands.
 
 ## Web version
 

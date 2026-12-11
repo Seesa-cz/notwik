@@ -29,6 +29,7 @@ export {
 export { SemanticSync, stampOf } from './semantic-sync';
 export { FOLDER_META_FILE, FolderMetaError, parseFolderMeta, readFolderMeta, writeFolderMeta, semanticExcludedFolders, type FolderMeta } from './folder-meta';
 export { NoteIndex } from './note-index';
+export { TRASH_DIR, isTrashPath, withoutTrash, moveToTrash, listTrash, restoreFromTrash, purgeTrash, type TrashItem } from './trash';
 export { inlinePaletteColors, normalizeColors, nearestPaletteName, parseCssColor, type PaletteColors, type ColorChange, type ColorNormalization } from './color-classes';
 export { checkHtmlProfile, type ProfileIssue, type ProfileResult } from './html-profile';
 export { paletteNames, blockAliases, lightPaletteColors, paletteThemeEntries, type PaletteName, type PaletteThemeKey } from './palette';

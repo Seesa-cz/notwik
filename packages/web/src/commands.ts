@@ -1,13 +1,12 @@
 // The app's backend commands (the Tauri `invoke` names, D70) implemented for the web server. Arguments and results have the shapes
 // of the Rust commands in app/src-tauri/src; commands of desktop-only features answer with an error the app shows as a message.
-import { isoTimestamp, normalizeDocRootPath, type Storage } from '@notwik/core';
+import { assetsDirFor, basename, isDocumentPath, isHiddenName, isTrashPath, moveToTrash, normalizeDocRootPath, type Storage } from '@notwik/core';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { UserSettingsStore } from './user-settings';
 
 /** The name the app shows for the one shared DocRoot; it is also what `doc_root_open` and `settings_doc_root` answer. */
 export const DOC_ROOT_LABEL = 'DocRoot';
-export const TRASH_DIR = '.notwik-trash';
 
 export interface CommandContext {
   user: string;
@@ -42,13 +41,11 @@ function themeFile(dir: string, name: unknown): string {
   return join(dir, `${name}.txt`);
 }
 
-const trashStamp = (now: Date) => isoTimestamp(now).replace(/[-:]/g, '').replace('T', '-').slice(0, 15) + `-${String(now.getTime() % 1000).padStart(3, '0')}`;
-
 export const commands: Record<string, Command> = {
   // DocRoot: one folder for everybody; the app's choice of a folder is ignored.
   doc_root_open: () => DOC_ROOT_LABEL,
-  // The trash is not part of the DocRoot the app sees: its notes would be indexed and found again.
-  doc_root_list: async (_a, c) => (await c.storage.list()).filter((e) => e.path !== TRASH_DIR && !e.path.startsWith(`${TRASH_DIR}/`)),
+  // With the trash: the app leaves it out of the tree and the index and shows it in the settings (T149, T150).
+  doc_root_list: (_a, c) => c.storage.list(),
   doc_root_read: (a, c) => c.storage.readText(path(a)),
   doc_root_write: (a, c) => c.storage.writeText(path(a), str(a, 'content')),
   doc_root_copy: (a, c) => c.storage.copy(path(a, 'from'), path(a, 'to')),
@@ -57,8 +54,17 @@ export const commands: Record<string, Command> = {
   // There is no OS trash on the server: removed entries keep their place below .notwik-trash/<time>/, like MCP deletes.
   doc_root_remove: async (a, c) => {
     const target = path(a);
-    if (target === TRASH_DIR || target.startsWith(`${TRASH_DIR}/`)) return c.storage.remove(target);
-    await c.storage.rename(target, `${TRASH_DIR}/${trashStamp((c.now ?? (() => new Date()))())}/${target}`);
+    // Emptying the trash (or a part of it) erases for good.
+    if (isTrashPath(target)) return c.storage.remove(target);
+    const entries = await c.storage.list();
+    if (!entries.some((e) => e.path === target)) {
+      // The app removes a note's assets folder after the note; it went into the trash with the note already.
+      if (isHiddenName(basename(target), 'dir')) return;
+      throw new CommandError(`${target}: not found`);
+    }
+    const assets = assetsDirFor(target);
+    const withAssets = isDocumentPath(target) && entries.some((e) => e.kind === 'dir' && e.path === assets);
+    await moveToTrash(c.storage, withAssets ? [target, assets] : [target], c.user, (c.now ?? (() => new Date()))());
   },
   // Changes reach every browser through /api/events.
   doc_root_watch: () => null,

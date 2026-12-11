@@ -25,6 +25,7 @@
   import { Semantic } from './semantic';
   import { ServiceControl, openAppFolder } from './services';
   import { Tabs } from './tabs';
+  import { trashActions } from './trash-actions';
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
   import EditorArea from './ui/EditorArea.svelte';
@@ -250,6 +251,7 @@
     paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
     semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
     semanticExclude={app.docRoot ? app.semanticExclude : null} pickFolder={() => dialogs.pickFolder(app.entries.filter((e) => e.kind === 'dir' && !e.path.split('/').some((s) => isHiddenName(s, 'dir'))).map((e) => e.path), t.semanticExcludeAdd)}
+    trash={app.docRoot ? trashActions(app, queue, docRoot) : null}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}

@@ -5,8 +5,10 @@
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
   import { WEB } from '../platform';
+  import type { TrashActions } from '../trash-actions';
+  import TrashSection from './TrashSection.svelte';
 
-  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder }: {
+  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder, trash }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
@@ -33,6 +35,8 @@
     semanticExclude: string[] | null;
     /** Asks for a folder of the open DocRoot. */
     pickFolder: () => Promise<string | null>;
+    /** The DocRoot trash (T150); null without an open DocRoot. */
+    trash: TrashActions | null;
   } = $props();
 
   const FOLDERS: AppFolder[] = ['config', 'data', 'cache'];
@@ -99,6 +103,7 @@
     // The web version has MCP always on; its access tokens are in the user menu of the header.
     ...(WEB ? [] : [{ id: 'mcp', name: t.mcpServer }]),
     { id: 'index', name: t.noteIndex },
+    ...(trash ? [{ id: 'trash', name: t.trash }] : []),
     ...(paths ? [{ id: 'locations', name: t.locations }] : []),
   ]);
   let content: HTMLElement | undefined = $state();
@@ -210,6 +215,12 @@
       <legend>{t.noteIndex}</legend>
       <button type="button" title={t.rebuildIndexHint} disabled={!rebuildIndex} onclick={() => rebuildIndex?.()}>{t.rebuildIndex}</button>
     </fieldset>
+    {#if trash}
+      <fieldset data-section="trash">
+        <legend>{t.trash}</legend>
+        <TrashSection {trash} />
+      </fieldset>
+    {/if}
     {#if paths}
       <fieldset data-testid="locations" data-section="locations">
         <legend>{t.locations}</legend>

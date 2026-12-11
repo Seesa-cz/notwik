@@ -74,10 +74,18 @@ describe('web server', () => {
     expect(JSON.parse(await readFile(join(dir, 'data', 'users', userFileName('anna')), 'utf8'))).toEqual({ language: 'en' });
   });
 
-  it('moves removed entries to the trash, which the listing hides', async () => {
+  it('moves a removed note with its assets into one trash item; removing from the trash erases', async () => {
     expect((await invoke('u', 'doc_root_remove', { path: 'a.html' })).status).toBe(200);
+    // The app removes the assets folder after the note: it is in the trash already.
+    expect((await invoke('u', 'doc_root_remove', { path: 'a.assets' })).status).toBe(200);
     const listing = (await (await invoke('u', 'doc_root_list')).json()) as { path: string }[];
-    expect(listing.map((e) => e.path)).toEqual(['a.assets', 'a.assets/p.png']);
+    const paths = listing.map((e) => e.path);
+    expect(paths.filter((p) => !p.startsWith('.notwik-trash'))).toEqual([]);
+    const stamp = paths.find((p) => /^\.notwik-trash\/[^/]+$/.test(p))!;
+    expect(paths).toEqual(expect.arrayContaining([`${stamp}/a.html`, `${stamp}/a.assets/p.png`, `${stamp}/.notwik-deleted.json`]));
+    expect(JSON.parse(await (await invoke('u', 'doc_root_read', { path: `${stamp}/.notwik-deleted.json` })).json() as string)).toMatchObject({ path: 'a.html', by: 'u' });
+    expect((await invoke('u', 'doc_root_remove', { path: stamp })).status).toBe(200);
+    expect(((await (await invoke('u', 'doc_root_list')).json()) as unknown[]).length).toBe(1);
   });
 
   it('refuses changes without the request header (cross-site forms)', async () => {

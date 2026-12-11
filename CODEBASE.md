@@ -41,6 +41,7 @@ notwik/
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
 │       │   ├── folder-meta.ts        # Folder settings in the hidden YAML file `.notwik-folder.yaml`: description, semantic_search
+│       │   ├── trash.ts              # DocRoot trash `.notwik-trash/<stamp>/<path>` (T149, T150): moveToTrash (with manifest), listTrash, restoreFromTrash, purgeTrash, withoutTrash
 │       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
 │       │   ├── palette.ts            # Palette names, block aliases and the Light palette values (source of the Light theme keys, D43)
 │       │   ├── devlog.ts             # project dev history as HTML notes (TASK, PROGRESS, DECISIONS): parse and edit on the DOM (D55)
@@ -66,6 +67,7 @@ notwik/
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
 │           ├── folder-meta.test.ts   # folder settings read/write, kept keys, damaged files, excluded folders
+│           ├── trash.test.ts         # trash: one item per deletion, manifest or guessed path, free name on restore, purge
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           ├── links.test.ts         # href resolving, rewriting, index
@@ -128,6 +130,7 @@ notwik/
     │   ├── semantic.ts               # Semantic: switch, connection from the app, status, debounced sync (retries while the service starts), "by meaning" search
     │   ├── services.ts               # ServiceControl: MCP settings (incl. usage log), state of both services, app folders; openAppFolder
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
+    │   ├── trash-actions.ts          # TrashActions for the settings: list / restore / purge the DocRoot trash through the open storage
     │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
     │   ├── menus.ts                  # Menus: context menus of tree, note bar path, tabs and the App menu
@@ -167,6 +170,7 @@ notwik/
     │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
     │   │   ├── PickerDialog.svelte   # Pick one item by typing and arrows: target folder for "move to", note for a link
     │   │   ├── SettingsDialog.svelte # Settings: saving, language, theme, semantic search (program path, install), MCP, index rebuild, locations
+    │   │   ├── TrashSection.svelte   # Settings section Trash: size, items (path, time, size), checkboxes with Shift range, restore, delete selected, empty (inline confirm)
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
     │   │   ├── SearchPanel.svelte    # Search box, tag filter or indexing progress, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
@@ -243,6 +247,7 @@ notwik/
 | `app/src/theme.ts` | `lightPalette()` for pasted colors; default UI theme (`--nw-<key>` colors), `darkTheme`, `paperTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
 | `packages/core/src/folder-meta.ts` | `FOLDER_META_FILE`, `parseFolderMeta(text) -> {description, semanticSearch}` (damaged = defaults), `readFolderMeta(storage, dir)`, `writeFolderMeta(storage, dir, {description?, semanticSearch?})` (keeps other keys; empty file removed; damaged file refused with `FolderMetaError`), `semanticExcludedFolders(storage, entries)` |
+| `packages/core/src/trash.ts` | `TRASH_DIR`, `isTrashPath`, `withoutTrash(entries)` (the app's tree and index, T149), `moveToTrash(storage, paths, by?)` → `<stamp>/<path>` + `.notwik-deleted.json`, `listTrash(storage, entries) -> TrashItem[]` (newest first; old items without manifest guessed; restored ones skipped), `restoreFromTrash` (free name, assets follow), `purgeTrash(storage, ids \| 'all')` |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
 | `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red), `lightPaletteColors`, `paletteThemeEntries` |
 | `packages/core/src/devlog.ts` | `devSkeleton(kind, slug, today)`, `addTask`, `setTaskState`, `parseTasks`, `appendLog`, `addDecision`, `setDecisionStatus`, `parseDecisions`, `checkSlug`, `devDir(slug)` = `projects/<slug>/dev`; body HTML in, body HTML out; `DevlogError` |
@@ -277,6 +282,7 @@ notwik/
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); fixed-size dialog, left list of section names scrolls the right panel to a section and marks the visible one; actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders; Semantic search lists the excluded folders of the open DocRoot (add via folder picker, remove; Apply writes `semantic_search` in their `.notwik-folder.yaml`) |
+| `app/src/ui/TrashSection.svelte` | Trash section (T150) over `TrashActions` (`app/src/trash-actions.ts`); desktop purge goes through the DocRoot's remove = OS trash, web purge erases |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu; items with `checked` render as `menuitemcheckbox` |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |

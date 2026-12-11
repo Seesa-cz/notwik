@@ -1,7 +1,7 @@
 // The open DocRoot: opening and choosing it, its listing and note index (with the cache), and watcher events (D16).
 import { invoke } from '@tauri-apps/api/core';
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
-import { fold, NoteIndex, semanticExcludedFolders } from '@notwik/core';
+import { fold, NoteIndex, semanticExcludedFolders, withoutTrash } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import { t } from './i18n';
 import type { Queue } from './queue';
@@ -28,7 +28,8 @@ export class DocRoot {
   /** Re-reads the listing and updates the index, the tag lists and the selection. */
   refresh = async () => {
     const app = this.app;
-    app.entries = app.storage ? await app.storage.list() : [];
+    // The trash of MCP and web deletions (.notwik-trash) is not part of the notes: not in the tree, the index or the search (T149).
+    app.entries = app.storage ? withoutTrash(await app.storage.list()) : [];
     // Folders with `semantic_search: false` in their .notwik-folder.yaml (T143).
     const excluded = app.storage ? await semanticExcludedFolders(app.storage, app.entries) : [];
     if (excluded.join('\n') !== app.semanticExclude.join('\n')) app.semanticExclude = excluded;

@@ -2,7 +2,7 @@ import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
 import {
   addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, newNoteDocument, parseDecisions,
-  parseTasks, setDecisionStatus, setTaskState, type DevKind, type NewDecision, createNote, formatFor, isHiddenName, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
+  parseTasks, setDecisionStatus, setTaskState, type DevKind, type NewDecision, createNote, formatFor, isHiddenName, moveToTrash, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
   normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders, writeFolderMeta, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
   NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
@@ -300,11 +300,8 @@ export class NotwikTools {
     await this.refresh();
     const linking = this.index.backlinks(clean).map((n) => n.path);
     const entries = await this.storage.list();
-    const stamp = isoTimestamp(new Date()).replace(/[-:]/g, '').replace('T', '-').slice(0, 15) + `-${String(Date.now() % 1000).padStart(3, '0')}`;
-    const trashed_to = `.notwik-trash/${stamp}/${clean}`;
-    await this.storage.rename(clean, trashed_to);
     const assets = assetsDirFor(clean);
-    if (entries.some((e) => e.kind === 'dir' && e.path === assets)) await this.storage.rename(assets, `.notwik-trash/${stamp}/${assets}`);
+    const trashed_to = await moveToTrash(this.storage, entries.some((e) => e.kind === 'dir' && e.path === assets) ? [clean, assets] : [clean], 'mcp');
     this.syncLater(0);
     return { path: clean, trashed_to, broken_links_in: linking };
   }
