@@ -122,7 +122,7 @@
   {#if app.docRoot && app.tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
 </div>
 {#if tip}
-  <div class="tip" role="tooltip" style:left="{tip.x + 12}px" style:top="{tip.y + 16}px">{t.semanticOff}</div>
+  <div class="tip" role="tooltip" style:left="{tip.x + 12}px" style:top="{tip.y + 16}px">{t.semanticFolderOff}</div>
 {/if}
 {#if drag?.visible}
   <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">

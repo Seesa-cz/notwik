@@ -396,7 +396,7 @@ test('semantic exclude: notes of an excluded folder are not sent to the service 
   await expect.poll(() => color(page, 'Beta')).toBe('rgb(0, 0, 0)');
   const tip = page.getByRole('tooltip');
   await expect(tip).toHaveCount(0);
-  await expect(tip).toHaveText('Sémantické hledání vypnuto', { timeout: 4000 });
+  await expect(tip).toHaveText('Sémantické hledání zakázáno', { timeout: 4000 });
   await item(page, 'Alpha').hover();
   await expect(tip).toHaveCount(0);
   await page.waitForTimeout(2300);

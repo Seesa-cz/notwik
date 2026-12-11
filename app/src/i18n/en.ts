@@ -67,7 +67,6 @@ export const en: Strings = {
   semanticExcluded: 'Excluded folders',
   semanticExcludedHint: 'Notes in these folders and their subfolders stay out of the semantic search; fulltext still finds them. Applies to the open DocRoot.',
   semanticExcludedNone: 'None',
-  semanticOff: 'Semantic search off',
   semanticExcludeAdd: 'Add folder…',
   semanticExcludeRemove: 'Remove',
   semanticFolderOn: 'Semantic search enabled',
