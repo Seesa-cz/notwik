@@ -403,6 +403,12 @@ test('semantic exclude: notes of an excluded folder are not sent to the service 
   await page.locator('.tree').screenshot({ path: 'test-results/semantic-exclude-dim.png' });
 });
 
+test('semantic exclude: a theme file without tree-excluded dims its own text color', async ({ page }) => {
+  await start(page, { ...SEED, theme: 'Old', themes: { Old: 'background = #1a1d21\ntext = #d7dae0\n' } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  expect(await cssVar(page, 'tree-excluded')).toBe('#d7dae0d9');
+});
+
 test('semantic exclude: the folder menu turns it on and off; a subfolder shows it inherited', async ({ page }) => {
   const seen = await fakeSemantic(page);
   await start(page, EXCLUDE_SEED);

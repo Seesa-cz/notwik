@@ -276,12 +276,20 @@ export function themeTemplate(name: string, values: Readonly<Record<ThemeKey, st
   );
 }
 
+/** A missing `tree-excluded` (theme files written before T141) follows the file's own text color at 85 %, so a dark theme stays readable. */
+function fallback(key: ThemeKey, values: Partial<Record<ThemeKey, string>>): string | undefined {
+  if (key !== 'tree-excluded' || !values.text) return undefined;
+  const hex = values.text.slice(1);
+  const rgb = hex.length === 3 || hex.length === 4 ? [...hex.slice(0, 3)].map((c) => c + c).join('') : hex.slice(0, 6);
+  return `#${rgb}d9`;
+}
+
 /** Set the given colors on :root and in the note content of every editor; keys not given keep the default theme value. A dark background also switches form controls and the editor toolbar to dark. */
 export function applyTheme(values: Partial<Record<ThemeKey, string>> = {}): void {
   const root = document.documentElement.style;
   const merged: Record<string, string> = {};
   for (const key of themeKeys) {
-    merged[key] = values[key] ?? defaultTheme[key];
+    merged[key] = values[key] ?? fallback(key, values) ?? defaultTheme[key];
     root.setProperty(`--nw-${key}`, merged[key]);
   }
   setContentTheme(merged);
