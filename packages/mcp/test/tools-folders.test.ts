@@ -36,6 +36,11 @@ describe('NotwikTools folders', () => {
     ]);
   });
 
+  it('marks folders left out of the semantic search, with their subfolders', async () => {
+    const tools = new NotwikTools(new NodeStorage(root), undefined, { semanticExclude: ['KB/projects'] });
+    expect((await tools.folders('kb')).map((f) => [f.path, f.semanticExcluded ?? false])).toEqual([['kb', false], ['kb/projects', true], ['kb/projects/x', true]]);
+  });
+
   it('lists only the folder and those below it; a missing folder is an error', async () => {
     const tools = new NotwikTools(new NodeStorage(root));
     expect((await tools.folders('kb/projects')).map((f) => f.path)).toEqual(['kb/projects', 'kb/projects/x']);

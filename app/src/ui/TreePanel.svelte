@@ -96,7 +96,7 @@
   ondragover={(e) => actions.dragOver(e, '', null)}
   ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
 >
-  <Tree nodes={app.tree} selected={app.selected?.path ?? null} openPath={app.openPath} expanded={app.expanded} dropTarget={drag?.target ?? null} {actions} />
+  <Tree nodes={app.tree} selected={app.selected?.path ?? null} openPath={app.openPath} expanded={app.expanded} dropTarget={drag?.target ?? null} excluded={app.semanticExclude} {actions} />
   {#if app.docRoot && app.tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
 </div>
 {#if drag?.visible}

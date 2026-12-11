@@ -118,6 +118,8 @@ pub fn run() {
       settings::settings_set_semantic,
       settings::settings_mcp,
       settings::settings_set_mcp,
+      settings::settings_semantic_exclude,
+      settings::settings_set_semantic_exclude,
       services::services_status,
       services::mcp_usage_log_default,
       services::semantic_connection,

@@ -12,7 +12,7 @@
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Trash from '@lucide/svelte/icons/trash';
-  import { searchNotes } from '@notwik/core';
+  import { isHiddenName, searchNotes } from '@notwik/core';
   import { errorText, isLanguage, language, t, type Language } from './i18n';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
@@ -63,7 +63,8 @@
   });
   const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
   const editors = new Editors(app, dialogs, queue, tabs, saving, docRoot, { onKey: (e) => onKey(e), focusSearch: () => focusSearch() });
-  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote);
+  fileOps.onFolderRelocated = semantic.relocated;
+  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote, semantic);
 
   let ready = $state(false);
   let propertiesOpen = $state(true);
@@ -102,7 +103,7 @@
     e.preventDefault();
   }
 
-  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, mcpSettings: McpSettings, languageChoice: Language) {
+  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, mcpSettings: McpSettings, languageChoice: Language, semanticExclude: string[]) {
     if (languageChoice !== app.storedLanguage) {
       void invoke('settings_set_language', { language: languageChoice }).then(() => {
         app.storedLanguage = languageChoice;
@@ -111,7 +112,9 @@
     }
     void saving.applySettings(next);
     // The MCP server takes the semantic token when that service is on, so the semantic switch is saved first.
-    void semantic.apply(semanticSettings).then(() => services.applyMcp(mcpSettings)).then(services.refreshSoon).catch(app.report);
+    const excludeChanged = semanticExclude.join('\n') !== app.semanticExclude.join('\n');
+    void semantic.apply(semanticSettings).then(() => (excludeChanged ? semantic.setExclude(semanticExclude) : undefined))
+      .then(() => services.applyMcp(mcpSettings)).then(services.refreshSoon).catch(app.report);
     if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
   }
 
@@ -240,6 +243,7 @@
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
     semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
+    semanticExclude={app.docRoot ? app.semanticExclude : null} pickFolder={() => dialogs.pickFolder(app.entries.filter((e) => e.kind === 'dir' && !e.path.split('/').some((s) => isHiddenName(s, 'dir'))).map((e) => e.path), t.semanticExcludeAdd)}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}
@@ -250,7 +254,7 @@
 {/if}
 {#if dialogs.folderChoice}
   <PickerDialog items={dialogs.folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
-    title={t.moveTo} placeholder={t.searchFolder} done={dialogs.folderChoice.done} />
+    title={dialogs.folderChoice.title} placeholder={t.searchFolder} done={dialogs.folderChoice.done} />
 {/if}
 {#if dialogs.linkChoice}
   <PickerDialog items={dialogs.linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}

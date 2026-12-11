@@ -8,7 +8,7 @@ export class Dialogs {
   question = $state.raw<Question | null>(null);
   unsaved = $state.raw<UnsavedQuestion | null>(null);
   linkChoice = $state.raw<{ notes: IndexedNote[]; done: (note: IndexedNote | null) => void } | null>(null);
-  folderChoice = $state.raw<{ folders: string[]; done: (folder: string | null) => void } | null>(null);
+  folderChoice = $state.raw<{ folders: string[]; title: string; done: (folder: string | null) => void } | null>(null);
   menu = $state.raw<{ x: number; y: number; items: MenuItem[] } | null>(null);
   settingsOpen = $state(false);
   tagDialogOpen = $state(false);
@@ -36,9 +36,9 @@ export class Dialogs {
     });
   }
 
-  pickFolder(folders: string[]): Promise<string | null> {
+  pickFolder(folders: string[], title: string): Promise<string | null> {
     return new Promise((resolve) => {
-      this.folderChoice = { folders, done: (choice) => { this.folderChoice = null; resolve(choice); } };
+      this.folderChoice = { folders, title, done: (choice) => { this.folderChoice = null; resolve(choice); } };
     });
   }
 }

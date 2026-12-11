@@ -1,10 +1,11 @@
 // Context menus of the main window: tree entries, the note bar path, tabs and the App menu.
-import type { TreeNode } from '@notwik/core';
+import { containingFolder, type TreeNode } from '@notwik/core';
 import { noteNode, type AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
 import type { FileOps } from './file-ops';
 import { t } from './i18n';
+import type { Semantic } from './semantic';
 import type { Tabs } from './tabs';
 import type { MenuItem } from './ui/types';
 
@@ -17,7 +18,22 @@ export class Menus {
     private readonly docRoot: DocRoot,
     private readonly fileOps: FileOps,
     private readonly showNote: (path: string, newTab: boolean) => void,
+    private readonly semantic: Semantic,
   ) {}
+
+  /** Checkbox item of a folder: leave it out of the semantic search (T141); checked and disabled when a parent folder is left out. */
+  private excludeItem(path: string): MenuItem {
+    const list = this.app.semanticExclude;
+    const by = containingFolder(path, list);
+    const inherited = by !== null && by.toLowerCase() !== path.toLowerCase();
+    return {
+      label: t.semanticExcludeFolder,
+      checked: by !== null,
+      disabled: inherited,
+      title: inherited ? t.semanticExcludedBy(by) : undefined,
+      run: () => void this.semantic.setExclude(by ? list.filter((f) => f !== by) : [...list, path]).catch(this.app.report),
+    };
+  }
 
   openTabMenu = (id: number, x: number, y: number) => {
     const tab = this.app.tabById(id);
@@ -67,7 +83,7 @@ export class Menus {
       items: node.kind === 'note'
         ? [{ label: t.openInNewTab, run: () => this.showNote(node.path, true) }, ...shared,
           { label: t.copyNote, run: () => (fileOps.copied = node.path) }, pasteItem, last]
-        : [...create, { label: t.editFolderText, run: () => void fileOps.editFolderText(node) }, ...shared, pasteItem, last],
+        : [...create, { label: t.editFolderText, run: () => void fileOps.editFolderText(node) }, this.excludeItem(node.path), ...shared, pasteItem, last],
     };
   };
 

@@ -70,9 +70,13 @@ export class FileOps {
     await this.queue.run(() => writeFolderText(storage, node.path, text));
   };
 
+  /** Told about a folder renamed or moved (`to`) or deleted (null), for lists of folders kept elsewhere. */
+  onFolderRelocated: (from: string, to: string | null) => void = () => {};
+
   /** After a rename or move: updates links, the open note, the selection and the expanded folders. */
   private async relocated(node: TreeNode, to: string) {
     const app = this.app;
+    if (node.kind === 'dir') this.onFolderRelocated(node.path, to);
     let linkError: unknown = null;
     try {
       await updateLinksAfterMove(app.storage!, node.path, to);
@@ -136,6 +140,7 @@ export class FileOps {
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
       if (app.autosave.enabled && !(await this.saving.saveTabs(affected))) return;
       await removeEntry(app.storage!, node.path, node.kind);
+      if (node.kind === 'dir') this.onFolderRelocated(node.path, null);
       for (const tab of affected) this.tabs.dropTab(tab);
       await this.docRoot.refresh();
     });
@@ -156,7 +161,7 @@ export class FileOps {
     const parent = dirname(node.path);
     const folders = ['', ...this.app.entries.filter((e) => e.kind === 'dir').map((e) => e.path)]
       .filter((f) => f !== parent && remapPath(f, node.path, '\n') === f && !f.split('/').some((s) => isHiddenName(s, 'dir')));
-    const folder = await this.dialogs.pickFolder(folders);
+    const folder = await this.dialogs.pickFolder(folders, t.moveTo);
     if (folder !== null) await this.move(node, folder);
   };
 

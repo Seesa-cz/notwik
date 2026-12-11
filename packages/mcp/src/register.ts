@@ -29,7 +29,7 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   }, ({ dir }) => respond('notwik_list', { dir }, () => tools.list(dir)));
 
   server.registerTool('notwik_folders', {
-    description: 'Folders at and below dir (default: the whole DocRoot, shown as path "") with their description — what belongs in the folder — and the number of notes directly in each. Check it before choosing where to create a note.',
+    description: 'Folders at and below dir (default: the whole DocRoot, shown as path "") with their description — what belongs in the folder — and the number of notes directly in each; semanticExcluded marks folders (with their subfolders) left out of the semantic search. Check it before choosing where to create a note.',
     inputSchema: { dir: z.string().optional().describe("DocRoot-relative folder, e.g. 'projects'") },
   }, ({ dir }) => respond('notwik_folders', { dir }, () => tools.folders(dir)));
 
@@ -51,7 +51,7 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   }, ({ path, offset, limit }) => respond('notwik_read', { path, offset, limit }, () => tools.read(path, offset, limit)));
 
   server.registerTool('notwik_search', {
-    description: "Search notes. mode 'fulltext' (default): every word must match, title and tags rank higher. 'semantic': by meaning; 'hybrid': meaning and words — both need the optional notwik-semantic service and return an error when it is off. Optionally limited to tags (all must match) and to a folder (dir); k = number of hits (default 20, at most 100). Without a query, fulltext lists the notes matching tags and dir.",
+    description: "Search notes. mode 'fulltext' (default): every word must match, title and tags rank higher. 'semantic': by meaning; 'hybrid': meaning and words — both need the optional notwik-semantic service and return an error when it is off, and they skip folders marked semanticExcluded in notwik_folders (fulltext finds those). Optionally limited to tags (all must match) and to a folder (dir); k = number of hits (default 20, at most 100). Without a query, fulltext lists the notes matching tags and dir.",
     inputSchema: {
       query: z.string().optional(),
       tags: z.array(z.string()).optional(),

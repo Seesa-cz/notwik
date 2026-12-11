@@ -28,7 +28,11 @@
   oncontextmenu={(e) => { e.preventDefault(); if (e.target === e.currentTarget) close(); }}>
   <div class="menu" role="menu" tabindex="-1" use:place {onkeydown}>
     {#each items as item (item.label)}
-      <button type="button" role="menuitem" disabled={item.disabled} onclick={() => { close(); item.run(); }}>{item.label}</button>
+      {#if item.checked === undefined}
+        <button type="button" role="menuitem" disabled={item.disabled} title={item.title} onclick={() => { close(); item.run(); }}>{item.label}</button>
+      {:else}
+        <button type="button" role="menuitemcheckbox" aria-checked={item.checked} disabled={item.disabled} title={item.title} onclick={() => { close(); item.run(); }}><span class="check">{item.checked ? '✓' : ''}</span>{item.label}</button>
+      {/if}
     {/each}
   </div>
 </div>
@@ -39,4 +43,5 @@
   button { border: 0; background: none; text-align: left; padding: 4px 14px; font: inherit; font-size: 14px; cursor: pointer; }
   button:hover:enabled, button:focus-visible { background: var(--nw-hover); }
   button:disabled { color: var(--nw-text-disabled); cursor: default; }
+  .check { display: inline-block; width: 1.2em; margin-left: -0.4em; }
 </style>

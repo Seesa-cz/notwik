@@ -5,7 +5,7 @@
   import type { ThemeState } from '../theme-files';
   import { LANGUAGES, t, type Language } from '../i18n';
 
-  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic }: {
+  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder }: {
     autosave: Autosave;
     theme: ThemeState;
     semantic: SemanticSettings;
@@ -15,7 +15,7 @@
     semanticStatus: SemanticStatus;
     /** The language in the settings file (the shown one only changes after a restart). */
     storedLanguage: Language;
-    save: (next: Autosave, theme: string, semantic: SemanticSettings, mcp: McpSettings, language: Language) => void;
+    save: (next: Autosave, theme: string, semantic: SemanticSettings, mcp: McpSettings, language: Language, semanticExclude: string[]) => void;
     cancel: () => void;
     /** Re-reads the themes folder and the applied theme; the dialog stays open. */
     reloadThemes: () => void;
@@ -28,6 +28,10 @@
     semanticInstall: SemanticInstallStatus;
     /** Runs the install script of the semantic search (T130). */
     installSemantic: () => void;
+    /** Folders of the open DocRoot left out of the semantic search (T141); null without an open DocRoot. */
+    semanticExclude: string[] | null;
+    /** Asks for a folder of the open DocRoot. */
+    pickFolder: () => Promise<string | null>;
   } = $props();
 
   const FOLDERS: AppFolder[] = ['config', 'data', 'cache'];
@@ -54,6 +58,14 @@
       : semanticInstall.state === 'done' ? t.semanticInstalled(semanticInstall.detail)
         : semanticInstall.state === 'failed' ? t.semanticInstallFailed(semanticInstall.detail) : '',
   );
+  // svelte-ignore state_referenced_locally
+  let excluded = $state<string[]>([...(semanticExclude ?? [])]);
+
+  async function addExcluded() {
+    const folder = await pickFolder();
+    if (folder && !excluded.some((f) => f.toLowerCase() === folder.toLowerCase())) excluded = [...excluded, folder].sort();
+  }
+
   // svelte-ignore state_referenced_locally
   let mcpOn = $state(mcp.enabled);
   // svelte-ignore state_referenced_locally
@@ -117,7 +129,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice, semanticExclude ? excluded : []); }}>
     <h2>{t.settings}</h2>
     <nav aria-label={t.settingsSections}>
       {#each sections as s (s.id)}
@@ -161,6 +173,21 @@
       <label>{t.semanticExecutable} <input type="text" placeholder={t.semanticExecutableAuto} bind:value={semanticExe} /></label>
       <button type="button" title={t.semanticInstallHint} disabled={semanticInstall.state === 'running'} onclick={installSemantic}>{t.semanticInstall}</button>
       {#if installText}<small class:bad={semanticInstall.state === 'failed'} data-testid="semantic-install">{installText}</small>{/if}
+      {#if semanticExclude}
+        <div class="excluded" role="group" aria-label={t.semanticExcluded} data-testid="semantic-excluded">
+          <span>{t.semanticExcluded}</span>
+          {#each excluded as folder (folder)}
+            <span class="folder">
+              <code title={folder}>{folder}</code>
+              <button type="button" aria-label={`${t.semanticExcludeRemove}: ${folder}`} onclick={() => (excluded = excluded.filter((f) => f !== folder))}>{t.semanticExcludeRemove}</button>
+            </span>
+          {:else}
+            <small>{t.semanticExcludedNone}</small>
+          {/each}
+          <button type="button" class="add" onclick={() => void addExcluded()}>{t.semanticExcludeAdd}</button>
+          <small>{t.semanticExcludedHint}</small>
+        </div>
+      {/if}
     </fieldset>
     <fieldset data-section="mcp">
       <legend>{t.mcpServer}</legend>
@@ -217,6 +244,9 @@
   small.bad { color: var(--nw-error); }
   .location { display: grid; grid-template-columns: 9em minmax(0, 1fr) auto; align-items: center; gap: 8px; align-self: stretch; }
   .location code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; font-size: 12px; }
+  .excluded { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; align-self: stretch; }
+  .excluded .folder { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; align-self: stretch; }
+  .excluded code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .warnings { margin: 0; padding-left: 18px; color: var(--nw-error); font-size: 13px; max-height: 110px; overflow: auto; }
   .actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

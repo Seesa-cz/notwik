@@ -1,6 +1,6 @@
 <!-- Recursive folder/note list with selection and drag & drop. -->
 <script lang="ts">
-  import { dirname, noteStem, type TreeNode } from '@notwik/core';
+  import { containingFolder, dirname, noteStem, type TreeNode } from '@notwik/core';
   import Tree from './Tree.svelte';
 
   export interface TreeActions {
@@ -14,7 +14,7 @@
     menu(node: TreeNode, x: number, y: number): void;
   }
 
-  let { nodes, depth = 0, selected, openPath, expanded, dropTarget, actions }: {
+  let { nodes, depth = 0, selected, openPath, expanded, dropTarget, excluded, actions }: {
     nodes: TreeNode[];
     depth?: number;
     selected: string | null;
@@ -22,6 +22,8 @@
     expanded: ReadonlySet<string>;
     /** Folder highlighted as the target of the running drag. */
     dropTarget: string | null;
+    /** Folders left out of the semantic search (T141): they and everything in them are shown in the theme's `tree-excluded` color. */
+    excluded: readonly string[];
     actions: TreeActions;
   } = $props();
 
@@ -37,6 +39,7 @@
         class:selected={selected === node.path}
         class:open={openPath === node.path}
         class:over={node.kind === 'dir' && dropTarget === node.path}
+        class:excluded={containingFolder(node.path, excluded) !== null}
         style:padding-left="{8 + depth * 14}px"
         data-path={node.path}
         draggable="true"
@@ -56,7 +59,7 @@
         <span class="icon">{node.kind === 'dir' ? (expanded.has(node.path) ? '▾' : '▸') : ''}</span>{label(node)}
       </button>
       {#if node.kind === 'dir' && expanded.has(node.path)}
-        <Tree nodes={node.children} depth={depth + 1} {selected} {openPath} {expanded} {dropTarget} {actions} />
+        <Tree nodes={node.children} depth={depth + 1} {selected} {openPath} {expanded} {dropTarget} {excluded} {actions} />
       {/if}
     </li>
   {/each}
@@ -70,6 +73,7 @@
   }
   button:hover { background: var(--nw-muted-background); }
   button.open { font-weight: 600; }
+  button.excluded { color: var(--nw-tree-excluded); }
   button.selected { background: var(--nw-hover); }
   button.over { outline: 2px solid var(--nw-accent); outline-offset: -2px; background: var(--nw-selected); }
   .icon { display: inline-block; width: 14px; }

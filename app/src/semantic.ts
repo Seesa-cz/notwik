@@ -1,6 +1,6 @@
 // Optional semantic search (D44): keeps the notwik-semantic service in step with the DocRoot and answers "by meaning" searches.
 import { invoke } from '@tauri-apps/api/core';
-import { HttpSemanticIndex, NullSemanticIndex, SemanticSync, type SearchHit, type SemanticIndex } from '@notwik/core';
+import { HttpSemanticIndex, NullSemanticIndex, remapPath, SemanticSync, type SearchHit, type SemanticIndex } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { SemanticInstallStatus, SemanticSettings } from './ui/types';
 
@@ -38,6 +38,23 @@ export class Semantic {
     this.app.semantic = next;
     this.app.semanticMode &&= next.enabled;
     this.syncSoon();
+  };
+
+  /** Saves the excluded folders of the open DocRoot; the next sync drops their notes from the service, or uploads them again. */
+  setExclude = async (folders: string[]) => {
+    const docRoot = this.app.docRoot;
+    if (!docRoot) return;
+    this.app.semanticExclude = await invoke<string[]>('settings_set_semantic_exclude', { docRoot, folders });
+    this.syncSoon();
+  };
+
+  /** Keeps the list in step with a folder renamed or moved in the app (`to` null = deleted). */
+  relocated = (from: string, to: string | null) => {
+    const list = this.app.semanticExclude;
+    const next = to === null
+      ? list.filter((f) => remapPath(f, from, '\n') === f)
+      : list.map((f) => remapPath(f, from, to));
+    if (next.some((f, i) => f !== list[i]) || next.length !== list.length) void this.setExclude(next).catch(this.app.report);
   };
 
   /** Runs the install script (T130) and follows it; when it is done the app has saved the program path already. */
@@ -80,7 +97,7 @@ export class Semantic {
         return;
       }
       app.semanticStatus = 'indexing';
-      await new SemanticSync(app.storage, index).syncAll(app.entries);
+      await new SemanticSync(app.storage, index, app.semanticExclude).syncAll(app.entries);
       app.semanticStatus = 'ready';
     } catch {
       app.semanticStatus = 'unreachable';

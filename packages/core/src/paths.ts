@@ -113,6 +113,15 @@ export function assetsDirFor(notePath: string): string {
   return normalizeDocRootPath(notePath).replace(/\.html?$/i, '') + ASSETS_SUFFIX;
 }
 
+/**
+ * The folder of `folders` that `path` is or lies in, or null (T141: folders left out of the semantic search). Case is ignored, as for the
+ * MCP write folder: Windows and OneDrive treat names that differ only in case as the same.
+ */
+export function containingFolder(path: string, folders: readonly string[]): string | null {
+  const target = path.toLowerCase();
+  return folders.find((f) => { const dir = f.toLowerCase(); return target === dir || target.startsWith(`${dir}/`); }) ?? null;
+}
+
 /** New location of `path` after `from` was renamed to `to` (also for entries inside a renamed folder). */
 export function remapPath(path: string, from: string, to: string): string {
   if (path === from) return to;

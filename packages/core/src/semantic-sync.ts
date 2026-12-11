@@ -2,7 +2,7 @@
 import { formatFor } from './note-format';
 import type { SemanticIndex, SemanticNote } from './semantic';
 import type { Storage, StorageEntry } from './storage';
-import { isNotePath } from './paths';
+import { containingFolder, isNotePath } from './paths';
 
 const BATCH_NOTES = 50;
 const BATCH_CHARS = 1_500_000;
@@ -10,11 +10,12 @@ const BATCH_CHARS = 1_500_000;
 export const stampOf = (e: StorageEntry) => `${e.modified}:${e.size}`;
 
 export class SemanticSync {
-  constructor(private storage: Storage, private index: SemanticIndex) {}
+  /** `excluded`: DocRoot folders whose notes stay out of the service (T141); the service drops the ones it already has at the next syncAll. */
+  constructor(private storage: Storage, private index: SemanticIndex, private excluded: readonly string[] = []) {}
 
   /** Uploads what the service does not know or knows in another version, in batches; returns the number of notes uploaded. */
   async syncAll(entries: StorageEntry[], progress?: (done: number, total: number) => void): Promise<number> {
-    const notes = entries.filter((e) => e.kind === 'file' && isNotePath(e.path) && !e.path.split('/').some((p) => p.startsWith('.')));
+    const notes = entries.filter((e) => e.kind === 'file' && isNotePath(e.path) && !e.path.split('/').some((p) => p.startsWith('.')) && !containingFolder(e.path, this.excluded));
     const stamps = new Map(notes.map((e) => [e.path, stampOf(e)]));
     const { stale } = await this.index.sync([...stamps].map(([path, stamp]) => ({ path, stamp })));
     progress?.(0, stale.length);
@@ -40,8 +41,9 @@ export class SemanticSync {
     return done;
   }
 
-  /** Uploads one changed note; a note without content is removed. */
+  /** Uploads one changed note; a note without content is removed, one in an excluded folder is not uploaded. */
   async upsert(entry: StorageEntry): Promise<void> {
+    if (containingFolder(entry.path, this.excluded)) return this.index.remove([entry.path]);
     const note = await this.read(entry.path, stampOf(entry));
     if (note) await this.index.upsert([note]);
   }

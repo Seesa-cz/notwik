@@ -232,7 +232,7 @@ fn usage_log_file(app: &AppHandle, mcp: &crate::settings::Mcp) -> Result<Option<
   if mcp.usage_log_path.is_empty() { Ok(Some(log_file(app, USAGE_LOG)?)) } else { Ok(Some(PathBuf::from(&mcp.usage_log_path))) }
 }
 
-fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp, semantic: bool) -> Result<Spec, String> {
+fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp, semantic: bool, exclude: &[String]) -> Result<Spec, String> {
   let (port, write_dir) = (mcp.port, mcp.write_dir.as_str());
   let usage = usage_log_file(app, mcp)?;
   let mut command = mcp_command(&repo_root())?;
@@ -246,7 +246,10 @@ fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp,
     ensure_token(&token)?;
     command.env("NOTWIK_SEMANTIC_TOKEN_FILE", &token);
   }
-  Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}|{}", usage.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), command, log: log_file(app, "mcp.log")? })
+  // Folders left out of the semantic search (T141), as a JSON array; the server must skip the same notes as the app.
+  let exclude = serde_json::to_string(exclude).map_err(|e| e.to_string())?;
+  command.env("NOTWIK_SEMANTIC_EXCLUDE", &exclude);
+  Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}|{}|{exclude}", usage.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), command, log: log_file(app, "mcp.log")? })
 }
 
 /// The last lines of a log, for the reason a service stopped.
@@ -338,7 +341,7 @@ pub fn apply(app: &AppHandle) {
   let semantic_want = if wanted.semantic { semantic_spec(app, &wanted.semantic_executable).map(Some) } else { Ok(None) };
   reconcile(&mut services.semantic.lock().unwrap(), semantic_want, &|pid| remember(app, "semantic", pid));
   let mcp_want = if wanted.mcp.enabled {
-    mcp_spec(app, wanted.doc_root.as_deref(), &wanted.mcp, wanted.semantic).map(Some)
+    mcp_spec(app, wanted.doc_root.as_deref(), &wanted.mcp, wanted.semantic, &wanted.semantic_exclude).map(Some)
   } else {
     Ok(None)
   };

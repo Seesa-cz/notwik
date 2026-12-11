@@ -80,6 +80,8 @@ export class DocRoot {
     app.query = '';
     app.tagFilter = [];
     app.docRoot = next.root;
+    // Read before the first sync, which leaves these folders out of the semantic index (T141).
+    app.semanticExclude = await invoke<string[]>('settings_semantic_exclude', { docRoot: next.root });
     app.selected = null;
     app.expanded.clear();
     app.message = null;

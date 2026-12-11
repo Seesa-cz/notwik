@@ -4,7 +4,8 @@ import type { Conflict } from '@notwik/core';
 /** Width and collapsed state of the navigation panel. */
 export interface NavigationState { width: number; collapsed: boolean }
 
-export interface MenuItem { label: string; run: () => void; disabled?: boolean }
+/** `checked` set = a checkbox item; `title` = tooltip. */
+export interface MenuItem { label: string; run: () => void; disabled?: boolean; checked?: boolean; title?: string }
 
 export type UnsavedChoice = 'save' | 'discard' | 'cancel';
 export interface UnsavedQuestion { files: string[]; saveLabel: string; canDiscard: boolean; done: (choice: UnsavedChoice) => void }

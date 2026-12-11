@@ -339,7 +339,7 @@ test('theme: Paper is installed and applies its warm background with the light t
 
 /** A fake notwik-semantic service answering at the default address. */
 async function fakeSemantic(page: Page) {
-  const seen = { upserts: [] as string[], searches: [] as string[], auth: new Set<string>() };
+  const seen = { upserts: [] as string[], searches: [] as string[], auth: new Set<string>(), synced: [] as string[] };
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST' };
   await page.route('http://127.0.0.1:7731/**', async (route) => {
     const request = route.request();
@@ -349,6 +349,7 @@ async function fakeSemantic(page: Page) {
     const body = request.postDataJSON() ?? {};
     const json = (data: unknown) => route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(data) });
     if (url === '/health') return json({ ok: true, ready: true });
+    if (url === '/v1/sync') seen.synced = body.notes.map((n: { path: string }) => n.path).sort();
     if (url === '/v1/sync') return json({ stale: body.notes.map((n: { path: string }) => n.path), removed: 0 });
     if (url === '/v1/upsert') { seen.upserts.push(...body.notes.map((n: { path: string }) => n.path)); return json({ upserted: body.notes.length, chunks: body.notes.length }); }
     if (url === '/v1/search') { seen.searches.push(body.query); return json({ hits: [{ path: 'Projekty/Beta.html', title: 'Beta', tags: [], heading: '', snippet: 'close in meaning', score: 0.9 }] }); }
@@ -369,6 +370,69 @@ test('semantic search: notes are uploaded and the "by meaning" switch shows the 
   await expect(results.getByText('close in meaning')).toBeVisible();
   await expect(results.getByRole('button')).toHaveCount(1);
   expect(seen.searches).toEqual(['fruit that is yellow']);
+});
+
+const excludedList = (page: Page) => page.evaluate(() => window.fake!.settings.semanticExclude['/fake/DocRoot'] ?? []);
+const color = (page: Page, name: string) => item(page, name).evaluate((e) => getComputedStyle(e).color);
+const EXCLUDE_SEED: FakeSeed = { ...SEED, dirs: ['Projekty/Sub'], semantic: { enabled: true } };
+
+test('semantic exclude: notes of an excluded folder are not sent to the service and the folder is grey in the tree', async ({ page }) => {
+  const seen = await fakeSemantic(page);
+  await start(page, { ...EXCLUDE_SEED, semanticExclude: { '/fake/DocRoot': ['Projekty'] } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html']);
+  expect(seen.upserts).toEqual(['Alpha.html']);
+  await item(page, 'Projekty').click();
+  const grey = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--nw-tree-excluded').trim());
+  expect(grey).toBe('#8a9099');
+  const rgb = 'rgb(138, 144, 153)';
+  expect(await color(page, 'Projekty')).toBe(rgb);
+  expect(await color(page, 'Beta')).toBe(rgb);
+  expect(await color(page, 'Sub')).toBe(rgb);
+  expect(await color(page, 'Alpha')).not.toBe(rgb);
+});
+
+test('semantic exclude: the folder menu turns it on and off; a subfolder shows it inherited', async ({ page }) => {
+  const seen = await fakeSemantic(page);
+  await start(page, EXCLUDE_SEED);
+  await expect.poll(() => seen.synced, { timeout: 8000 }).toHaveLength(3);
+  await item(page, 'Projekty').click({ button: 'right' });
+  const toggle = page.getByRole('menuitemcheckbox', { name: /Vynechat ze sémantického hledání/ });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect.poll(() => excludedList(page)).toEqual(['Projekty']);
+  await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html']);
+  await item(page, 'Projekty').click();
+  await item(page, 'Sub').click({ button: 'right' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).toHaveAttribute('title', 'Vynecháno s nadřazenou složkou Projekty');
+  await page.keyboard.press('Escape');
+  await item(page, 'Projekty').click({ button: 'right' });
+  await toggle.click();
+  await expect.poll(() => excludedList(page)).toEqual([]);
+  await expect.poll(() => seen.synced, { timeout: 8000 }).toHaveLength(3);
+});
+
+test('semantic exclude: the settings list adds and removes folders; renaming a folder keeps it excluded', async ({ page }) => {
+  await start(page, { ...EXCLUDE_SEED, semanticExclude: { '/fake/DocRoot': ['Projekty/Sub'] } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  const list = dialog(page).getByTestId('semantic-excluded');
+  await expect(list).toContainText('Projekty/Sub');
+  await list.getByRole('button', { name: 'Odebrat: Projekty/Sub' }).click();
+  await expect(list).toContainText('Žádné');
+  await list.getByRole('button', { name: 'Přidat složku…' }).click();
+  await page.locator('dialog[open]').last().getByRole('button', { name: 'Projekty', exact: true }).click();
+  await expect(list).toContainText('Projekty');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => excludedList(page)).toEqual(['Projekty']);
+  await item(page, 'Projekty').click();
+  await page.getByRole('button', { name: 'Přejmenovat' }).click();
+  await answer(page, 'Logy', 'Přejmenovat');
+  await expect(item(page, 'Logy')).toBeVisible();
+  await expect.poll(() => excludedList(page)).toEqual(['Logy']);
+  await page.screenshot({ path: 'test-results/semantic-exclude-tree.png' });
 });
 
 test('semantic search: the "by meaning" switch keeps its size and its label stays inside the navigation panel', async ({ page }) => {

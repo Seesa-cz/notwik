@@ -56,6 +56,8 @@ export class AppState {
   /** Optional semantic search: settings, state of the service, the "by meaning" switch of the search box and its hits. */
   semantic = $state.raw<SemanticSettings>({ enabled: false, executable: '' });
   semanticInstall = $state.raw<SemanticInstallStatus>({ state: 'idle', detail: '' });
+  /** Folders of the open DocRoot left out of the semantic search (T141). */
+  semanticExclude = $state.raw<string[]>([]);
   /** The MCP server the app runs, and the state of both services (D51). */
   mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '' });
   /** Where the MCP usage log goes when the settings give no path. */

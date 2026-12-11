@@ -41,6 +41,18 @@ describe('SemanticSync', () => {
     await new SemanticSync(storage, index).syncAll(await storage.list());
     expect(index.known.has('gone.html')).toBe(false);
   });
+
+  it('leaves out notes in excluded folders and their subfolders, ignoring case, and drops the ones already indexed', async () => {
+    const storage = new MemoryStorage({ 'a.html': note('A', '<p>x</p>'), 'Logs/l.html': note('L', '<p>x</p>'), 'logs/deep/d.html': note('D', '<p>x</p>'), 'Logsbook/b.html': note('B', '<p>x</p>') });
+    const index = new FakeIndex();
+    await new SemanticSync(storage, index).syncAll(await storage.list());
+    expect(index.known.size).toBe(4);
+    const sync = new SemanticSync(storage, index, ['logs']);
+    await sync.syncAll(await storage.list());
+    expect([...index.known.keys()].sort()).toEqual(['Logsbook/b.html', 'a.html']);
+    await sync.upsert((await storage.list()).find((e) => e.path === 'Logs/l.html')!);
+    expect(index.known.has('Logs/l.html')).toBe(false);
+  });
 });
 
 describe('HttpSemanticIndex', () => {
