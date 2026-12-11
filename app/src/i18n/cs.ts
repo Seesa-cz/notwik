@@ -68,6 +68,7 @@ export const cs = {
   semanticExcluded: 'Vynechané složky',
   semanticExcludedHint: 'Poznámky v těchto složkách a jejich podsložkách se do sémantického hledání nedostanou; fulltext je najde dál. Platí pro otevřený DocRoot.',
   semanticExcludedNone: 'Žádné',
+  semanticOff: 'Sémantické hledání vypnuto',
   semanticExcludeAdd: 'Přidat složku…',
   semanticExcludeRemove: 'Odebrat',
   semanticExcludeFolder: 'Vynechat ze sémantického hledání',

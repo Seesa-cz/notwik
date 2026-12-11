@@ -383,13 +383,24 @@ test('semantic exclude: notes of an excluded folder are not sent to the service 
   await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html']);
   expect(seen.upserts).toEqual(['Alpha.html']);
   await item(page, 'Projekty').click();
-  const grey = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--nw-tree-excluded').trim());
-  expect(grey).toBe('#8a9099');
-  const rgb = 'rgb(138, 144, 153)';
-  expect(await color(page, 'Projekty')).toBe(rgb);
-  expect(await color(page, 'Beta')).toBe(rgb);
-  expect(await color(page, 'Sub')).toBe(rgb);
-  expect(await color(page, 'Alpha')).not.toBe(rgb);
+  const dim = 'rgba(0, 0, 0, 0.85)';
+  await page.mouse.move(400, 900);
+  expect(await color(page, 'Projekty')).toBe(dim);
+  expect(await color(page, 'Beta')).toBe(dim);
+  expect(await color(page, 'Sub')).toBe(dim);
+  expect(await color(page, 'Alpha')).not.toBe(dim);
+  // Hover shows the full text color; resting there for 2 s shows the tooltip, moving away hides it.
+  await item(page, 'Beta').hover();
+  await expect.poll(() => color(page, 'Beta')).toBe('rgb(0, 0, 0)');
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toHaveCount(0);
+  await expect(tip).toHaveText('Sémantické hledání vypnuto', { timeout: 4000 });
+  await item(page, 'Alpha').hover();
+  await expect(tip).toHaveCount(0);
+  await page.waitForTimeout(2300);
+  await expect(tip).toHaveCount(0);
+  await page.mouse.move(400, 900);
+  await page.locator('.tree').screenshot({ path: 'test-results/semantic-exclude-dim.png' });
 });
 
 test('semantic exclude: the folder menu turns it on and off; a subfolder shows it inherited', async ({ page }) => {

@@ -69,11 +69,12 @@
   ul { list-style: none; margin: 0; padding: 0; }
   button {
     display: block; width: 100%; padding: 3px 8px; border: 0; background: none; text-align: left; cursor: pointer;
-    font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font: inherit; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   button:hover { background: var(--nw-muted-background); }
   button.open { font-weight: 600; }
   button.excluded { color: var(--nw-tree-excluded); }
+  button.excluded:hover { color: var(--nw-text); }
   button.selected { background: var(--nw-hover); }
   button.over { outline: 2px solid var(--nw-accent); outline-offset: -2px; background: var(--nw-selected); }
   .icon { display: inline-block; width: 14px; }

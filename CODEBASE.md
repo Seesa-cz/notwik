@@ -273,8 +273,8 @@ notwik/
 | `app/src/i18n/index.ts` | `t` = strings of the language chosen at startup (`setLanguage` in `main.ts`, from `settings_language`); `errorText(e)`; `dateLocale()` |
 | `app/src/i18n/cs.ts`, `en.ts` | The UI strings per language, `Strings` type |
 | `app/src/ui/Navigation.svelte` | Navigation panel width and collapsing (also in a narrow window); parts named: App menu, Navigation toggle |
-| `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop; entries in excluded folders in `--nw-tree-excluded` |
-| `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open` |
+| `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop; entries in excluded folders in `--nw-tree-excluded` (full text color on hover) |
+| `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open`; tooltip "Semantic search off" after the pointer rests 2 s on an excluded entry |
 | `app/src/ui/EditorArea.svelte` | Editor frames in creation order (hidden ones stay mounted), divider and split, shared toolbar height and `:global(.tox-…)` CSS (D27); props `app`, `mount` |
 | `app/src/ui/Dialog.svelte` | Modal prompt (with an optional check of the value) and confirmation |
 | `app/src/ui/types.ts` | `NavigationState`, `MenuItem`, `UnsavedChoice`, `UnsavedQuestion`, `Autosave`, `SemanticSettings`, `SemanticInstallStatus`, `McpSettings`, `ServiceState`, `ServicesStatus`, `SemanticStatus`, `PathSource`, `AppPaths`, `AppFolder`, `TagSort`, `TabView` |

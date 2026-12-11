@@ -72,6 +72,24 @@
     },
   };
 
+  /** Tooltip of an excluded entry (T142), shown once the pointer has rested on it for TIP_MS. */
+  const TIP_MS = 2000;
+  let tip = $state.raw<{ x: number; y: number } | null>(null);
+  let tipTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function tipMove(e: PointerEvent) {
+    clearTimeout(tipTimer);
+    tip = null;
+    if (drag || !(e.target as Element).closest?.('button.excluded')) return;
+    const { clientX: x, clientY: y } = e;
+    tipTimer = setTimeout(() => (tip = { x, y }), TIP_MS);
+  }
+
+  function tipHide() {
+    clearTimeout(tipTimer);
+    tip = null;
+  }
+
   function treeKey(e: KeyboardEvent) {
     if (e.key === 'F2') void fileOps.rename();
     if (e.key === 'Delete') void fileOps.remove();
@@ -95,10 +113,17 @@
   class:over={drag?.target === ''}
   ondragover={(e) => actions.dragOver(e, '', null)}
   ondrop={(e) => { e.preventDefault(); actions.drop(''); }}
+  onpointermove={tipMove}
+  onpointerleave={tipHide}
+  onpointerdown={tipHide}
+  onscroll={tipHide}
 >
   <Tree nodes={app.tree} selected={app.selected?.path ?? null} openPath={app.openPath} expanded={app.expanded} dropTarget={drag?.target ?? null} excluded={app.semanticExclude} {actions} />
   {#if app.docRoot && app.tree.length === 0}<p class="hint">{t.emptyDocRoot}</p>{/if}
 </div>
+{#if tip}
+  <div class="tip" role="tooltip" style:left="{tip.x + 12}px" style:top="{tip.y + 16}px">{t.semanticOff}</div>
+{/if}
 {#if drag?.visible}
   <div class="drag-label" class:invalid={drag.target === null} style:left="{drag.x + 14}px" style:top="{drag.y + 14}px">
     {entryLabel(drag.node)}{#if drag.target !== null}&nbsp;→ {folderLabel(drag.target)}{:else}&nbsp;⃠{/if}
@@ -111,5 +136,6 @@
   .tree.over { outline: 2px solid var(--nw-accent); outline-offset: -2px; }
   .hint { color: var(--nw-text-hint); padding: 0 12px; }
   .drag-label { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border-radius: 4px; background: var(--nw-drag-background); color: var(--nw-drag-text); font-size: 13px; white-space: nowrap; }
+  .tip { position: fixed; z-index: 3000; pointer-events: none; padding: 2px 8px; border: 1px solid var(--nw-border-strong); border-radius: 4px; background: var(--nw-background); box-shadow: 0 2px 8px var(--nw-shadow); font-size: 13px; white-space: nowrap; }
   .drag-label.invalid { background: var(--nw-drag-refused-background); }
 </style>
