@@ -255,7 +255,7 @@ notwik/
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
-| `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders |
+| `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); fixed-size dialog, left list of section names scrolls the right panel to a section and marks the visible one; actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |

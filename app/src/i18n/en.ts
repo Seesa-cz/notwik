@@ -37,6 +37,7 @@ export const en: Strings = {
   conflictCopySuffix: (stamp) => `(conflict ${stamp})`,
   checklist: 'Checklist',
   settings: 'Settings',
+  settingsSections: 'Settings sections',
   appMenu: 'Menu',
   navigation: 'Navigation',
   showNavigation: 'Show navigation',

@@ -1,4 +1,5 @@
-<!-- Application settings, one group per area; changes apply with Apply, actions (index rebuild) run at once. -->
+<!-- Application settings, one group per area; changes apply with Apply, actions (index rebuild) run at once.
+     Left: the section names, a click scrolls the right panel to that section (T140). -->
 <script lang="ts">
   import type { AppFolder, AppPaths, Autosave, McpSettings, SemanticInstallStatus, SemanticSettings, SemanticStatus, ServicesStatus } from './types';
   import type { ThemeState } from '../theme-files';
@@ -75,18 +76,61 @@
   function show(dialog: HTMLDialogElement) {
     dialog.showModal();
   }
+
+  /** The sections in their order; Locations only once the folders are read. */
+  const sections = $derived([
+    { id: 'saving', name: t.saving },
+    { id: 'language', name: t.language },
+    { id: 'appearance', name: t.appearance },
+    { id: 'semantic', name: t.semanticSearch },
+    { id: 'mcp', name: t.mcpServer },
+    { id: 'index', name: t.noteIndex },
+    ...(paths ? [{ id: 'locations', name: t.locations }] : []),
+  ]);
+  let content: HTMLElement | undefined = $state();
+  let active = $state('saving');
+  /** The section picked in the list; it stays marked until the user scrolls by hand (short last sections never reach the top). */
+  let picked: string | null = null;
+
+  function pick(id: string) {
+    picked = id;
+    active = id;
+    content?.querySelector(`[data-section="${id}"]`)?.scrollIntoView({ block: 'start' });
+  }
+
+  /** Marks the last section whose top has passed the top of the panel. */
+  function spy() {
+    if (!content || picked) return;
+    const top = content.getBoundingClientRect().top + 8;
+    let current = sections[0].id;
+    for (const s of sections) {
+      const el = content.querySelector(`[data-section="${s.id}"]`);
+      if (el && el.getBoundingClientRect().top <= top) current = s.id;
+    }
+    active = current;
+  }
+
+  function manual() {
+    picked = null;
+  }
 </script>
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
   <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice); }}>
     <h2>{t.settings}</h2>
-    <fieldset>
+    <nav aria-label={t.settingsSections}>
+      {#each sections as s (s.id)}
+        <button type="button" aria-current={active === s.id ? 'true' : undefined} onclick={() => pick(s.id)}>{s.name}</button>
+      {/each}
+    </nav>
+    <section class="content" bind:this={content} onscroll={spy} onwheel={manual} onpointerdown={manual} onkeydown={manual} role="presentation">
+    <fieldset data-section="saving">
       <legend>{t.saving}</legend>
       <label><input type="checkbox" bind:checked={enabled} /> {t.autosave}</label>
       <label>{t.autosaveDelay} <input type="number" min="1" max="600" step="1" required disabled={!enabled} bind:value={seconds} /></label>
     </fieldset>
-    <fieldset>
+    <fieldset data-section="language">
       <legend>{t.language}</legend>
       <label>{t.language}
         <select bind:value={languageChoice}>
@@ -95,7 +139,7 @@
       </label>
       <small>{t.languageHint}</small>
     </fieldset>
-    <fieldset>
+    <fieldset data-section="appearance">
       <legend>{t.appearance}</legend>
       <label>{t.theme}
         <select bind:value={themeName}>
@@ -110,7 +154,7 @@
         <ul class="warnings">{#each theme.warnings as w}<li>{t.themeWarning(w)}</li>{/each}</ul>
       {/if}
     </fieldset>
-    <fieldset>
+    <fieldset data-section="semantic">
       <legend>{t.semanticSearch}</legend>
       <label><input type="checkbox" bind:checked={semanticOn} /> {t.semanticEnabled}</label>
       <small class:bad={semanticOn && (services.semantic.state === 'failed' || semanticStatus === 'unreachable')} data-testid="semantic-status">{semanticText}</small>
@@ -118,7 +162,7 @@
       <button type="button" title={t.semanticInstallHint} disabled={semanticInstall.state === 'running'} onclick={installSemantic}>{t.semanticInstall}</button>
       {#if installText}<small class:bad={semanticInstall.state === 'failed'} data-testid="semantic-install">{installText}</small>{/if}
     </fieldset>
-    <fieldset>
+    <fieldset data-section="mcp">
       <legend>{t.mcpServer}</legend>
       <label><input type="checkbox" bind:checked={mcpOn} /> {t.mcpEnabled}</label>
       <label>{t.mcpPort} <input type="number" min="1024" max="65535" step="1" required disabled={!mcpOn} bind:value={mcpPort} /></label>
@@ -128,12 +172,12 @@
       <label>{t.mcpUsageLogPath} <input type="text" disabled={!mcpOn || !usageLog} placeholder={usageLogDefault} bind:value={usageLogPath} /></label>
       <small class:bad={mcpOn && services.mcp.state === 'failed'} data-testid="mcp-status">{mcpText}</small>
     </fieldset>
-    <fieldset>
+    <fieldset data-section="index">
       <legend>{t.noteIndex}</legend>
       <button type="button" title={t.rebuildIndexHint} disabled={!rebuildIndex} onclick={() => rebuildIndex?.()}>{t.rebuildIndex}</button>
     </fieldset>
     {#if paths}
-      <fieldset data-testid="locations">
+      <fieldset data-testid="locations" data-section="locations">
         <legend>{t.locations}</legend>
         {#each FOLDERS as kind (kind)}
           <span class="location">
@@ -145,7 +189,8 @@
         <small data-testid="location-source">{t.locationSources[paths.source]}</small>
       </fieldset>
     {/if}
-    <div>
+    </section>
+    <div class="actions">
       <button type="button" onclick={cancel}>{t.cancel}</button>
       <button type="submit">{t.apply}</button>
     </div>
@@ -153,9 +198,16 @@
 </dialog>
 
 <style>
-  dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 16px; min-width: 360px; }
-  h2 { margin: 0 0 12px; font-size: 16px; }
-  fieldset { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; border: 1px solid var(--nw-border); border-radius: 6px; }
+  /* Fixed size: switching sections does not resize the dialog; the right panel scrolls. */
+  dialog { border: 1px solid var(--nw-border-strong); border-radius: 6px; padding: 16px; width: min(760px, 92vw); height: min(560px, 86vh); box-sizing: border-box; }
+  form { display: grid; grid-template-columns: 13em minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 12px; height: 100%; }
+  h2 { grid-column: 1 / -1; margin: 0 0 12px; font-size: 16px; }
+  nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; border-right: 1px solid var(--nw-border); padding-right: 8px; }
+  nav button { text-align: left; font: inherit; padding: 5px 8px; border: none; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+  nav button:hover { background: var(--nw-hover); }
+  nav button[aria-current='true'] { background: var(--nw-selected); color: var(--nw-accent); }
+  .content { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 4px; }
+  fieldset { flex: none; display: flex; align-items: flex-start; flex-direction: column; gap: 8px; border: 1px solid var(--nw-border); border-radius: 6px; }
   input[type='number'] { width: 70px; font: inherit; }
   input[type='text'] { font: inherit; width: 100%; box-sizing: border-box; }
   select { font: inherit; }
@@ -166,5 +218,5 @@
   .location { display: grid; grid-template-columns: 9em minmax(0, 1fr) auto; align-items: center; gap: 8px; align-self: stretch; }
   .location code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; font-size: 12px; }
   .warnings { margin: 0; padding-left: 18px; color: var(--nw-error); font-size: 13px; max-height: 110px; overflow: auto; }
-  div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>

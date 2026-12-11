@@ -444,6 +444,28 @@ test('settings: locations show the app folders and open them', async ({ page }) 
   expect(await page.evaluate(() => window.fake!.openedFolders)).toEqual(['data']);
 });
 
+test('settings: the section list scrolls the content to a section and marks it', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  const nav = dialog(page).getByRole('navigation', { name: 'Sekce nastavení' });
+  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Umístění']);
+  await expect(nav.getByRole('button', { name: 'Ukládání' })).toHaveAttribute('aria-current', 'true');
+  const box = await dialog(page).boundingBox();
+  await nav.getByRole('button', { name: 'Umístění' }).click();
+  await expect(dialog(page).getByTestId('locations')).toBeInViewport();
+  await expect(nav.getByRole('button', { name: 'Umístění' })).toHaveAttribute('aria-current', 'true');
+  await expect(nav.getByRole('button', { name: 'Ukládání' })).not.toHaveAttribute('aria-current', 'true');
+  // Fixed size: the dialog does not change with the content; the actions stay visible.
+  expect(await dialog(page).boundingBox()).toEqual(box);
+  await expect(dialog(page).getByRole('button', { name: 'Použít' })).toBeInViewport();
+  // Scrolling by hand marks the section at the top again.
+  await dialog(page).locator('.content').hover();
+  await page.mouse.wheel(0, -5000);
+  await expect(nav.getByRole('button', { name: 'Ukládání' })).toHaveAttribute('aria-current', 'true');
+  await page.screenshot({ path: 'test-results/settings-sections.png' });
+});
+
 test('MCP server: off by default; the settings turn it on with a port and a write folder', async ({ page }) => {
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();
