@@ -65,7 +65,7 @@ it('Mimir category usage texts become folder descriptions', () => {
     'kb/projects/x/.mimir.yaml': 'search_weight: 0.5\n',
     'kb/projects/x/Note.md': '# Note\n',
   });
-  expect(out('kb/projects/.notwik-folder.txt')).toBe('Per-project documents: stack, modules and decisions.');
-  expect(() => out('kb/projects/x/.notwik-folder.txt')).toThrow();
+  expect(out('kb/projects/.notwik-folder.yaml')).toBe('description: "Per-project documents: stack, modules and decisions."\n');
+  expect(() => out('kb/projects/x/.notwik-folder.yaml')).toThrow();
   expect(() => out('kb/projects/.mimir.yaml')).toThrow();
 });

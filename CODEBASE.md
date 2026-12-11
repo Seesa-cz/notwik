@@ -17,7 +17,7 @@ notwik/
 ├── package.json                      # npm workspaces root (packages/core, packages/mcp, app); typecheck/test/build/tauri/test:e2e/import:obsidian/release scripts
 ├── scripts/
 │   ├── build-release.mjs             # Release build: deb (Linux), NSIS installer + portable zip (Windows) with the MCP executable and install script (T131)
-│   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta, .mimir.yaml usage → .notwik-folder.txt)
+│   └── obsidian-to-notwik.mjs        # Obsidian vault folders → notwik DocRoot (.md → .html, frontmatter → head meta, .mimir.yaml usage → .notwik-folder.yaml description)
 ├── packages/
 │   └── core/                         # @notwik/core — reusable TS module, no Tauri imports (D1)
 │       ├── package.json              # Source exports (src/index.ts), vitest + jsdom
@@ -38,7 +38,7 @@ notwik/
 │       │   ├── remote.ts             # Block / restore remote resource URLs
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
-│       │   ├── folder-text.ts        # Folder description in the hidden file `.notwik-folder.txt` (D57)
+│       │   ├── folder-meta.ts        # Folder settings in the hidden YAML file `.notwik-folder.yaml`: description, semantic_search
 │       │   ├── theme-file.ts         # Theme file format: parse `key = #color` lines with warnings, write a template
 │       │   ├── palette.ts            # Palette names, block aliases and the Light palette values (source of the Light theme keys, D43)
 │       │   ├── devlog.ts             # project dev history as HTML notes (TASK, PROGRESS, DECISIONS): parse and edit on the DOM (D55)
@@ -62,7 +62,7 @@ notwik/
 │           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
-│           ├── folder-text.test.ts   # folder description read/write
+│           ├── folder-meta.test.ts   # folder settings read/write, kept keys, damaged files, excluded folders
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           ├── links.test.ts         # href resolving, rewriting, index
@@ -207,7 +207,7 @@ notwik/
 | Module | Responsibility |
 |--------|----------------|
 | `scripts/build-release.mjs` | `version()` from git tags, sidecar copy with target triple, release config, `tauri build`, portable zip via `Compress-Archive` |
-| `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox; `projects/<slug>/dev/{TASK,PROGRESS,DECISIONS}.md` → D55 form (states as text, no linkify/HTML, decision fields as paragraphs); wikilink paths resolve by tail (`projects/x/y` → `mimir-kb/projects/x/y`); `<folder>/.mimir.yaml` `usage` → `<folder>/.notwik-folder.txt` |
+| `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox; `projects/<slug>/dev/{TASK,PROGRESS,DECISIONS}.md` → D55 form (states as text, no linkify/HTML, decision fields as paragraphs); wikilink paths resolve by tail (`projects/x/y` → `mimir-kb/projects/x/y`); `<folder>/.mimir.yaml` `usage` → `<folder>/.notwik-folder.yaml` `description` |
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
 | `packages/core/src/note-format.ts` | `NoteFormat` (`handles`, `read` → `NoteInfo`, `newDocument`), `htmlFormat`, `noteFormats`, `formatFor(path)`; used by `NoteIndex` and `createNote` |
 | `packages/core/src/sanitize.ts` | `sanitizeBody` — strip scripts, handlers, iframes; keep style/class/data-*/SVG/custom elements |
@@ -221,7 +221,7 @@ notwik/
 | `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
 | `app/src/theme.ts` | `lightPalette()` for pasted colors; default UI theme (`--nw-<key>` colors), `darkTheme`, `paperTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
-| `packages/core/src/folder-text.ts` | `readFolderText(storage, dir)`, `writeFolderText(storage, dir, text)` (blank text removes the file), `FOLDER_TEXT_FILE` |
+| `packages/core/src/folder-meta.ts` | `FOLDER_META_FILE`, `parseFolderMeta(text) -> {description, semanticSearch}` (damaged = defaults), `readFolderMeta(storage, dir)`, `writeFolderMeta(storage, dir, {description?, semanticSearch?})` (keeps other keys; empty file removed; damaged file refused with `FolderMetaError`), `semanticExcludedFolders(storage, entries)` |
 | `packages/core/src/theme-file.ts` | `parseThemeFile(text, keys)` → values + warnings with line numbers; `themeFileText`; `colorIsDark` |
 | `packages/core/src/palette.ts` | `paletteNames` (18), `blockAliases` (`nw-note` → blue, `nw-warn` → amber, `nw-ok` → green, `nw-bad` → red), `lightPaletteColors`, `paletteThemeEntries` |
 | `packages/core/src/devlog.ts` | `devSkeleton(kind, slug, today)`, `addTask`, `setTaskState`, `parseTasks`, `appendLog`, `addDecision`, `setDecisionStatus`, `parseDecisions`, `checkSlug`, `devDir(slug)` = `projects/<slug>/dev`; body HTML in, body HTML out; `DevlogError` |
@@ -249,13 +249,13 @@ notwik/
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
 | `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `rebuildIndex` (queued), `chooseDocRoot`, `close`; indexing progress in `app.indexing`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
 | `app/src/editors.ts` | `Editors(app, dialogs, queue, tabs, saving, docRoot, keys)` — `mountEditor` (Svelte action), `showNote(path, newTab?)`; insert/follow note links, images to assets; `WindowKeys` forwarded from the editor frame |
-| `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`; `entryLabel`, `folderLabel`, `filterFolders` |
-| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote, semantic)` — `openMenu` (tree entry or DocRoot; folders get the checkbox "Exclude from semantic search", disabled when inherited), `openPathMenu`, `openTabMenu`, `openAppMenu` |
+| `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`, `editFolderText`, `setSemanticSearch(dirs, on)`; `entryLabel`, `folderLabel`, `filterFolders` |
+| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot; folders get the checkbox "Exclude from semantic search", disabled when inherited), `openPathMenu`, `openTabMenu`, `openAppMenu` |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
-| `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); fixed-size dialog, left list of section names scrolls the right panel to a section and marks the visible one; actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders; Semantic search lists the excluded folders of the open DocRoot (add via folder picker, remove) |
+| `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); fixed-size dialog, left list of section names scrolls the right panel to a section and marks the visible one; actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders; Semantic search lists the excluded folders of the open DocRoot (add via folder picker, remove; Apply writes `semantic_search` in their `.notwik-folder.yaml`) |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu; items with `checked` render as `menuitemcheckbox` |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |
@@ -305,7 +305,7 @@ notwik/
 | Dropped files | `read_dropped_image(uri) -> bytes` |
 | Index cache commands | `index_load(docRoot) -> string or null`, `index_save(docRoot, data)` |
 | Language settings | `settings_language() -> "cs" or "en"`, `settings_set_language(language)`; applied after a restart (the app asks and calls `app_restart()` after unsaved notes are settled) |
-| Semantic and MCP services | `settings_semantic() -> {enabled, executable}`, `settings_set_semantic(enabled, executable)` (absolute or empty), `semantic_install()`, `semantic_install_status() -> {state: idle|running|done|failed, detail}`, `settings_mcp() -> {enabled, port, writeDir, usageLog, usageLogPath}`, `settings_set_mcp(enabled, port, writeDir, usageLog, usageLogPath)` (start/stop the process), `mcp_usage_log_default() -> path`, `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; `settings_semantic_exclude(docRoot) -> folders`, `settings_set_semantic_exclude(docRoot, folders) -> folders` (cleaned, sorted; restarts MCP); MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE`, `NOTWIK_SEMANTIC_EXCLUDE` (JSON array) |
+| Semantic and MCP services | `settings_semantic() -> {enabled, executable}`, `settings_set_semantic(enabled, executable)` (absolute or empty), `semantic_install()`, `semantic_install_status() -> {state: idle|running|done|failed, detail}`, `settings_mcp() -> {enabled, port, writeDir, usageLog, usageLogPath}`, `settings_set_mcp(enabled, port, writeDir, usageLog, usageLogPath)` (start/stop the process), `mcp_usage_log_default() -> path`, `services_status() -> {semantic, mcp}` each `{state: off|running|failed, detail}`, `semantic_connection() -> {url, token}` or null; `settings_take_semantic_exclude(docRoot) -> folders` (old T141 list, returned once and removed); MCP env set by the app: `NOTWIK_MCP_PORT`, `NOTWIK_WRITE_DIR`, `NOTWIK_SEMANTIC_TOKEN_FILE` |
 | Settings commands | `settings_doc_root() -> path or null`, `settings_set_doc_root(path)`, `settings_author() -> name or null`, `settings_set_author(author)`, `settings_tabs(docRoot) -> {tabs, active, side}`, `settings_set_tabs(docRoot, tabs, active, side)`, `settings_autosave() -> {enabled, seconds}`, `settings_set_autosave(enabled, seconds)`, `settings_navigation() -> {width, collapsed}`, `settings_set_navigation(width, collapsed)`, `settings_tag_sort() -> 'name' or 'count'`, `settings_set_tag_sort(sort)`, `settings_theme() -> name or null`, `settings_set_theme(name)` |
 | Theme commands | `themes_list() -> names`, `theme_read(name) -> text`, `theme_install(name, text)` (keeps an existing file), `themes_dir_open()` |
 | Folder commands | `paths_info() -> {source, config, data, cache}`, `paths_open(kind: config|data|cache)` (creates and opens the folder; settings dialog section Locations) |

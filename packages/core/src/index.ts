@@ -26,7 +26,7 @@ export {
   type SemanticIndex, type SemanticNote, type SemanticHit, type SemanticMode, type SemanticSearchOptions,
 } from './semantic';
 export { SemanticSync, stampOf } from './semantic-sync';
-export { FOLDER_TEXT_FILE, readFolderText, writeFolderText } from './folder-text';
+export { FOLDER_META_FILE, FolderMetaError, parseFolderMeta, readFolderMeta, writeFolderMeta, semanticExcludedFolders, type FolderMeta } from './folder-meta';
 export { NoteIndex } from './note-index';
 export { inlinePaletteColors, normalizeColors, nearestPaletteName, parseCssColor, type PaletteColors, type ColorChange, type ColorNormalization } from './color-classes';
 export { checkHtmlProfile, type ProfileIssue, type ProfileResult } from './html-profile';

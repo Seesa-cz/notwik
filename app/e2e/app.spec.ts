@@ -160,13 +160,13 @@ test('right click on a folder edits its description, kept in a hidden file', asy
   await page.getByRole('menuitem', { name: 'Upravit popis složky…' }).click();
   await expect(dialog(page).getByRole('textbox')).toHaveValue('');
   await answer(page, 'Poznámky k projektům', 'Uložit');
-  expect(await file(page, 'Projekty/.notwik-folder.txt')).toBe('Poznámky k projektům');
+  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBe('description: Poznámky k projektům\n');
   await expect(item(page, 'Projekty')).toBeVisible();
   await item(page, 'Projekty').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Upravit popis složky…' }).click();
   await expect(dialog(page).getByRole('textbox')).toHaveValue('Poznámky k projektům');
   await answer(page, '', 'Uložit');
-  expect(await file(page, 'Projekty/.notwik-folder.txt')).toBeNull();
+  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBeNull();
 });
 
 test('deleting a folder moves it to the trash after confirmation', async ({ page }) => {
@@ -372,18 +372,20 @@ test('semantic search: notes are uploaded and the "by meaning" switch shows the 
   expect(seen.searches).toEqual(['fruit that is yellow']);
 });
 
-const excludedList = (page: Page) => page.evaluate(() => window.fake!.settings.semanticExclude['/fake/DocRoot'] ?? []);
+/** Folders whose .notwik-folder.yaml says semantic_search: false. */
+const excludedList = (page: Page) => page.evaluate(() => [...window.fake!.files].filter(([p, text]) => p.endsWith('/.notwik-folder.yaml') && text.includes('semantic_search: false')).map(([p]) => p.slice(0, -'/.notwik-folder.yaml'.length)).sort());
+const OFF = 'semantic_search: false\n';
 const color = (page: Page, name: string) => item(page, name).evaluate((e) => getComputedStyle(e).color);
 const EXCLUDE_SEED: FakeSeed = { ...SEED, dirs: ['Projekty/Sub'], semantic: { enabled: true } };
 
 test('semantic exclude: notes of an excluded folder are not sent to the service and the folder is grey in the tree', async ({ page }) => {
   const seen = await fakeSemantic(page);
-  await start(page, { ...EXCLUDE_SEED, semanticExclude: { '/fake/DocRoot': ['Projekty'] } });
+  await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/.notwik-folder.yaml': OFF } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html']);
   expect(seen.upserts).toEqual(['Alpha.html']);
   await item(page, 'Projekty').click();
-  const dim = 'rgba(0, 0, 0, 0.85)';
+  const dim = 'rgba(0, 0, 0, 0.5)';
   await page.mouse.move(400, 900);
   expect(await color(page, 'Projekty')).toBe(dim);
   expect(await color(page, 'Beta')).toBe(dim);
@@ -403,10 +405,19 @@ test('semantic exclude: notes of an excluded folder are not sent to the service 
   await page.locator('.tree').screenshot({ path: 'test-results/semantic-exclude-dim.png' });
 });
 
+test('semantic exclude: folders kept in the settings by T141 are written into .notwik-folder.yaml once', async ({ page }) => {
+  await start(page, { ...EXCLUDE_SEED, semanticExclude: { '/fake/DocRoot': ['Projekty', 'Gone'] } });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect.poll(() => file(page, 'Projekty/.notwik-folder.yaml')).toBe(OFF);
+  expect(await file(page, 'Gone/.notwik-folder.yaml')).toBeNull();
+  expect(await page.evaluate(() => window.fake!.settings.semanticExclude)).toEqual({});
+  expect(await item(page, 'Projekty').evaluate((e) => e.classList.contains('excluded'))).toBe(true);
+});
+
 test('semantic exclude: a theme file without tree-excluded dims its own text color', async ({ page }) => {
   await start(page, { ...SEED, theme: 'Old', themes: { Old: 'background = #1a1d21\ntext = #d7dae0\n' } });
   await expect(item(page, 'Alpha')).toBeVisible();
-  expect(await cssVar(page, 'tree-excluded')).toBe('#d7dae0d9');
+  expect(await cssVar(page, 'tree-excluded')).toBe('#d7dae080');
 });
 
 test('semantic exclude: the folder menu turns it on and off; a subfolder shows it inherited', async ({ page }) => {
@@ -428,11 +439,16 @@ test('semantic exclude: the folder menu turns it on and off; a subfolder shows i
   await item(page, 'Projekty').click({ button: 'right' });
   await toggle.click();
   await expect.poll(() => excludedList(page)).toEqual([]);
+  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBeNull();
   await expect.poll(() => seen.synced, { timeout: 8000 }).toHaveLength(3);
+  // The file edited by another program (or the MCP server) is picked up too.
+  await page.evaluate((text) => window.fake!.externalWrite('Projekty/Sub/.notwik-folder.yaml', text), OFF);
+  await expect.poll(() => item(page, 'Sub').evaluate((e) => e.classList.contains('excluded'))).toBe(true);
+  await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html', 'Projekty/Beta.html', 'Projekty/Gamma.html']);
 });
 
 test('semantic exclude: the settings list adds and removes folders; renaming a folder keeps it excluded', async ({ page }) => {
-  await start(page, { ...EXCLUDE_SEED, semanticExclude: { '/fake/DocRoot': ['Projekty/Sub'] } });
+  await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/Sub/.notwik-folder.yaml': 'description: Sub notes\nsemantic_search: false\n' } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
   const list = dialog(page).getByTestId('semantic-excluded');
@@ -444,6 +460,9 @@ test('semantic exclude: the settings list adds and removes folders; renaming a f
   await expect(list).toContainText('Projekty');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => excludedList(page)).toEqual(['Projekty']);
+  // The description of Sub stays, only semantic_search is removed.
+  expect(await file(page, 'Projekty/Sub/.notwik-folder.yaml')).toBe('description: Sub notes\n');
+  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBe(OFF);
   await item(page, 'Projekty').click();
   await page.getByRole('button', { name: 'Přejmenovat' }).click();
   await answer(page, 'Logy', 'Přejmenovat');

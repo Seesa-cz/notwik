@@ -73,7 +73,7 @@
   };
 
   /** Tooltip of an excluded entry (T142), shown once the pointer has rested on it for TIP_MS. */
-  const TIP_MS = 2000;
+  const TIP_MS = 1500;
   let tip = $state.raw<{ x: number; y: number } | null>(null);
   let tipTimer: ReturnType<typeof setTimeout> | undefined;
 

@@ -3,7 +3,7 @@
 import { tick } from 'svelte';
 import {
   assetsDirFor, copyNote, createFolder, createNote, dirname, fold, isHiddenName, moveEntry, noteStem, remapPath,
-  readFolderText, removeEntry, renameEntry, renameProblem, updateLinksAfterMove, writeFolderText, type TreeNode,
+  readFolderMeta, removeEntry, renameEntry, renameProblem, updateLinksAfterMove, writeFolderMeta, type TreeNode,
 } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
@@ -60,23 +60,25 @@ export class FileOps {
     });
   };
 
-  /** Edits the description of a folder (D57): a plain text kept in a hidden file inside it. */
+  /** Edits the description of a folder (D57), kept as `description` in its .notwik-folder.yaml (T143). */
   editFolderText = async (node: TreeNode) => {
     const storage = this.app.storage!;
     const text = await this.dialogs.ask({
-      message: t.folderTextTitle(folderLabel(node.path)), value: await readFolderText(storage, node.path), multiline: true, confirmLabel: t.saveText,
+      message: t.folderTextTitle(folderLabel(node.path)), value: (await readFolderMeta(storage, node.path)).description, multiline: true, confirmLabel: t.saveText,
     });
     if (text === null) return;
-    await this.queue.run(() => writeFolderText(storage, node.path, text));
+    await this.queue.run(() => writeFolderMeta(storage, node.path, { description: text })).catch(this.app.report);
   };
 
-  /** Told about a folder renamed or moved (`to`) or deleted (null), for lists of folders kept elsewhere. */
-  onFolderRelocated: (from: string, to: string | null) => void = () => {};
+  /** Turns the semantic search of folders on or off (`semantic_search` in their .notwik-folder.yaml, T143); the refresh picks it up. */
+  setSemanticSearch = (dirs: string[], on: boolean) => this.queue.run(async () => {
+    for (const dir of dirs) await writeFolderMeta(this.app.storage!, dir, { semanticSearch: on });
+    await this.docRoot.refresh();
+  }).catch(this.app.report);
 
   /** After a rename or move: updates links, the open note, the selection and the expanded folders. */
   private async relocated(node: TreeNode, to: string) {
     const app = this.app;
-    if (node.kind === 'dir') this.onFolderRelocated(node.path, to);
     let linkError: unknown = null;
     try {
       await updateLinksAfterMove(app.storage!, node.path, to);
@@ -140,7 +142,6 @@ export class FileOps {
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
       if (app.autosave.enabled && !(await this.saving.saveTabs(affected))) return;
       await removeEntry(app.storage!, node.path, node.kind);
-      if (node.kind === 'dir') this.onFolderRelocated(node.path, null);
       for (const tab of affected) this.tabs.dropTab(tab);
       await this.docRoot.refresh();
     });

@@ -21,22 +21,8 @@ const tokenFile = process.env.NOTWIK_SEMANTIC_TOKEN_FILE;
 const semanticToken = process.env.NOTWIK_SEMANTIC_TOKEN ?? (tokenFile ? readFileSync(tokenFile, 'utf8').trim() : '');
 const semantic = semanticToken ? new HttpSemanticIndex(process.env.NOTWIK_SEMANTIC_URL ?? 'http://127.0.0.1:7731', semanticToken) : new NullSemanticIndex();
 // Reading covers the whole DocRoot; writes only go below NOTWIK_WRITE_DIR (default '.' = everywhere).
-// NOTWIK_SEMANTIC_EXCLUDE: JSON array of folders whose notes stay out of the semantic index (T141); the app sets it from its settings.
-const semanticExclude = parseExclude(process.env.NOTWIK_SEMANTIC_EXCLUDE);
-const tools = new NotwikTools(new NodeStorage(root), semantic, { writeDir: process.env.NOTWIK_WRITE_DIR, semanticExclude });
+const tools = new NotwikTools(new NodeStorage(root), semantic, { writeDir: process.env.NOTWIK_WRITE_DIR });
 const usage = process.env.NOTWIK_USAGE_LOG ? new UsageLog(process.env.NOTWIK_USAGE_LOG) : undefined;
-function parseExclude(text: string | undefined): string[] {
-  if (!text) return [];
-  try {
-    const value: unknown = JSON.parse(text);
-    if (Array.isArray(value) && value.every((v) => typeof v === 'string')) return value;
-  } catch {
-    // Reported below.
-  }
-  console.error('NOTWIK_SEMANTIC_EXCLUDE must be a JSON array of folder paths');
-  process.exit(2);
-}
-
 // No top-level await: the same source also builds the CommonJS bundle of the single executable (build-sea.mjs).
 async function main() {
   await tools.start();

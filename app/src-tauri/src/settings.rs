@@ -27,8 +27,9 @@ struct Settings {
   /// Optional MCP server.
   #[serde(default)]
   mcp: Mcp,
-  /// Folders left out of the semantic search, per DocRoot (T141); DocRoot-relative, '/'-separated.
-  #[serde(default)]
+  /// Folders left out of the semantic search, per DocRoot, as T141 kept them; since T143 they live in the folders' .notwik-folder.yaml
+  /// and the app takes them over from here once (`settings_take_semantic_exclude`).
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
   semantic_exclude: BTreeMap<String, Vec<String>>,
 }
 
@@ -107,22 +108,6 @@ fn clean_write_dir(input: &str) -> Result<String, String> {
     return Err(format!("{input}: not a folder inside the DocRoot"));
   }
   Ok(text.split('/').filter(|part| *part != ".").collect::<Vec<_>>().join("/"))
-}
-
-/// Folders to leave out of the semantic search: each a folder inside the DocRoot (not the DocRoot itself), sorted, without repeats.
-fn clean_exclude(folders: &[String]) -> Result<Vec<String>, String> {
-  let mut out = Vec::new();
-  for folder in folders {
-    let clean = clean_write_dir(folder)?;
-    if clean == "." {
-      return Err(format!("{folder}: choose a folder inside the DocRoot"));
-    }
-    if !out.iter().any(|f: &String| f.eq_ignore_ascii_case(&clean)) {
-      out.push(clean);
-    }
-  }
-  out.sort();
-  Ok(out)
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
@@ -322,14 +307,12 @@ mod tests {
   }
 
   #[test]
-  fn excluded_folders_are_inside_the_docroot_and_kept_once() {
-    assert_eq!(super::clean_exclude(&["b\\x/".into(), "a".into(), "B/x".into()]).unwrap(), vec!["a".to_string(), "b/x".to_string()]);
-    assert!(super::clean_exclude(&[".".into()]).is_err());
-    assert!(super::clean_exclude(&["../a".into()]).is_err());
+  fn excluded_folders_of_t141_are_still_read_and_not_written_when_empty() {
     let s: super::Settings = serde_json::from_str(r#"{"semantic_exclude":{"/x":["logs"]}}"#).unwrap();
     assert_eq!(s.semantic_exclude["/x"], vec!["logs".to_string()]);
     let s: super::Settings = serde_json::from_str("{}").unwrap();
     assert!(s.semantic_exclude.is_empty());
+    assert!(!serde_json::to_string(&s).unwrap().contains("semantic_exclude"));
   }
 
   #[test]
@@ -371,24 +354,13 @@ pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: Str
   Ok(())
 }
 
+/// Returns and forgets the excluded folders T141 kept for a DocRoot; the app writes them into the folders' .notwik-folder.yaml (T143).
 #[tauri::command]
-pub fn settings_semantic_exclude(app: AppHandle, doc_root: String) -> Result<Vec<String>, String> {
-  Ok(load(&app)?.semantic_exclude.remove(&doc_root).unwrap_or_default())
-}
-
-/// Saves the folders left out of the semantic search for a DocRoot; the MCP server is restarted with the new list.
-#[tauri::command]
-pub fn settings_set_semantic_exclude(app: AppHandle, doc_root: String, folders: Vec<String>) -> Result<Vec<String>, String> {
-  let folders = clean_exclude(&folders)?;
-  let stored = folders.clone();
-  update(&app, |s| {
-    if stored.is_empty() {
-      s.semantic_exclude.remove(&doc_root);
-    } else {
-      s.semantic_exclude.insert(doc_root, stored);
-    }
-  })?;
-  crate::services::apply(&app);
+pub fn settings_take_semantic_exclude(app: AppHandle, doc_root: String) -> Result<Vec<String>, String> {
+  let folders = load(&app)?.semantic_exclude.remove(&doc_root).unwrap_or_default();
+  if !folders.is_empty() {
+    update(&app, |s| { s.semantic_exclude.remove(&doc_root); })?;
+  }
   Ok(folders)
 }
 
@@ -398,14 +370,11 @@ pub struct ServicesWanted {
   pub semantic_executable: String,
   pub mcp: Mcp,
   pub doc_root: Option<String>,
-  /// Folders of `doc_root` left out of the semantic search.
-  pub semantic_exclude: Vec<String>,
 }
 
 pub fn services_wanted(app: &AppHandle) -> Result<ServicesWanted, String> {
-  let mut s = load(app)?;
-  let semantic_exclude = s.doc_root.as_ref().and_then(|r| s.semantic_exclude.remove(r)).unwrap_or_default();
-  Ok(ServicesWanted { semantic: s.semantic.enabled, semantic_executable: s.semantic.executable, mcp: s.mcp, doc_root: s.doc_root, semantic_exclude })
+  let s = load(app)?;
+  Ok(ServicesWanted { semantic: s.semantic.enabled, semantic_executable: s.semantic.executable, mcp: s.mcp, doc_root: s.doc_root })
 }
 
 /// Saves where the install script put notwik-semantic (T130); the switch stays as it is.

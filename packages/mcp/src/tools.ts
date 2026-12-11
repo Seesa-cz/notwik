@@ -3,7 +3,7 @@ import './dom';
 import {
   addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, newNoteDocument, parseDecisions,
   parseTasks, setDecisionStatus, setTaskState, type DevKind, type NewDecision, createNote, formatFor, isHiddenName, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
-  normalizeDocRootPath, containingFolder, FOLDER_TEXT_FILE, writeFolderText, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
+  normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders, writeFolderMeta, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
   NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
 } from '@notwik/core';
 
@@ -21,9 +21,8 @@ export class NotwikTools {
   constructor(
     private storage: Storage,
     private semantic: SemanticIndex = new NullSemanticIndex(),
-    private options: { debounceMs?: number; retryMs?: number; writeDir?: string; semanticExclude?: string[] } = {},
+    private options: { debounceMs?: number; retryMs?: number; writeDir?: string } = {},
   ) {
-    this.semanticExclude = (options.semanticExclude ?? []).map(normalizeDocRootPath).filter((f) => f !== '');
     const dir = (options.writeDir ?? '').trim();
     this.writeDir = dir === '' || dir === '.' ? '' : normalizeDocRootPath(dir);
   }
@@ -31,8 +30,6 @@ export class NotwikTools {
   /** Writes (create, write, set_properties) are limited to this DocRoot folder; '' = the whole DocRoot. Reading is never limited. */
   readonly writeDir: string;
 
-  /** Folders whose notes stay out of the semantic index (T141), as set in the app for this DocRoot. */
-  readonly semanticExclude: string[];
 
   private assertWritable(path: string): void {
     const dir = this.writeDir.toLowerCase();
@@ -70,7 +67,10 @@ export class NotwikTools {
       await this.refresh();
       if (await this.semantic.available()) {
         this.semanticState.syncing = true;
-        await new SemanticSync(this.storage, this.semantic, this.semanticExclude).syncAll(await this.storage.list(), (done, total) => {
+        const entries = await this.storage.list();
+        // Folders with `semantic_search: false` in their .notwik-folder.yaml (T143) stay out of the semantic index.
+        const excluded = await semanticExcludedFolders(this.storage, entries);
+        await new SemanticSync(this.storage, this.semantic, excluded).syncAll(entries, (done, total) => {
           this.semanticState.pending = total - done;
         });
         this.semanticState = { pending: 0, syncing: false, error: '' };
@@ -117,7 +117,8 @@ export class NotwikTools {
 
   /**
    * Folders at and below `dir` ('' = the DocRoot) with their description (D58) and the number of notes directly in them; hidden folders are
-   * left out. The counterpart of Mimir's category schema. `semanticExcluded` is set (only) on folders left out of the semantic search.
+   * left out. The counterpart of Mimir's category schema. `semanticExcluded` is set (only) on folders left out of the semantic search
+   * (`semantic_search: false` in the folder's or a parent's .notwik-folder.yaml).
    */
   async folders(dir = ''): Promise<{ path: string; description: string; notes: number; semanticExcluded?: true }[]> {
     const base = dir ? normalizeDocRootPath(dir) : '';
@@ -131,23 +132,24 @@ export class NotwikTools {
     const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
     const counts = new Map<string, number>();
     for (const n of this.index.notes) counts.set(parentOf(n.path), (counts.get(parentOf(n.path)) ?? 0) + 1);
-    const texts = new Set(entries.filter((e) => e.kind === 'file' && e.path.endsWith(FOLDER_TEXT_FILE)).map((e) => e.path));
+    const metas = new Set(entries.filter((e) => e.kind === 'file' && e.path.endsWith(FOLDER_META_FILE)).map((e) => e.path));
+    const excluded = await semanticExcludedFolders(this.storage, entries);
     const result = [];
     for (const path of dirs.sort((a, b) => a.localeCompare(b))) {
-      const file = path ? `${path}/${FOLDER_TEXT_FILE}` : FOLDER_TEXT_FILE;
-      const description = texts.has(file) ? (await this.storage.readText(file)).trim() : '';
-      result.push({ path, description, notes: counts.get(path) ?? 0, ...(path && containingFolder(path, this.semanticExclude) ? { semanticExcluded: true as const } : {}) });
+      const file = path ? `${path}/${FOLDER_META_FILE}` : FOLDER_META_FILE;
+      const { description } = metas.has(file) ? parseFolderMeta(await this.storage.readText(file)) : { description: '' };
+      result.push({ path, description, notes: counts.get(path) ?? 0, ...(path && containingFolder(path, excluded) ? { semanticExcluded: true as const } : {}) });
     }
     return result;
   }
 
-  /** Sets the description of an existing folder inside the write folder; blank text removes it. */
+  /** Sets the description of an existing folder inside the write folder (other settings in its .notwik-folder.yaml stay); blank text removes it. */
   async setFolderDescription(dir: string, text: string): Promise<{ path: string; description: string }> {
     const clean = dir ? normalizeDocRootPath(dir) : '';
     this.assertWritable(clean);
     if (clean.split('/').some((part) => part && isHiddenName(part, 'dir'))) throw new Error(`hidden folder: ${dir}`);
     if (clean && !(await this.storage.list()).some((e) => e.kind === 'dir' && e.path === clean)) throw new Error(`no such folder: ${dir}`);
-    await writeFolderText(this.storage, clean, text.trim());
+    await writeFolderMeta(this.storage, clean, { description: text });
     return { path: clean, description: text.trim() };
   }
 

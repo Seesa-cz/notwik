@@ -1,7 +1,7 @@
 // The open DocRoot: opening and choosing it, its listing and note index (with the cache), and watcher events (D16).
 import { invoke } from '@tauri-apps/api/core';
 import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
-import { fold, NoteIndex } from '@notwik/core';
+import { fold, NoteIndex, semanticExcludedFolders, writeFolderMeta } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import { t } from './i18n';
 import type { Queue } from './queue';
@@ -29,6 +29,9 @@ export class DocRoot {
   refresh = async () => {
     const app = this.app;
     app.entries = app.storage ? await app.storage.list() : [];
+    // Folders with `semantic_search: false` in their .notwik-folder.yaml (T143).
+    const excluded = app.storage ? await semanticExcludedFolders(app.storage, app.entries) : [];
+    if (excluded.join('\n') !== app.semanticExclude.join('\n')) app.semanticExclude = excluded;
     if (app.storage) {
       const started = Date.now();
       // Shown only when reading takes a while, so that a watcher refresh of one note does not flicker.
@@ -66,6 +69,21 @@ export class DocRoot {
     }), 200);
   };
 
+  /** Writes the excluded folders that T141 kept in the app settings into the folders' .notwik-folder.yaml, once (T143). */
+  private async takeOverExcluded(root: string) {
+    const storage = this.app.storage!;
+    const folders = await invoke<string[]>('settings_take_semantic_exclude', { docRoot: root });
+    const dirs = new Set((await storage.list()).filter((e) => e.kind === 'dir').map((e) => e.path));
+    for (const dir of folders) {
+      if (!dirs.has(dir)) continue;
+      try {
+        await writeFolderMeta(storage, dir, { semanticSearch: false });
+      } catch (e) {
+        this.app.report(e);
+      }
+    }
+  }
+
   /** Runs inside the queue. */
   openDocRoot = async (root: string) => {
     const app = this.app;
@@ -80,11 +98,11 @@ export class DocRoot {
     app.query = '';
     app.tagFilter = [];
     app.docRoot = next.root;
-    // Read before the first sync, which leaves these folders out of the semantic index (T141).
-    app.semanticExclude = await invoke<string[]>('settings_semantic_exclude', { docRoot: next.root });
+    app.semanticExclude = [];
     app.selected = null;
     app.expanded.clear();
     app.message = null;
+    await this.takeOverExcluded(next.root);
     await this.refresh();
     this.unwatch = await next.watch(this.onDocRootChange);
     await invoke('settings_set_doc_root', { path: next.root });

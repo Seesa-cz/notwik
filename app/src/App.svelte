@@ -63,8 +63,7 @@
   });
   const fileOps = new FileOps(app, dialogs, queue, tabs, saving, docRoot);
   const editors = new Editors(app, dialogs, queue, tabs, saving, docRoot, { onKey: (e) => onKey(e), focusSearch: () => focusSearch() });
-  fileOps.onFolderRelocated = semantic.relocated;
-  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote, semantic);
+  const menus = new Menus(app, dialogs, tabs, docRoot, fileOps, editors.showNote);
 
   let ready = $state(false);
   let propertiesOpen = $state(true);
@@ -112,9 +111,11 @@
     }
     void saving.applySettings(next);
     // The MCP server takes the semantic token when that service is on, so the semantic switch is saved first.
-    const excludeChanged = semanticExclude.join('\n') !== app.semanticExclude.join('\n');
-    void semantic.apply(semanticSettings).then(() => (excludeChanged ? semantic.setExclude(semanticExclude) : undefined))
-      .then(() => services.applyMcp(mcpSettings)).then(services.refreshSoon).catch(app.report);
+    const added = semanticExclude.filter((f) => !app.semanticExclude.includes(f));
+    const removed = app.semanticExclude.filter((f) => !semanticExclude.includes(f));
+    if (added.length) void fileOps.setSemanticSearch(added, false);
+    if (removed.length) void fileOps.setSemanticSearch(removed, true);
+    void semantic.apply(semanticSettings).then(() => services.applyMcp(mcpSettings)).then(services.refreshSoon).catch(app.report);
     if (theme !== app.theme.name) chooseTheme(theme).then((state) => (app.theme = state), app.report);
   }
 

@@ -4,7 +4,7 @@
 // --exclude leaves a folder (and everything below it) out; wikilinks to excluded notes stay as text.
 // Dev history notes (projects/<slug>/dev/TASK|PROGRESS|DECISIONS.md) are converted to the form the notwik_dev_* tools read and write (D55):
 // task states stay as text ([x] T1 ...), no automatic links, decision fields as separate paragraphs.
-// A Mimir category file (<folder>/.mimir.yaml) becomes the folder description <folder>/.notwik-folder.txt (its `usage` text, D58).
+// A Mimir category file (<folder>/.mimir.yaml) becomes the folder settings <folder>/.notwik-folder.yaml with its `usage` text as `description` (T143).
 import fs from 'node:fs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
@@ -173,9 +173,9 @@ function convert(rel) {
 function convertCategory(rel) {
   const usage = YAML.parse(fs.readFileSync(path.join(src, rel), 'utf8'))?.usage;
   if (typeof usage !== 'string' || !usage.trim()) return;
-  const out = path.join(dest, path.posix.dirname(rel), '.notwik-folder.txt');
+  const out = path.join(dest, path.posix.dirname(rel), '.notwik-folder.yaml');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, usage.trim(), 'utf8');
+  fs.writeFileSync(out, YAML.stringify({ description: usage.trim() }), 'utf8');
   stats.folderTexts++;
 }
 

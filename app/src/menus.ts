@@ -5,7 +5,6 @@ import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
 import type { FileOps } from './file-ops';
 import { t } from './i18n';
-import type { Semantic } from './semantic';
 import type { Tabs } from './tabs';
 import type { MenuItem } from './ui/types';
 
@@ -18,10 +17,9 @@ export class Menus {
     private readonly docRoot: DocRoot,
     private readonly fileOps: FileOps,
     private readonly showNote: (path: string, newTab: boolean) => void,
-    private readonly semantic: Semantic,
   ) {}
 
-  /** Checkbox item of a folder: leave it out of the semantic search (T141); checked and disabled when a parent folder is left out. */
+  /** Checkbox item of a folder: leave it out of the semantic search (T141, T143); checked and disabled when a parent folder is left out. */
   private excludeItem(path: string): MenuItem {
     const list = this.app.semanticExclude;
     const by = containingFolder(path, list);
@@ -31,7 +29,7 @@ export class Menus {
       checked: by !== null,
       disabled: inherited,
       title: inherited ? t.semanticExcludedBy(by) : undefined,
-      run: () => void this.semantic.setExclude(by ? list.filter((f) => f !== by) : [...list, path]).catch(this.app.report),
+      run: () => void this.fileOps.setSemanticSearch([path], by !== null),
     };
   }
 
