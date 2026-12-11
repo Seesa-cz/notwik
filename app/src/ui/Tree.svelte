@@ -1,6 +1,7 @@
 <!-- Recursive folder/note list with selection and drag & drop. -->
 <script lang="ts">
   import { containingFolder, dirname, noteStem, type TreeNode } from '@notwik/core';
+  import { t } from '../i18n';
   import Tree from './Tree.svelte';
 
   export interface TreeActions {
@@ -42,7 +43,7 @@
         class:excluded={containingFolder(node.path, excluded) !== null}
         style:padding-left="{8 + depth * 14}px"
         data-path={node.path}
-        draggable="true"
+        draggable={!node.readOnly}
         oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); actions.menu(node, e.clientX, e.clientY); }}
         onclick={(e) => actions.select(node, e.ctrlKey || e.metaKey)}
         onmousedown={(e) => { if (e.button === 1) e.preventDefault(); }}
@@ -56,7 +57,7 @@
         ondragover={(e) => { e.stopPropagation(); actions.dragOver(e, target, node); }}
         ondrop={(e) => { e.preventDefault(); e.stopPropagation(); actions.drop(target); }}
       >
-        <span class="icon">{node.kind === 'dir' ? (expanded.has(node.path) ? '▾' : '▸') : ''}</span>{label(node)}
+        <span class="icon">{node.kind === 'dir' ? (expanded.has(node.path) ? '▾' : '▸') : ''}</span>{label(node)}{#if node.readOnly}<span class="badge" title={t.markdownBadge} aria-hidden="true">MD</span>{/if}
       </button>
       {#if node.kind === 'dir' && expanded.has(node.path)}
         <Tree nodes={node.children} depth={depth + 1} {selected} {openPath} {expanded} {dropTarget} {excluded} {actions} />
@@ -78,4 +79,5 @@
   button.selected { background: var(--nw-hover); }
   button.over { outline: 2px solid var(--nw-accent); outline-offset: -2px; background: var(--nw-selected); }
   .icon { display: inline-block; width: 14px; }
+  .badge { margin-left: 6px; padding: 0 3px; border: 1px solid var(--nw-border); border-radius: 3px; font-size: 9px; vertical-align: 2px; color: var(--nw-text-hint); }
 </style>

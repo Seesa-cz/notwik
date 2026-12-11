@@ -56,7 +56,8 @@ export class Menus {
   }
 
   openPathMenu = (path: string, x: number, y: number) => {
-    this.dialogs.menu = { x, y, items: [{ label: t.rename, run: () => void this.fileOps.rename(noteNode(path)) }, ...this.copyPathItems(path)] };
+    const node = noteNode(path);
+    this.dialogs.menu = { x, y, items: [...(node.readOnly ? [] : [{ label: t.rename, run: () => void this.fileOps.rename(node) }]), ...this.copyPathItems(path)] };
   };
 
   /** Menu of a tree entry; `node` null = empty space of the tree (the DocRoot). */
@@ -68,6 +69,11 @@ export class Menus {
     const pasteItem: MenuItem = { label: t.pasteNote, run: () => void fileOps.paste(dir), disabled: !fileOps.copied };
     if (!node) {
       this.dialogs.menu = { x, y, items: [...create, pasteItem] };
+      return;
+    }
+    // A Markdown note is only opened (T145).
+    if (node.readOnly) {
+      this.dialogs.menu = { x, y, items: [{ label: t.openInNewTab, run: () => this.showNote(node.path, true) }, ...this.copyPathItems(node.path)] };
       return;
     }
     const shared: MenuItem[] = [

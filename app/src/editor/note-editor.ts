@@ -25,12 +25,17 @@ export class NoteEditor implements EditorPort {
     return this.filter(normalizeColors(sanitizeBody(this.original(html)), lightPalette()).html);
   }
 
-  load(body: string, path: string): void {
+  load(body: string, path: string, readOnly = false): void {
     this.path = path;
     this.allowed = false;
     this.setBlocked(false);
     this.editor!.setContent(body);
     this.editor!.undoManager.clear();
+    // A Markdown note is shown, not edited (T145).
+    if (this.editor!.mode.isReadOnly() !== readOnly) this.editor!.mode.set(readOnly ? 'readonly' : 'design');
+    // Its toolbar would only show disabled buttons.
+    const header = this.editor!.getContainer().querySelector<HTMLElement>('.tox-editor-header');
+    if (header) header.style.display = readOnly ? 'none' : '';
   }
 
   getBody(): string {

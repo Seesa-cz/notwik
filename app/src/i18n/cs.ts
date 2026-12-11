@@ -16,6 +16,8 @@ export const cs = {
   save: 'Uložit (Ctrl+S)',
   unsaved: 'neuloženo',
   saved: 'uloženo',
+  readOnly: 'jen ke čtení',
+  markdownBadge: 'Markdown, jen ke čtení',
   create: 'Vytvořit',
   cancel: 'Zrušit',
   close: 'Zavřít',

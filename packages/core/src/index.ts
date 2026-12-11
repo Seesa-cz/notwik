@@ -8,7 +8,7 @@ export {
 } from './meta';
 export {
   NOTE_EXT, ASSETS_SUFFIX, MAX_ONEDRIVE_PATH, PathError, normalizeDocRootPath, joinDocRootPath, dirname, basename,
-  invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, childNames, isNotePath, noteStem, assetsDirFor, remapPath, containingFolder,
+  invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, childNames, isNotePath, noteStem, assetsDirFor, remapPath, containingFolder, isMarkdownPath, isDocumentPath,
 } from './paths';
 export type { Storage, StorageEntry, StorageChange } from './storage';
 export { buildTree, isHiddenName, type TreeNode } from './tree';
@@ -20,6 +20,7 @@ export {
 } from './links';
 export { addAsset, imageTypeOfName, isRasterType, localizeImages, unlocalizeImages } from './assets';
 export { htmlFormat, noteFormats, formatFor, type NoteFormat, type NoteInfo, type NewNoteOptions } from './note-format';
+export { markdownFormat, markdownHtml, splitFrontmatter } from './markdown';
 export { chunkBody, CHUNK_SIZE, type Chunk } from './chunks';
 export {
   NullSemanticIndex, HttpSemanticIndex, SemanticUnavailableError,

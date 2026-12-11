@@ -30,6 +30,16 @@ export function setupLinks(editor: Editor, options: LinkOptions): void {
     take(e);
     options.follow(href);
   });
+  // In read-only mode (Markdown, T145) HugeRTE keeps clicks from its handlers and would open links itself; a capture listener comes first.
+  editor.on('init', () => {
+    editor.getDoc().addEventListener('click', (e) => {
+      if (!editor.mode.isReadOnly()) return;
+      const href = hrefAt(e.target as Node);
+      if (href === null) return;
+      take(e);
+      if (e.ctrlKey || e.metaKey) options.follow(href);
+    }, true);
+  });
   editor.on('keydown', (e) => {
     if (e.key !== 'Enter' || !e.altKey) return;
     const href = hrefAt(editor.selection.getNode());

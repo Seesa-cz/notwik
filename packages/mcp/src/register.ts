@@ -24,7 +24,7 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   };
 
   server.registerTool('notwik_list', {
-    description: 'List notes (path, title, tags), optionally only below a folder of the DocRoot.',
+    description: 'List notes (path, title, tags), optionally only below a folder of the DocRoot. Notes are .html files; .md files (Markdown) are listed too and are read only.',
     inputSchema: { dir: z.string().optional().describe("DocRoot-relative folder, e.g. 'projects/x'") },
   }, ({ dir }) => respond('notwik_list', { dir }, () => tools.list(dir)));
 
@@ -42,7 +42,7 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   }, ({ dir, text }) => respond('notwik_set_folder_description', { dir, text }, () => tools.setFolderDescription(dir, text)));
 
   server.registerTool('notwik_read', {
-    description: 'Read a note: the HTML file plus title, tags and properties. A long note can be read in parts: offset is the first line (1-based; negative = from the end, -30 = the last 30 lines), limit the number of lines; total_lines says how long the note is.',
+    description: 'Read a note: the HTML file (for a .md note the Markdown source with its frontmatter) plus title, tags and properties. A long note can be read in parts: offset is the first line (1-based; negative = from the end, -30 = the last 30 lines), limit the number of lines; total_lines says how long the note is.',
     inputSchema: {
       path: z.string().describe("DocRoot-relative path, e.g. 'projects/x/Plan.html'"),
       offset: z.number().int().optional(),
@@ -98,12 +98,12 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
   }, ({ title, dir, body, tags, author }) => respond('notwik_create', { title, dir, body, tags, author }, () => tools.create(dir ?? tools.writeDir, title, body, tags, author)));
 
   server.registerTool('notwik_write', {
-    description: `Replace the body of an existing note; title, tags and properties stay. ${PROFILE}`,
+    description: `Replace the body of an existing note; title, tags and properties stay. Markdown (.md) notes are read only. ${PROFILE}`,
     inputSchema: { path: z.string(), body: z.string() },
   }, ({ path, body }) => respond('notwik_write', { path, body }, () => tools.write(path, body)));
 
   server.registerTool('notwik_set_properties', {
-    description: 'Change title, tags, status or author of a note; omitted values stay, an empty string clears status or author.',
+    description: 'Change title, tags, status or author of a note; omitted values stay, an empty string clears status or author. Markdown (.md) notes are read only.',
     inputSchema: { path: z.string(), title: z.string().optional(), tags: z.array(z.string()).optional(), status: z.string().optional(), author: z.string().optional() },
   }, ({ path, ...changes }) => respond('notwik_set_properties', { path, ...changes }, () => tools.setProperties(path, changes)));
   server.registerTool('notwik_patch', {

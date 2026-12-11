@@ -1,6 +1,6 @@
 // In-memory index of all notes: links, backlinks, assets, search data; can be saved to and restored from a cache.
 import { formatFor } from './note-format';
-import { assetsDirFor, isNotePath } from './paths';
+import { assetsDirFor, isDocumentPath } from './paths';
 import { fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
 import type { Storage, StorageEntry } from './storage';
 
@@ -29,7 +29,7 @@ export class NoteIndex {
     const toRead: { path: string; stamp: string }[] = [];
     let changed = false;
     for (const e of entries) {
-      if (e.kind !== 'file' || !isNotePath(e.path)) continue;
+      if (e.kind !== 'file' || !isDocumentPath(e.path)) continue;
       const stamp = `${e.modified}:${e.size}`;
       const known = this.index.get(e.path);
       if (known?.stamp === stamp) next.set(e.path, known);

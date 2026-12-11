@@ -101,11 +101,22 @@ export function uniqueName(name: string, existing: Iterable<string>): string {
 
 /** File name of a note without its extension, e.g. 'a/Topic.html' → 'Topic'. */
 export function noteStem(path: string): string {
-  return basename(path).replace(/\.html?$/i, '');
+  return basename(path).replace(/\.(html?|md)$/i, '');
 }
 
+/** An editable note (.html). */
 export function isNotePath(path: string): boolean {
   return /\.html?$/i.test(path);
+}
+
+/** A read-only Markdown note (T145). */
+export function isMarkdownPath(path: string): boolean {
+  return /\.md$/i.test(path);
+}
+
+/** A file the app shows, indexes and searches: a note or a Markdown note. */
+export function isDocumentPath(path: string): boolean {
+  return isNotePath(path) || isMarkdownPath(path);
 }
 
 /** '<dir>/Topic.html' → '<dir>/Topic.assets' (D2). */

@@ -95,7 +95,7 @@
     if (e.key === 'Delete') void fileOps.remove();
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (key === 'c' && app.selected?.kind === 'note') fileOps.copied = app.selected.path;
+    if (key === 'c' && app.selected?.kind === 'note' && !app.selected.readOnly) fileOps.copied = app.selected.path;
     else if (key === 'v' && fileOps.copied) void fileOps.paste(app.targetDir());
     else return;
     e.preventDefault();

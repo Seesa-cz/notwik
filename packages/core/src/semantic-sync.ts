@@ -2,7 +2,7 @@
 import { formatFor } from './note-format';
 import type { SemanticIndex, SemanticNote } from './semantic';
 import type { Storage, StorageEntry } from './storage';
-import { containingFolder, isNotePath } from './paths';
+import { containingFolder, isDocumentPath } from './paths';
 
 const BATCH_NOTES = 50;
 const BATCH_CHARS = 1_500_000;
@@ -15,7 +15,7 @@ export class SemanticSync {
 
   /** Uploads what the service does not know or knows in another version, in batches; returns the number of notes uploaded. */
   async syncAll(entries: StorageEntry[], progress?: (done: number, total: number) => void): Promise<number> {
-    const notes = entries.filter((e) => e.kind === 'file' && isNotePath(e.path) && !e.path.split('/').some((p) => p.startsWith('.')) && !containingFolder(e.path, this.excluded));
+    const notes = entries.filter((e) => e.kind === 'file' && isDocumentPath(e.path) && !e.path.split('/').some((p) => p.startsWith('.')) && !containingFolder(e.path, this.excluded));
     const stamps = new Map(notes.map((e) => [e.path, stampOf(e)]));
     const { stale } = await this.index.sync([...stamps].map(([path, stamp]) => ({ path, stamp })));
     progress?.(0, stale.length);

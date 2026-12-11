@@ -102,7 +102,7 @@ export class FileOps {
 
   /** Renames the given entry, the selected one by default. */
   rename = async (node = this.app.selected) => {
-    if (!node) return;
+    if (!node || node.readOnly) return;
     const current = entryLabel(node);
     const name = await this.dialogs.ask({
       message: t.newName, value: current, confirmLabel: t.rename,
@@ -130,7 +130,7 @@ export class FileOps {
   remove = async () => {
     const app = this.app;
     const node = app.selected;
-    if (!node) return;
+    if (!node || node.readOnly) return;
     const inside = app.entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
     const hasAssets = node.kind === 'note' && app.entries.some((e) => e.path === assetsDirFor(node.path));
     const lost = !app.autosave.enabled && app.tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);

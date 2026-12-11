@@ -3,11 +3,12 @@ import { isoTimestamp, readProperties, readTags, setMeta, setTags, type NoteProp
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
 import { remapPath } from './paths';
+import { formatFor, type NoteInfo } from './note-format';
 import type { Storage } from './storage';
 
 export interface EditorPort {
-  /** Replaces the content of the note at `path` and forgets the undo history. */
-  load(body: string, path: string): void;
+  /** Replaces the content of the note at `path` and forgets the undo history; `readOnly` = the note cannot be edited (Markdown, T145). */
+  load(body: string, path: string, readOnly?: boolean): void;
   /** The shown note moved; the content stays, relative references now resolve from `path`. */
   relocate(path: string): void;
   getBody(): string;
@@ -26,6 +27,8 @@ interface OpenNote {
   disk: string;
   /** Editor body right after loading or saving; the editor re-serializes, so this is not `parts.body`. */
   baseline: string;
+  /** Set for a read-only note (Markdown): what its format read; it is never written. */
+  readOnly?: NoteInfo;
 }
 
 const hasHead = (prefix: string) => /<\/head\s*>/i.test(prefix);
@@ -54,15 +57,22 @@ export class NoteSession {
 
   get dirty(): boolean {
     const note = this.note;
-    return note !== null && (note.parts.prefix !== note.savedPrefix || this.editor.getBody() !== note.baseline);
+    return note !== null && !note.readOnly && (note.parts.prefix !== note.savedPrefix || this.editor.getBody() !== note.baseline);
   }
 
   get tags(): string[] {
+    if (this.note?.readOnly) return this.note.readOnly.tags;
     return this.note ? readTags(this.note.parts.prefix) : [];
   }
 
   get properties(): NoteProperties {
+    if (this.note?.readOnly) return this.note.readOnly.properties;
     return readProperties(this.note?.parts.prefix ?? '');
+  }
+
+  /** True for a note the app only shows (Markdown, T145). */
+  get readOnly(): boolean {
+    return !!this.note?.readOnly;
   }
 
   /** A file without a <head> has no place for tags and properties. */
@@ -172,6 +182,11 @@ export class NoteSession {
     const path = remapPath(this.note.path, from, to);
     if (path === this.note.path) return;
     const content = await this.storage.readText(path);
+    if (this.note.readOnly) {
+      this.editor.relocate(path);
+      this.show(path, content);
+      return;
+    }
     const parts = splitNote(content);
     this.editor.relocate(path);
     if (parts.body !== splitNote(this.note.disk).body) {
@@ -189,8 +204,16 @@ export class NoteSession {
   }
 
   private show(path: string, content: string): void {
+    const format = formatFor(path);
+    if (format?.readOnly) {
+      this.editor.load(sanitizeBody(format.html(content)), path, true);
+      const parts = { prefix: '', body: '', suffix: '' };
+      this.note = { path, parts, savedPrefix: '', disk: content, baseline: this.editor.getBody(), readOnly: format.read(path, content) };
+      this.conflict = null;
+      return;
+    }
     const parts = splitNote(content);
-    this.editor.load(sanitizeBody(parts.body), path);
+    this.editor.load(sanitizeBody(parts.body), path, false);
     this.note = { path, parts, savedPrefix: parts.prefix, disk: content, baseline: this.editor.getBody() };
     this.conflict = null;
   }

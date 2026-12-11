@@ -402,7 +402,9 @@ export class NotwikTools {
   }
 
   private async writableNote(path: string): Promise<string> {
-    this.assertWritable(normalizeDocRootPath(path));
+    const clean = normalizeDocRootPath(path);
+    this.assertWritable(clean);
+    if (formatFor(clean)?.readOnly) throw new Error(`Markdown notes are read only: ${path}`);
     return this.existingNote(path);
   }
 

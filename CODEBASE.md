@@ -27,6 +27,7 @@ notwik/
 │       │   ├── index.ts              # Public API re-exports
 │       │   ├── note.ts               # Byte-exact split of note file into head prefix / body / suffix
 │       │   ├── note-format.ts        # NoteFormat interface (properties, text, links, new document) and its HTML implementation
+│       │   ├── markdown.ts           # Read-only Markdown format: YAML frontmatter + body rendered with marked
 │       │   ├── sanitize.ts           # DOMPurify config (spec T2 §6)
 │       │   ├── normalize.ts          # Canonical DOM form + line diff for loss detection
 │       │   ├── meta.ts               # <title>, tags and property <meta> read+write in head, new note skeleton
@@ -209,16 +210,17 @@ notwik/
 | `scripts/build-release.mjs` | `version()` from git tags, sidecar copy with target triple, release config, `tauri build`, portable zip via `Compress-Archive` |
 | `scripts/obsidian-to-notwik.mjs` | markdown-it + yaml; wikilink inline rule, `.md` hrefs → `.html`, callouts → styled blockquote, `- [ ]` → checkbox; `projects/<slug>/dev/{TASK,PROGRESS,DECISIONS}.md` → D55 form (states as text, no linkify/HTML, decision fields as paragraphs); wikilink paths resolve by tail (`projects/x/y` → `mimir-kb/projects/x/y`); `<folder>/.mimir.yaml` `usage` → `<folder>/.notwik-folder.yaml` `description` |
 | `packages/core/src/note.ts` | `splitNote` / `joinNote` — editor only sees body, head stays byte-exact |
-| `packages/core/src/note-format.ts` | `NoteFormat` (`handles`, `read` → `NoteInfo`, `newDocument`), `htmlFormat`, `noteFormats`, `formatFor(path)`; used by `NoteIndex` and `createNote` |
+| `packages/core/src/note-format.ts` | `NoteFormat` (`readOnly`, `handles`, `html`, `read` → `NoteInfo`, `chunks`, `newDocument`), `htmlFormat`, `noteFormats` (html, markdown), `formatFor(path)`; used by `NoteIndex`, `NoteSession` and `createNote` |
+| `packages/core/src/markdown.ts` | `markdownFormat` (read only, `.md`): `splitFrontmatter` (title, tags as list or comma text, author, status, created/date, modified/updated), `markdownHtml` (marked, GFM); wikilinks and callouts are not interpreted |
 | `packages/core/src/sanitize.ts` | `sanitizeBody` — strip scripts, handlers, iframes; keep style/class/data-*/SVG/custom elements |
 | `packages/core/src/normalize.ts` | `canonical`, `diffLines`, `diffHtml` — attribute order, CSS and boolean-attr normalization |
 | `packages/core/src/meta.ts` | Title, tags and properties (author, status, created, modified) in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |
-| `packages/core/src/paths.ts` | Path normalization/validation, `fileStemFromTitle`, `uniqueName`, `childNames`, `noteStem`, `assetsDirFor`, `remapPath`, `containingFolder(path, folders)` (case ignored) |
+| `packages/core/src/paths.ts` | Path normalization/validation, `fileStemFromTitle`, `uniqueName`, `childNames`, `noteStem` (.html/.md), `isNotePath` (.html), `isMarkdownPath`, `isDocumentPath` (both), `assetsDirFor`, `remapPath`, `containingFolder(path, folders)` (case ignored) |
 | `packages/core/src/remote.ts` | `blockRemote` prefixes loading URLs, `restoreRemote` strips the prefix textually |
 | `packages/core/src/links.ts` | `findAnchors`, `resolveHref`, `relativeHref`, `rewriteLinks`, `updateLinksAfterMove` |
 | `packages/core/src/note-index.ts` | `NoteIndex` — update, serialize/restore, search, tags, backlinks, broken, orphans |
 | `packages/core/src/search.ts` | `search`, `searchNotes`, `bodyText`, `fold` |
-| `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows |
+| `app/src/editor/links.ts` | `setupLinks`, `insertLink`; stops the link plugin from opening windows; Ctrl+click also in read-only mode (capture listener) |
 | `app/src/theme.ts` | `lightPalette()` for pasted colors; default UI theme (`--nw-<key>` colors), `darkTheme`, `paperTheme`, `applyTheme` sets them on `:root` (dark background → `color-scheme: dark` and dark editor skin), `themeTemplate` builds the theme file text |
 | `app/src/theme-files.ts` | `startTheme`, `reloadTheme`, `chooseTheme`, `openThemesFolder`: theme files over the `themes_*` commands; never fails, problems become warnings |
 | `packages/core/src/folder-meta.ts` | `FOLDER_META_FILE`, `parseFolderMeta(text) -> {description, semanticSearch}` (damaged = defaults), `readFolderMeta(storage, dir)`, `writeFolderMeta(storage, dir, {description?, semanticSearch?})` (keeps other keys; empty file removed; damaged file refused with `FolderMetaError`), `semanticExcludedFolders(storage, entries)` |
@@ -243,14 +245,14 @@ notwik/
 | `app/src/editor/images.ts` | `setupImages`, `claimImageContent` (WebKitGTK blob/file URI): rasters become assets, SVG is inlined |
 | `app/src/editor/placeholder.ts` | `placeholderCss`, `setupPlaceholder` |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
-| `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body, paste filter, `allowRemote` |
+| `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body (read-only mode without toolbar for Markdown), paste filter, `allowRemote` |
 | `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
 | `app/src/app-state.svelte.ts` | `AppState` — reactive window state (`$state`/`$derived`), `sync()`, `report(e)`, tree selection (`reveal`, `selectNote`, `targetDir`, `expandAll`), scroll lock (`toggleLock`, `unlock`); `noteNode(path)` |
 | `app/src/dialogs.svelte.ts` | `Dialogs` — `ask`, `askUnsaved`, `pickNote`, `pickFolder`, `menu`, `settingsOpen`, `tagDialogOpen`, `anyOpen` |
 | `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `rebuildIndex` (queued), `chooseDocRoot`, `close`; indexing progress in `app.indexing`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
 | `app/src/editors.ts` | `Editors(app, dialogs, queue, tabs, saving, docRoot, keys)` — `mountEditor` (Svelte action), `showNote(path, newTab?)`; insert/follow note links, images to assets; `WindowKeys` forwarded from the editor frame |
 | `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`, `editFolderText`, `setSemanticSearch(dirs, on)`; `entryLabel`, `folderLabel`, `filterFolders` |
-| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot; folders get the checkbox "Exclude from semantic search", disabled when inherited), `openPathMenu`, `openTabMenu`, `openAppMenu` |
+| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot; folders get the checkbox "Exclude from semantic search", disabled when inherited), `openPathMenu`, `openTabMenu`, `openAppMenu`; Markdown notes get only open in new tab and copy paths |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
@@ -259,21 +261,21 @@ notwik/
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu; items with `checked` render as `menuitemcheckbox` |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |
-| `app/src/ui/PropertiesPanel.svelte` | Show and edit properties of the open note |
+| `app/src/ui/PropertiesPanel.svelte` | Show and edit properties of the open note; `readOnly` (Markdown): read-only fields, tags as chips |
 | `app/src/ui/TagBar.svelte` | Edit tags inside the properties panel |
 | `packages/core/src/storage.ts` | `Storage` interface of a DocRoot (local FS implementation in the app) |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
 | `app/src-tauri/src/doc_root.rs` | DocRoot state, `image_mime`, `resolve` (no `..`, absolute, drive or symlink escape), `write_atomic` (temp file + rename; also used for settings.json), delete to OS trash, watcher → `doc-root-change` (access events ignored) |
-| `packages/core/src/tree.ts` | `buildTree` — folders and notes; hides dot entries and `.assets` |
+| `packages/core/src/tree.ts` | `buildTree` — folders, notes and Markdown notes (`readOnly: true`); hides dot entries and `.assets` |
 | `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `copyNote`, `renameEntry`, `renameProblem`, `moveEntry`, `removeEntry`, `assertPathLength`; new paths (incl. contents and assets of moved entries) refused over the OneDrive limit counted from `Storage.root` |
-| `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently |
+| `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently; a read-only format is shown rendered (`EditorPort.load(..., readOnly)`), never dirty or written, tags/properties from its frontmatter |
 | `app/src/main.ts` | Chooses UI or self-test |
 | `app/src/App.svelte` | Creates and wires AppState, Dialogs, Queue, Tabs, Saving, DocRoot, FileOps, Editors, Menus; File actions icons, note bar, banners, dialogs, window keys, startup and window close |
 | `app/src/selftest.ts` | CSP checks, editor round-trip, storage steps |
 | `app/src/i18n/index.ts` | `t` = strings of the language chosen at startup (`setLanguage` in `main.ts`, from `settings_language`); `errorText(e)`; `dateLocale()` |
 | `app/src/i18n/cs.ts`, `en.ts` | The UI strings per language, `Strings` type |
 | `app/src/ui/Navigation.svelte` | Navigation panel width and collapsing (also in a narrow window); parts named: App menu, Navigation toggle |
-| `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop; entries in excluded folders in `--nw-tree-excluded` (full text color on hover) |
+| `app/src/ui/Tree.svelte` | Tree rendering, selection, drag & drop (not for Markdown notes, marked "MD"); entries in excluded folders in `--nw-tree-excluded` (full text color on hover) |
 | `app/src/ui/TreePanel.svelte` | Tree container: F2/Del/Ctrl+C/V keys, click and context menu on empty space, drag & drop target check, spring-open, drag label; `dragOutside()`; props `app`, `fileOps`, `menu`, `open`; tooltip "Semantic search off" after the pointer rests 2 s on an excluded entry |
 | `app/src/ui/EditorArea.svelte` | Editor frames in creation order (hidden ones stay mounted), divider and split, shared toolbar height and `:global(.tox-…)` CSS (D27); props `app`, `mount` |
 | `app/src/ui/Dialog.svelte` | Modal prompt (with an optional check of the value) and confirmation |

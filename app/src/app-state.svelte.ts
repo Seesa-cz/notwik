@@ -1,7 +1,7 @@
 // Reactive state of the main window, shared by the modules that act on it; App.svelte creates one instance.
 import { SvelteSet } from 'svelte/reactivity';
 import {
-  basename, buildTree, dirname, NoteIndex, noteStem, type Conflict, type IndexedNote, type NoteProperties,
+  basename, buildTree, dirname, isMarkdownPath, NoteIndex, noteStem, type Conflict, type IndexedNote, type NoteProperties,
   type SearchHit, type StorageEntry, type TreeNode,
 } from '@notwik/core';
 import { lockScroll } from './editor/scroll-lock';
@@ -43,6 +43,8 @@ export class AppState {
   blocked = $state(false);
   tags = $state.raw<string[]>([]);
   canTag = $state(false);
+  /** The shown note is read only (Markdown, T145). */
+  readOnly = $state(false);
   properties = $state.raw<NoteProperties>({ author: '', status: '', created: '', modified: '' });
   statuses = $state.raw<string[]>([]);
   message = $state<string | null>(null);
@@ -105,6 +107,7 @@ export class AppState {
     this.blocked = this.currentTab()?.noteEditor.blocked ?? false;
     this.tags = session?.tags ?? [];
     this.canTag = session?.canTag ?? false;
+    this.readOnly = session?.readOnly ?? false;
     this.properties = session?.properties ?? { author: '', status: '', created: '', modified: '' };
   };
 
@@ -143,4 +146,4 @@ export class AppState {
 }
 
 /** The note shown in the note bar, in the form the file operations take. */
-export const noteNode = (path: string): TreeNode => ({ name: basename(path), path, kind: 'note', children: [] });
+export const noteNode = (path: string): TreeNode => ({ name: basename(path), path, kind: 'note', children: [], ...(isMarkdownPath(path) ? { readOnly: true as const } : {}) });

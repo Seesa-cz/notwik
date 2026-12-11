@@ -16,6 +16,8 @@ export const en: Strings = {
   save: 'Save (Ctrl+S)',
   unsaved: 'unsaved',
   saved: 'saved',
+  readOnly: 'read only',
+  markdownBadge: 'Markdown, read only',
   create: 'Create',
   cancel: 'Cancel',
   close: 'Close',

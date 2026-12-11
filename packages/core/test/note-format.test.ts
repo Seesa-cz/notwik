@@ -34,7 +34,8 @@ describe('formatFor', () => {
   it('picks the first format that handles the path', () => {
     expect(formatFor('a/b.html')).toBe(htmlFormat);
     expect(formatFor('a/b.png')).toBeNull();
-    const other: NoteFormat = { ...htmlFormat, id: 'other', handles: (p) => p.endsWith('.md') };
-    expect(formatFor('a.md', [...noteFormats, other])?.id).toBe('other');
+    const other: NoteFormat = { ...htmlFormat, id: 'other', handles: (p) => p.endsWith('.txt') };
+    expect(formatFor('a.txt', [...noteFormats, other])?.id).toBe('other');
+    expect(formatFor('a/b.md')?.id).toBe('markdown');
   });
 });

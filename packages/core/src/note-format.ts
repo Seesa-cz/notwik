@@ -6,6 +6,7 @@ import { splitNote } from './note';
 import { isNotePath, noteStem } from './paths';
 import { chunkBody, type Chunk } from './chunks';
 import { bodyText } from './search';
+import { markdownFormat } from './markdown';
 
 /** What a format reads from a note file. */
 export interface NoteInfo {
@@ -29,6 +30,10 @@ export interface NewNoteOptions {
 
 export interface NoteFormat {
   id: string;
+  /** True when the app only shows the notes of this format (no editing, renaming, moving or deleting). */
+  readOnly: boolean;
+  /** The body as HTML, as the editor shows it. */
+  html(content: string): string;
   /** True for the paths this format stores. */
   handles(path: string): boolean;
   /** Reads a note file; `path` is the DocRoot path (links are resolved against it). */
@@ -41,7 +46,9 @@ export interface NoteFormat {
 
 export const htmlFormat: NoteFormat = {
   id: 'html',
+  readOnly: false,
   handles: isNotePath,
+  html: (content) => splitNote(content).body,
   read(path, content) {
     const parts = splitNote(content);
     const links = findAnchors(parts.body).flatMap((a) => {
@@ -64,7 +71,7 @@ export const htmlFormat: NoteFormat = {
 };
 
 /** The formats known to the core; the first that handles a path wins. */
-export const noteFormats: readonly NoteFormat[] = [htmlFormat];
+export const noteFormats: readonly NoteFormat[] = [htmlFormat, markdownFormat];
 
 export function formatFor(path: string, formats: readonly NoteFormat[] = noteFormats): NoteFormat | null {
   return formats.find((f) => f.handles(path)) ?? null;

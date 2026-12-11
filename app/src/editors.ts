@@ -2,7 +2,7 @@
 // assets, and opening a note from the tree, search results or a link.
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { addAsset, imageTypeOfName, isNotePath, relativeHref, resolveHref } from '@notwik/core';
+import { addAsset, imageTypeOfName, isDocumentPath, relativeHref, resolveHref } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
@@ -94,7 +94,7 @@ export class Editors {
     const target = from ? resolveHref(from, href) : null;
     if (!target) app.message = t.linkUnsupported(href);
     else if (!app.entries.some((e) => e.path === target.path)) app.message = t.linkMissing(target.path);
-    else if (!isNotePath(target.path)) app.message = t.linkNotNote(target.path);
+    else if (!isDocumentPath(target.path)) app.message = t.linkNotNote(target.path);
     else this.showNote(target.path, true);
   }
 

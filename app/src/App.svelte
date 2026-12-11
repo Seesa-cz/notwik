@@ -163,8 +163,8 @@
   <div class="actions" role="toolbar" aria-label={t.fileActions}>
     {@render action(t.newNote, FilePlus, () => void fileOps.newNote(), !app.docRoot)}
     {@render action(t.newFolder, FolderPlus, () => void fileOps.newFolder(), !app.docRoot)}
-    {@render action(t.rename, Pencil, () => void fileOps.rename(), !app.selected)}
-    {@render action(t.delete, Trash, () => void fileOps.remove(), !app.selected)}
+    {@render action(t.rename, Pencil, () => void fileOps.rename(), !app.selected || !!app.selected.readOnly)}
+    {@render action(t.delete, Trash, () => void fileOps.remove(), !app.selected || !!app.selected.readOnly)}
     <span class="gap"></span>
     <!-- The tree is hidden while search results are shown. -->
     {@render action(t.expandAll, ChevronsUpDown, app.expandAll, app.results !== null || !app.entries.some((e) => e.kind === 'dir'))}
@@ -187,13 +187,13 @@
       <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={menus.openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }} close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab} />
     {/if}
     <div class="bar">
-      <button type="button" onclick={saving.save} disabled={!app.openPath}>{t.save}</button>
+      <button type="button" onclick={saving.save} disabled={!app.openPath || app.readOnly}>{t.save}</button>
       <span class="status">
         {#if app.openPath}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <span class="path" title={t.pathHint} ondblclick={() => void fileOps.rename(noteNode(app.openPath!))}
             oncontextmenu={(e) => { e.preventDefault(); menus.openPathMenu(app.openPath!, e.clientX, e.clientY); }}>{app.openPath}</span>
-          — {app.dirty ? t.unsaved : t.saved}
+          — {app.readOnly ? t.readOnly : app.dirty ? t.unsaved : t.saved}
         {/if}
       </span>
       {#if app.sideId !== null}
@@ -201,9 +201,9 @@
         <button type="button" onclick={tabs.closeSide}>{t.closeSide}</button>
       {/if}
     </div>
-    {#if app.openPath && app.canTag}
+    {#if app.openPath && (app.canTag || app.readOnly)}
       {#each [{ id: app.currentId!, path: app.openPath }] as shown (`${shown.id}:${shown.path}`)}
-        <PropertiesPanel bind:open={propertiesOpen} properties={app.properties} tags={app.tags} statuses={app.statuses}
+        <PropertiesPanel bind:open={propertiesOpen} readOnly={app.readOnly} properties={app.properties} tags={app.tags} statuses={app.statuses}
           changeTags={(next) => saving.changeTags(shown.id, next)} change={(name, value) => saving.changeProperty(shown.id, name, value)} authorEntered={saving.authorEntered} />
       {/each}
     {/if}

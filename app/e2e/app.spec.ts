@@ -462,6 +462,61 @@ test('semantic exclude: the settings list adds and removes folders; renaming a f
   await page.screenshot({ path: 'test-results/semantic-exclude-tree.png' });
 });
 
+const MD_SEED: FakeSeed = {
+  files: {
+    ...SEED.files,
+    'Docs/Readme.md': '---\ntitle: Read me\ntags: [docs, network]\nstatus: draft\nauthor: Pavel\n---\n# Intro\n\nAbout the walrus. See [Alpha](../Alpha.html).\n',
+  },
+};
+
+test('markdown: a .md note is shown rendered and read only, with its frontmatter as properties', async ({ page }) => {
+  await start(page, MD_SEED);
+  await item(page, 'Docs').click();
+  await expect(item(page, 'Readme')).toBeVisible();
+  await expect(item(page, 'Readme').locator('.badge')).toHaveText('MD');
+  await openNote(page, 'Readme');
+  await expect(editorBody(page).locator('h1')).toHaveText('Intro');
+  await expect(editorBody(page)).toHaveAttribute('contenteditable', 'false');
+  await expect(page.locator('.editor:not(.hidden) .tox-editor-header')).toBeHidden();
+  await expect(page.locator('.status')).toContainText('Docs/Readme.md — jen ke čtení');
+  await expect(page.getByRole('button', { name: 'Uložit (Ctrl+S)' })).toBeDisabled();
+  const toggle = page.getByRole('button', { name: /Vlastnosti/ });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.locator('#prop-status')).toHaveValue('draft');
+  await expect(page.locator('#prop-status')).toHaveAttribute('readonly', '');
+  await expect(page.locator('#prop-author')).toHaveValue('Pavel');
+  await expect(page.getByRole('textbox', { name: 'Přidat štítek' })).toHaveCount(0);
+  await expect(page.locator('.properties .chip', { hasText: 'network' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/markdown-note.png' });
+  // Rename and delete are off for it; the tree menu only opens it and copies its path.
+  await expect(page.getByRole('button', { name: 'Přejmenovat' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Smazat' })).toBeDisabled();
+  await item(page, 'Readme').click({ button: 'right' });
+  await expect(page.getByRole('menuitem')).toHaveText(['Otevřít v nové záložce', 'Kopírovat cestu (FS)', 'Kopírovat cestu (DocRoot)']);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.fake!.calls.filter((c) => c === 'doc_root_write').length)).toBe(0);
+  await expect(item(page, 'Readme')).toHaveAttribute('draggable', 'false');
+  // A link in it opens the target note.
+  await editorBody(page).getByRole('link', { name: 'Alpha' }).click({ modifiers: ['ControlOrMeta'] });
+  await expect(tab(page, 'Alpha')).toBeVisible();
+  // The same tab turns editable again for an HTML note.
+  await tab(page, 'Readme').click();
+  await item(page, 'Projekty').click();
+  await openNote(page, 'Gamma');
+  await expect(editorBody(page)).toHaveAttribute('contenteditable', 'true');
+  await expect(page.locator('.editor:not(.hidden) .tox-editor-header')).toBeVisible();
+  await expect(page.locator('.status')).toContainText('Projekty/Gamma.html — uloženo');
+});
+
+test('markdown: fulltext search and the tag filter find .md notes', async ({ page }) => {
+  await start(page, MD_SEED);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.getByRole('searchbox').fill('walrus');
+  await expect(page.locator('.results').getByRole('button')).toHaveText([/Read me/]);
+  await page.locator('.results').getByRole('button', { name: /Read me/ }).click();
+  await expect(tab(page, 'Readme')).toBeVisible();
+});
+
 test('semantic search: the "by meaning" switch keeps its size and its label stays inside the navigation panel', async ({ page }) => {
   // T109: the checkbox inherited width: 100% from the search field, which pushed its label into the right panel.
   await fakeSemantic(page);

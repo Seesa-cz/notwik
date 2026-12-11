@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "dompurify": "3.5.0",
+    "marked": "18.4.1",
     "yaml": "2.9.1"
   },
   "devDependencies": {

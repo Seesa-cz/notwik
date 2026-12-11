@@ -64,3 +64,19 @@ describe('NotwikTools folders', () => {
     expect(await readFile(join(root, '.notwik-folder.yaml'), 'utf8')).toBe('description: Root text\n');
   });
 });
+
+describe('NotwikTools with Markdown notes', () => {
+  it('lists, reads and searches .md notes and refuses to change them', async () => {
+    await writeFile(join(root, 'other', 'Readme.md'), '---\ntitle: Read me\ntags: [docs]\n---\n# Intro\n\nUnique walrus text.\n');
+    const tools = new NotwikTools(new NodeStorage(root));
+    expect((await tools.list('other')).map((n) => [n.path, n.title, n.tags])).toEqual([['other/Readme.md', 'Read me', ['docs']]]);
+    expect((await tools.read('other/Readme.md')).content).toContain('Unique walrus text.');
+    expect((await tools.search('walrus')).map((h) => h.path)).toEqual(['other/Readme.md']);
+    await expect(tools.write('other/Readme.md', '<p>x</p>')).rejects.toThrow('read only');
+    await expect(tools.setProperties('other/Readme.md', { status: 'x' })).rejects.toThrow('read only');
+    await expect(tools.patch('other/Readme.md', 'walrus', 'seal')).rejects.toThrow('read only');
+    await expect(tools.move('other/Readme.md', 'other/Moved.md')).rejects.toThrow('read only');
+    await expect(tools.delete('other/Readme.md')).rejects.toThrow('read only');
+    expect(await readFile(join(root, 'other', 'Readme.md'), 'utf8')).toContain('walrus');
+  });
+});

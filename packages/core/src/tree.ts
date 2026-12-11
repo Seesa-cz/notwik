@@ -1,5 +1,5 @@
-// DocRoot tree shown in the UI: folders and notes only, built from a flat Storage listing.
-import { ASSETS_SUFFIX, isNotePath } from './paths';
+// DocRoot tree shown in the UI: folders, notes and Markdown notes only, built from a flat Storage listing.
+import { ASSETS_SUFFIX, isDocumentPath, isMarkdownPath } from './paths';
 import type { StorageEntry } from './storage';
 
 export interface TreeNode {
@@ -8,6 +8,8 @@ export interface TreeNode {
   path: string;
   kind: 'dir' | 'note';
   children: TreeNode[];
+  /** A Markdown note: shown, not edited, renamed, moved or deleted by the app (T145). */
+  readOnly?: true;
 }
 
 /** Dot files and '<note>.assets' folders are managed by the app and not shown. */
@@ -23,10 +25,10 @@ export function buildTree(entries: StorageEntry[], locale = 'cs'): TreeNode[] {
   for (const e of [...entries].sort((a, b) => (a.path < b.path ? -1 : 1))) {
     const slash = e.path.lastIndexOf('/');
     const name = e.path.slice(slash + 1);
-    if (isHiddenName(name, e.kind) || (e.kind === 'file' && !isNotePath(name))) continue;
+    if (isHiddenName(name, e.kind) || (e.kind === 'file' && !isDocumentPath(name))) continue;
     const siblings = slash < 0 ? roots : dirs.get(e.path.slice(0, slash))?.children;
     if (!siblings) continue;
-    const node: TreeNode = { name, path: e.path, kind: e.kind === 'dir' ? 'dir' : 'note', children: [] };
+    const node: TreeNode = { name, path: e.path, kind: e.kind === 'dir' ? 'dir' : 'note', children: [], ...(e.kind === 'file' && isMarkdownPath(name) ? { readOnly: true as const } : {}) };
     siblings.push(node);
     if (node.kind === 'dir') dirs.set(e.path, node);
   }
