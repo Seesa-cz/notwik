@@ -406,9 +406,36 @@ test('semantic exclude: notes of an excluded folder are not sent to the service 
 });
 
 test('semantic exclude: a theme file without tree-excluded dims its own text color', async ({ page }) => {
-  await start(page, { ...SEED, theme: 'Old', themes: { Old: 'background = #1a1d21\ntext = #d7dae0\n' } });
+  await start(page, { ...SEED, theme: 'Old', themes: { Old: 'background = #1a1d21\ntext = #d7dae0\nborder = #3a3f48\n' } });
   await expect(item(page, 'Alpha')).toBeVisible();
   expect(await cssVar(page, 'tree-excluded')).toBe('#d7dae080');
+  // Nor tree-line (T148): it takes the file's border color.
+  expect(await cssVar(page, 'tree-line')).toBe('#3a3f48');
+});
+
+test('tree guide lines: ├ for an entry with a sibling below, └ for the last, │ for an ancestor that goes on', async ({ page }) => {
+  await start(page, { files: {
+    ...SEED.files,
+    'Projekty/Sub/Delta.html': note('Delta', '<p>d</p>'),
+    'Projekty/Sub/Epsilon.html': note('Epsilon', '<p>e</p>'),
+    'Zeta/Eta.html': note('Eta', '<p>h</p>'),
+  } });
+  await item(page, 'Projekty').click();
+  await item(page, 'Sub').click();
+  await item(page, 'Zeta').click();
+  const guides = (name: string) => item(page, name).locator('.guide').evaluateAll((els) => els.map((e) => `${e.classList[1]}@${(e as HTMLElement).style.left}`));
+  // Top level: no connector.
+  expect(await guides('Projekty')).toEqual([]);
+  expect(await guides('Alpha')).toEqual([]);
+  // Projekty: Beta, Gamma (notes), Sub (folder) — folders come first.
+  expect(await guides('Sub')).toEqual(['tee@8px']);
+  expect(await guides('Gamma')).toEqual(['elbow@8px']);
+  // Inside Sub: Projekty's line goes on only while Sub has siblings below.
+  expect(await guides('Delta')).toEqual(['pipe@8px', 'tee@22px']);
+  expect(await guides('Epsilon')).toEqual(['pipe@8px', 'elbow@22px']);
+  expect(await guides('Eta')).toEqual(['elbow@8px']);
+  expect(await cssVar(page, 'tree-line')).toBe('#b4bac2');
+  await page.locator('.tree').screenshot({ path: 'test-results/tree-lines.png' });
 });
 
 test('semantic exclude: the folder menu turns it on and off; a subfolder shows it inherited', async ({ page }) => {

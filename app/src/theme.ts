@@ -28,6 +28,7 @@ export const defaultTheme = {
   'text-hint': '#777777',
   'text-disabled': '#999999',
   'tree-excluded': '#00000080',
+  'tree-line': '#b4bac2',
   'border': '#d0d4d9',
   'border-light': '#e3e6ea',
   'border-input': '#cccccc',
@@ -64,6 +65,7 @@ export const darkTheme: Readonly<Record<ThemeKey, string>> = {
   'text-hint': '#7f8794',
   'text-disabled': '#666d78',
   'tree-excluded': '#d7dae080',
+  'tree-line': '#555c68',
   'border': '#3a3f48',
   'border-light': '#32373f',
   'border-input': '#4b525d',
@@ -156,6 +158,7 @@ export const paperTheme: Readonly<Record<ThemeKey, string>> = {
   'text-hint': '#5f5343',
   'text-disabled': '#8c7f6b',
   'tree-excluded': '#2b262080',
+  'tree-line': '#a3967b',
   'border': '#b8ad94',
   'border-light': '#cfc5ad',
   'border-input': '#a89d84',
@@ -257,6 +260,7 @@ const themeDescriptions: Record<ThemeKey, string> = {
   'text-hint': 'Empty-state texts',
   'text-disabled': 'Disabled menu items',
   'tree-excluded': 'Tree entries left out of the semantic search (the text color at 50 % by alpha 80; hover shows the normal text)',
+  'tree-line': 'Guide lines of the tree levels',
   'border': 'Panel borders and dividers',
   'border-light': 'Separators between search results',
   'border-input': 'Underline of input fields',
@@ -276,8 +280,12 @@ export function themeTemplate(name: string, values: Readonly<Record<ThemeKey, st
   );
 }
 
-/** A missing `tree-excluded` (theme files written before T141) follows the file's own text color at 50 %, so a dark theme stays readable. */
+/**
+ * Keys newer than a theme file follow its own colors, so a dark theme stays readable: a missing `tree-excluded` (before T141) is its text
+ * color at 50 %, a missing `tree-line` (before T148) its border color.
+ */
 function fallback(key: ThemeKey, values: Partial<Record<ThemeKey, string>>): string | undefined {
+  if (key === 'tree-line') return values.border;
   if (key !== 'tree-excluded' || !values.text) return undefined;
   const hex = values.text.slice(1);
   const rgb = hex.length === 3 || hex.length === 4 ? [...hex.slice(0, 3)].map((c) => c + c).join('') : hex.slice(0, 6);
