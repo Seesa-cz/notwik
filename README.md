@@ -2,7 +2,7 @@
 
 Obsidian-inspired personal knowledge base that stores notes as **HTML** instead of Markdown.
 
-> Status: early development. Local DocRoot with a file tree, editor, links, images and search.
+> Status: early development. Local DocRoot with a file tree, editor, links, images, fulltext and semantic search, read-only Markdown notes, MCP server.
 
 ## Goals
 
@@ -23,11 +23,27 @@ DocRoot/
 ├── Topic.html            # one note = one UTF-8 HTML file, SVG inline
 ├── Topic.assets/         # raster images (jpg/png/webp) of Topic.html
 │   └── diagram-01.png
-└── Other note.html
+├── Other note.html
+├── Logs/
+│   ├── .notwik-folder.yaml   # folder settings (optional, hidden in the tree)
+│   └── 2026-12-11.md         # Markdown note: shown and searched, never edited
 ```
 
 - Internal links: standard relative anchors, e.g. `<a href="Other%20note.html">Other note</a>`.
 - Scripts are never executed; content is sanitized on render.
+- **Markdown notes** (`.md`) are read only: rendered with [marked](https://marked.js.org/) (GitHub-flavored), the YAML frontmatter (`title`, `tags`, `status`, `author`, `created`/`date`, `modified`/`updated`) is shown as properties. They are found by fulltext, tag filter and semantic search and marked `MD` in the tree; notwik never renames, moves, deletes or writes them. Obsidian wikilinks and callouts are shown as plain text.
+
+### Folder settings
+
+A folder may hold a hidden `.notwik-folder.yaml`; it travels with the folder when it is renamed or moved:
+
+```yaml
+description: |
+  What the folder holds; shown to LLM clients by the MCP tool notwik_folders.
+semantic_search: false   # leave the folder and all its subfolders out of semantic search (fulltext still finds them)
+```
+
+Edit it from the folder context menu (*Edit folder description…*, *Semantic search enabled/disabled*), from *Settings → Semantic search → Excluded folders*, or by hand. Notes in a folder without semantic search are shown dimmed in the tree. Other keys and comments in the file are kept.
 
 ## Install
 

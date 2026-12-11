@@ -152,6 +152,7 @@ After installing, check on the target machine:
 
 - `notwik --paths` names the release folders (`notwik`, not `notwik-dev`) and, for the portable zip, `notwik-data` next to the exe.
 - The app starts, opens a DocRoot, edits and saves a note, searches.
+- A `.md` file in the DocRoot opens rendered and read only; a folder switched to *Semantic search disabled* writes `semantic_search: false` into its `.notwik-folder.yaml`.
 - With MCP switched on in *Settings*, the bundled `notwik-mcp` runs (`/usr/bin/notwik-mcp` on Linux, next to `notwik.exe` on Windows).
 - *Settings → Semantic search → Install semantic search…* ends with a path to `notwik-semantic`. On a clean Windows, install the Visual C++ Redistributable first.
 - When testing a Windows build again, unpack it into a new folder: an old `install-semantic.ps1` next to `notwik.exe` is used before any other copy.

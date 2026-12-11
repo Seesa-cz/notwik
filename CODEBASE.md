@@ -33,7 +33,7 @@ notwik/
 │       │   ├── meta.ts               # <title>, tags and property <meta> read+write in head, new note skeleton
 │       │   ├── paths.ts              # DocRoot-relative paths, OneDrive/Windows name rules, unique names, assets dir
 │       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch)
-│       │   ├── tree.ts               # Folder/note tree from a flat listing
+│       │   ├── tree.ts               # Folder/note tree from a flat listing (.html notes, read-only .md notes)
 │       │   ├── doc-root-ops.ts       # Create/rename/move notes and folders with validation
 │       │   ├── session.ts            # Open note state: dirty, tags, save, external changes and conflicts
 │       │   ├── remote.ts             # Block / restore remote resource URLs
@@ -61,6 +61,7 @@ notwik/
 │           ├── semantic.test.ts      # SemanticSync with a fake service, HTTP client errors, null index
 │           ├── html-profile.test.ts  # profile validation, autofix and warnings
 │           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
+│           ├── markdown.test.ts      # Markdown format: frontmatter, links, chunks, tree/index/sync, read-only session
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
 │           ├── folder-meta.test.ts   # folder settings read/write, kept keys, damaged files, excluded folders
@@ -319,6 +320,8 @@ notwik/
 | Task | Steps |
 |------|-------|
 | MCP tool | Method in `packages/mcp/src/tools.ts` (test in `test/tools*.test.ts`), `server.registerTool` in `src/register.ts`, name in `test/server.test.ts` |
+| Note format (file type) | `NoteFormat` in `packages/core/src/<format>.ts` (`readOnly`, `handles`, `html`, `read`, `chunks`, `newDocument`), add it to `noteFormats` in `note-format.ts`, extend `isDocumentPath` in `paths.ts`; read-only formats need no app change (session, tree, menus follow `readOnly`) |
+| Folder setting | Key in `packages/core/src/folder-meta.ts` (`FolderMeta`, `parseFolderMeta`, `writeFolderMeta`), test in `test/folder-meta.test.ts`; UI in `app/src/menus.ts` / `SettingsDialog.svelte`, MCP in `tools.ts` `folders()` |
 | Core function | Add to `packages/core/src/<module>.ts`, export from `src/index.ts`, test in `test/<module>.test.ts` |
 | Tauri command | `#[tauri::command] fn` in `app/src-tauri/src/lib.rs` (or a module like `doc_root.rs`, declared with `mod` in `lib.rs`), register in `generate_handler!`, call via `invoke` from `app/src`, mock it in `app/e2e/app-harness.ts` |
 | Storage backend | Implement `Storage` from `@notwik/core`; DocRoot-relative '/' paths, validate with `normalizeDocRootPath` |
