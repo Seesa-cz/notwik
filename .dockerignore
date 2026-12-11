@@ -11,3 +11,5 @@ spike
 .git
 .env
 .env.*
+# ...except the files of deploy/prebuild-web.sh
+!deploy/prebuilt/**

@@ -7,7 +7,8 @@ services:
   web:
     build:
       context: ..
-      dockerfile: deploy/web.Dockerfile
+      # web-prebuilt.Dockerfile where the Docker host cannot reach the npm registry (deploy/prebuild-web.sh first).
+      dockerfile: deploy/${NOTWIK_WEB_DOCKERFILE:-web.Dockerfile}
     environment:
       NOTWIK_SEMANTIC_URL: http://semantic:7731
       NOTWIK_SEMANTIC_TOKEN_FILE: /data/semantic/token

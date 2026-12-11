@@ -22,6 +22,8 @@ src-tauri/gen/
 # Release build: sidecar copy and the results (scripts/build-release.mjs)
 app/src-tauri/binaries/
 release/
+# Web version built for web-prebuilt.Dockerfile (deploy/prebuild-web.sh)
+deploy/prebuilt/
 
 # OS / editors
 .DS_Store
