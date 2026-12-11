@@ -14,8 +14,6 @@ export interface FakeSeed {
   themes?: Record<string, string>;
   theme?: string | null;
   semantic?: { enabled: boolean; executable?: string };
-  /** Excluded folders as T141 kept them in the settings, per DocRoot (taken over into .notwik-folder.yaml at the start). */
-  semanticExclude?: Record<string, string[]>;
   mcp?: { enabled: boolean; port: number; writeDir: string; usageLog?: boolean; usageLogPath?: string };
   language?: 'cs' | 'en';
   /** Remembered DocRoot; null starts without one. */
@@ -30,7 +28,7 @@ export interface Fake {
   dirs: Set<string>;
   /** Paths moved to the trash, in order. */
   trashed: string[];
-  settings: Record<string, unknown> & { semanticExclude: Record<string, string[]>; semantic: { enabled: boolean; executable: string }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string } };
+  settings: Record<string, unknown> & { semantic: { enabled: boolean; executable: string }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string } };
   /** Theme files by name, as in the themes folder. */
   themes: Map<string, string>;
   /** Every invoked command, in order. */
@@ -80,7 +78,6 @@ const fake: Fake = {
     theme: seed.theme ?? null,
     language: seed.language ?? 'cs',
     semantic: { enabled: false, executable: '', ...seed.semantic },
-    semanticExclude: seed.semanticExclude ?? {},
     mcp: { enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', ...seed.mcp },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
@@ -147,7 +144,6 @@ const commands: Record<string, (a: Args) => unknown> = {
   app_restart: () => {},
   settings_set_language: (a) => { fake.settings.language = a.language; },
   settings_semantic: () => fake.settings.semantic,
-  settings_take_semantic_exclude: (a) => { const list = fake.settings.semanticExclude[a.docRoot] ?? []; delete fake.settings.semanticExclude[a.docRoot]; return list; },
   settings_set_semantic: (a) => { fake.settings.semantic = { enabled: a.enabled, executable: a.executable }; },
   // The fake install runs for `installPolls` status reads, then reports the path and saves it like the app does.
   semantic_install: () => {},

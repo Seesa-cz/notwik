@@ -27,10 +27,6 @@ struct Settings {
   /// Optional MCP server.
   #[serde(default)]
   mcp: Mcp,
-  /// Folders left out of the semantic search, per DocRoot, as T141 kept them; since T143 they live in the folders' .notwik-folder.yaml
-  /// and the app takes them over from here once (`settings_take_semantic_exclude`).
-  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-  semantic_exclude: BTreeMap<String, Vec<String>>,
 }
 
 fn language(stored: Option<&str>) -> &'static str {
@@ -307,15 +303,6 @@ mod tests {
   }
 
   #[test]
-  fn excluded_folders_of_t141_are_still_read_and_not_written_when_empty() {
-    let s: super::Settings = serde_json::from_str(r#"{"semantic_exclude":{"/x":["logs"]}}"#).unwrap();
-    assert_eq!(s.semantic_exclude["/x"], vec!["logs".to_string()]);
-    let s: super::Settings = serde_json::from_str("{}").unwrap();
-    assert!(s.semantic_exclude.is_empty());
-    assert!(!serde_json::to_string(&s).unwrap().contains("semantic_exclude"));
-  }
-
-  #[test]
   fn older_settings_files_are_still_read() {
     let s: super::Settings = serde_json::from_str(r#"{"vault":"/x","author":"a"}"#).unwrap();
     assert_eq!((s.doc_root.as_deref(), s.author.as_deref(), s.tabs.len()), (Some("/x"), Some("a"), 0));
@@ -352,16 +339,6 @@ pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: Str
   update(&app, |s| s.mcp = Mcp { enabled, port, write_dir, usage_log, usage_log_path })?;
   crate::services::apply(&app);
   Ok(())
-}
-
-/// Returns and forgets the excluded folders T141 kept for a DocRoot; the app writes them into the folders' .notwik-folder.yaml (T143).
-#[tauri::command]
-pub fn settings_take_semantic_exclude(app: AppHandle, doc_root: String) -> Result<Vec<String>, String> {
-  let folders = load(&app)?.semantic_exclude.remove(&doc_root).unwrap_or_default();
-  if !folders.is_empty() {
-    update(&app, |s| { s.semantic_exclude.remove(&doc_root); })?;
-  }
-  Ok(folders)
 }
 
 /// What the services should be, for the services module.

@@ -405,15 +405,6 @@ test('semantic exclude: notes of an excluded folder are not sent to the service 
   await page.locator('.tree').screenshot({ path: 'test-results/semantic-exclude-dim.png' });
 });
 
-test('semantic exclude: folders kept in the settings by T141 are written into .notwik-folder.yaml once', async ({ page }) => {
-  await start(page, { ...EXCLUDE_SEED, semanticExclude: { '/fake/DocRoot': ['Projekty', 'Gone'] } });
-  await expect(item(page, 'Alpha')).toBeVisible();
-  await expect.poll(() => file(page, 'Projekty/.notwik-folder.yaml')).toBe(OFF);
-  expect(await file(page, 'Gone/.notwik-folder.yaml')).toBeNull();
-  expect(await page.evaluate(() => window.fake!.settings.semanticExclude)).toEqual({});
-  expect(await item(page, 'Projekty').evaluate((e) => e.classList.contains('excluded'))).toBe(true);
-});
-
 test('semantic exclude: a theme file without tree-excluded dims its own text color', async ({ page }) => {
   await start(page, { ...SEED, theme: 'Old', themes: { Old: 'background = #1a1d21\ntext = #d7dae0\n' } });
   await expect(item(page, 'Alpha')).toBeVisible();
