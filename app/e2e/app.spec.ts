@@ -623,7 +623,7 @@ test('settings: the section list scrolls the content to a section and marks it',
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
   const nav = dialog(page).getByRole('navigation', { name: 'Sekce nastavení' });
-  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Koš', 'Umístění']);
+  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Umístění']);
   await expect(nav.getByRole('button', { name: 'Ukládání' })).toHaveAttribute('aria-current', 'true');
   const box = await dialog(page).boundingBox();
   await nav.getByRole('button', { name: 'Umístění' }).click();
@@ -747,7 +747,14 @@ test('the editor has no resize handle; it fills the space the window gives it', 
   await expect(page.locator('.tox-statusbar__resize-handle')).toHaveCount(0);
 });
 
-test('trash: MCP deletions are not in the tree; the settings list, restore (free name) and delete them', async ({ page }) => {
+test('the settings have no trash section', async ({ page }) => {
+  await start(page);
+  await openSettings(page);
+  await expect(dialog(page).getByRole('navigation').getByRole('button', { name: 'Koš' })).toHaveCount(0);
+  await expect(dialog(page).getByTestId('trash')).toHaveCount(0);
+});
+
+test('trash: MCP deletions are not in the tree; the trash dialog lists, restore (free name) and delete them', async ({ page }) => {
   const T = '.notwik-trash';
   await start(page, { files: {
     ...SEED.files,
@@ -759,8 +766,9 @@ test('trash: MCP deletions are not in the tree; the settings list, restore (free
   await item(page, 'Projekty').click();
   await expect(item(page, 'Beta')).toBeVisible();
   await expect(item(page, 'Delta')).toHaveCount(0);
-  await openSettings(page);
-  await dialog(page).getByRole('navigation').getByRole('button', { name: 'Koš' }).click();
+  await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Vybrat DocRoot…', 'Koš', 'Nastavení']);
+  await page.getByRole('menuitem', { name: 'Koš' }).click();
   const trash = dialog(page).getByTestId('trash');
   await expect(trash.getByTestId('trash-summary')).toHaveText(/^3 položky, celkem \d+ B$/);
   const box = (name: string) => trash.getByRole('checkbox', { name, exact: true });
@@ -780,7 +788,8 @@ test('trash: MCP deletions are not in the tree; the settings list, restore (free
   await trash.getByRole('button', { name: 'Trvale smazat' }).click();
   await expect(trash.getByTestId('trash-summary')).toHaveText('Koš je prázdný.');
   expect(await page.evaluate(() => window.fake!.trashed)).toEqual([`${T}/20261209-090000-000`]);
-  await dialog(page).getByRole('button', { name: 'Zrušit' }).click();
+  await dialog(page).getByRole('button', { name: 'Zavřít' }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect(item(page, 'Delta')).toBeVisible();
   await expect(item(page, 'Alpha 2')).toBeVisible();
 });

@@ -36,6 +36,7 @@
   import Navigation from './ui/Navigation.svelte';
   import SettingsDialog from './ui/SettingsDialog.svelte';
   import TagDialog from './ui/TagDialog.svelte';
+  import TrashDialog from './ui/TrashDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
   import type { Autosave, McpSettings, NavigationState, SemanticSettings, TagSort } from './ui/types';
@@ -245,13 +246,15 @@
   <TagDialog tags={app.allTags} selected={app.tagFilter} sort={tagSort} changeSort={changeTagSort}
     apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
+{#if dialogs.trashOpen}
+  <TrashDialog trash={trashActions(app, queue, docRoot)} close={() => (dialogs.trashOpen = false)} />
+{/if}
 {#if dialogs.settingsOpen}
   <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
     semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
     semanticExclude={app.docRoot ? app.semanticExclude : null} pickFolder={() => dialogs.pickFolder(app.entries.filter((e) => e.kind === 'dir' && !e.path.split('/').some((s) => isHiddenName(s, 'dir'))).map((e) => e.path), t.semanticExcludeAdd)}
-    trash={app.docRoot ? trashActions(app, queue, docRoot) : null}
     rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
 {/if}
 {#if dialogs.unsaved}

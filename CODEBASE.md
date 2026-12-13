@@ -130,7 +130,7 @@ notwik/
     │   ├── semantic.ts               # Semantic: switch, connection from the app, status, debounced sync (retries while the service starts), "by meaning" search
     │   ├── services.ts               # ServiceControl: MCP settings (incl. usage log), state of both services, app folders; openAppFolder
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
-    │   ├── trash-actions.ts          # TrashActions for the settings: list / restore / purge the DocRoot trash through the open storage
+    │   ├── trash-actions.ts          # TrashActions for the Trash dialog: list / restore / purge the DocRoot trash through the open storage
     │   ├── editors.ts                # Editors: HugeRTE mounting and shortcuts, note links, images, showNote
     │   ├── file-ops.ts               # FileOps: create, rename, move, delete, copy/paste entries; labels
     │   ├── menus.ts                  # Menus: context menus of tree, note bar path, tabs and the App menu
@@ -170,7 +170,8 @@ notwik/
     │   │   ├── ContextMenu.svelte    # Menu at the pointer (tree, tabs)
     │   │   ├── PickerDialog.svelte   # Pick one item by typing and arrows: target folder for "move to", note for a link
     │   │   ├── SettingsDialog.svelte # Settings: saving, language, theme, semantic search (program path, install), MCP, index rebuild, locations
-    │   │   ├── TrashSection.svelte   # Settings section Trash: size, items (path, time, size), checkboxes with Shift range, restore, delete selected, empty (inline confirm)
+    │   │   ├── TrashDialog.svelte    # Trash window opened from the App menu (T153), wraps TrashSection
+    │   │   ├── TrashSection.svelte   # Content of the Trash dialog: size, items (path, time, size), checkboxes with Shift range, restore, delete selected, empty (inline confirm)
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
     │   │   ├── SearchPanel.svelte    # Search box, tag filter or indexing progress, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
@@ -276,13 +277,14 @@ notwik/
 | `app/src/doc-root.ts` | `DocRoot(app, queue, tabs, saving)` — `refresh`, `openDocRoot` (inside the queue), `rebuildIndex` (queued), `chooseDocRoot`, `close`; indexing progress in `app.indexing`; index cache saved 2 s after a change, watcher events handled 200 ms after the last one |
 | `app/src/editors.ts` | `Editors(app, dialogs, queue, tabs, saving, docRoot, keys)` — `mountEditor` (Svelte action), `showNote(path, newTab?)`; insert/follow note links, images to assets; `WindowKeys` forwarded from the editor frame |
 | `app/src/file-ops.ts` | `FileOps(app, dialogs, queue, tabs, saving, docRoot)` — `newNote`, `newFolder`, `rename`, `move`, `moveTo`, `remove`, `paste`, `copied`, `fsPath`, `copyText`, `editFolderText`, `setSemanticSearch(dirs, on)`; `entryLabel`, `folderLabel`, `filterFolders` |
-| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot; folders get "Semantic search enabled/disabled" (text shows the state, click switches), disabled when inherited), `openPathMenu`, `openTabMenu`, `openAppMenu`; Markdown notes get only open in new tab and copy paths |
+| `app/src/menus.ts` | `Menus(app, dialogs, tabs, docRoot, fileOps, showNote)` — `openMenu` (tree entry or DocRoot; folders get "Semantic search enabled/disabled" (text shows the state, click switches), disabled when inherited), `openPathMenu`, `openTabMenu`, `openAppMenu` (Choose DocRoot (desktop only), Trash (disabled without a DocRoot), Settings); Markdown notes get only open in new tab and copy paths |
 | `app/src/queue.ts` | `Queue(report, after)`, `run(task)` — tasks one after another; errors reported, `after` runs after each |
 | `app/src/tab.ts` | `Tab`: its own HugeRTE editor and `NoteSession`, so undo history and caret survive switching |
 | `app/src/saving.ts` | `Saving(app, dialogs, queue, tabs, refresh)` implements `TabGuard` — `saveTabs`, `leave`, `releaseCurrent`, `savedFirst`, `changed`, `applySettings`, `save`, `saveCopy`, `resolve`, `changeTags`, `changeProperty`, `authorEntered` |
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); fixed-size dialog, left list of section names scrolls the right panel to a section and marks the visible one; actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders; Semantic search lists the excluded folders of the open DocRoot (add via folder picker, remove; Apply writes `semantic_search` in their `.notwik-folder.yaml`) |
-| `app/src/ui/TrashSection.svelte` | Trash section (T150) over `TrashActions` (`app/src/trash-actions.ts`); desktop purge goes through the DocRoot's remove = OS trash, web purge erases |
+| `app/src/ui/TrashDialog.svelte` | Trash window (T153) from the App menu; holds `TrashSection` and a Close button |
+| `app/src/ui/TrashSection.svelte` | Content of the Trash dialog (T150) over `TrashActions` (`app/src/trash-actions.ts`); desktop purge goes through the DocRoot's remove = OS trash, web purge erases |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu; items with `checked` render as `menuitemcheckbox` |
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |

@@ -44,7 +44,7 @@ function themeFile(dir: string, name: unknown): string {
 export const commands: Record<string, Command> = {
   // DocRoot: one folder for everybody; the app's choice of a folder is ignored.
   doc_root_open: () => DOC_ROOT_LABEL,
-  // With the trash: the app leaves it out of the tree and the index and shows it in the settings (T149, T150).
+  // With the trash: the app leaves it out of the tree and the index and shows it in the Trash dialog (T149, T153).
   doc_root_list: (_a, c) => c.storage.list(),
   doc_root_read: (a, c) => c.storage.readText(path(a)),
   doc_root_write: (a, c) => c.storage.writeText(path(a), str(a, 'content')),

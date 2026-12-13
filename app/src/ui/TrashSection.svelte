@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings section Trash (T150): the deletions of MCP and the web version in .notwik-trash with size, restore and delete.
+  // Content of the Trash dialog (T150, T153): the deletions of MCP and the web version in .notwik-trash with size, restore and delete.
   import type { TrashItem } from '@notwik/core';
   import { dateLocale, errorText, t } from '../i18n';
   import { WEB } from '../platform';
@@ -133,7 +133,7 @@
 
 <style>
   .trash { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; align-self: stretch; }
-  .list { display: flex; flex-direction: column; align-self: stretch; max-height: 220px; overflow-y: auto; border: 1px solid var(--nw-border); border-radius: 4px; }
+  .list { display: flex; flex-direction: column; align-self: stretch; max-height: 50vh; overflow-y: auto; border: 1px solid var(--nw-border); border-radius: 4px; }
   .list label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 5.5em; align-items: center; gap: 8px; padding: 3px 6px; cursor: pointer; }
   .list label:hover { background: var(--nw-hover); }
   .list .head { grid-template-columns: auto 1fr; border-bottom: 1px solid var(--nw-border); }

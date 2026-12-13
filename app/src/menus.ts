@@ -98,6 +98,7 @@ export class Menus {
       items: [
         // The web version has one DocRoot on the server.
         ...(WEB ? [] : [{ label: t.chooseDocRoot, run: () => void this.docRoot.chooseDocRoot() }]),
+        { label: t.trash, disabled: !this.app.docRoot, run: () => (this.dialogs.trashOpen = true) },
         { label: t.settings, run: () => (this.dialogs.settingsOpen = true) },
       ],
     };

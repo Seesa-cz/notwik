@@ -1,4 +1,4 @@
-// The DocRoot trash in the settings (T150): MCP and web deletions in .notwik-trash, listed, restored and purged through the open storage.
+// The DocRoot trash dialog (T150, T153): MCP and web deletions in .notwik-trash, listed, restored and purged through the open storage.
 import { listTrash, purgeTrash, restoreFromTrash, type TrashItem } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import type { DocRoot } from './doc-root';
