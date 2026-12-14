@@ -810,3 +810,27 @@ test('quick open (Ctrl+P) opens a note and inspector toggles visibility', async 
   await page.getByRole('button', { name: 'Zobrazit inspektor' }).click();
   await expect(inspector).toBeVisible();
 });
+
+test('scroll lock: enabled only in split view, scrolls both notes together and turns off with the split view', async ({ page }) => {
+  const long = (word: string) => Array.from({ length: 120 }, (_, i) => `<p>${word} ${i}</p>`).join('\n');
+  await start(page, { files: { 'Long1.html': note('Long1', long('one')), 'Long2.html': note('Long2', long('two')) } });
+  await openNote(page, 'Long1');
+  await openNote(page, 'Long2', true);
+  const lock = page.locator('.view-actions').getByRole('button', { name: 'Zamknout posun' });
+  await expect(lock).toHaveAttribute('title', 'Zamknout posun');
+  await expect(lock).toBeDisabled();
+  await page.getByRole('button', { name: 'Rozdělit pohled' }).click();
+  await expect(lock).toBeEnabled();
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  const frames = page.locator('iframe').filter({ visible: true });
+  await expect(frames).toHaveCount(2);
+  const scrollY = (n: number) => frames.nth(n).contentFrame().locator('body').evaluate((b) => b.ownerDocument.defaultView!.scrollY);
+  await frames.nth(0).contentFrame().locator('body').evaluate((b) => b.ownerDocument.defaultView!.scrollTo(0, 300));
+  await expect.poll(() => scrollY(1)).toBe(300);
+  await frames.nth(1).contentFrame().locator('body').evaluate((b) => b.ownerDocument.defaultView!.scrollBy(0, -100));
+  await expect.poll(() => scrollY(0)).toBe(200);
+  await page.locator('.view-actions').getByRole('button', { name: 'Zavřít pravý panel' }).click();
+  await expect(lock).toBeDisabled();
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+});

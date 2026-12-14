@@ -1,7 +1,8 @@
-<!-- Tabs of the open notes + new note button and view controls (split view, inspector). -->
+<!-- Tabs of the open notes + new note button and view controls (scroll lock, split view, inspector). -->
 <script lang="ts">
   import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
   import Columns2 from '@lucide/svelte/icons/columns-2';
+  import Lock from '@lucide/svelte/icons/lock';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
@@ -15,6 +16,7 @@
     current,
     hasDocRoot,
     inspectorOpen,
+    locked,
     hasBrokenLinks = false,
     activate,
     close,
@@ -22,6 +24,7 @@
     menu,
     onNewNote,
     onToggleSplit,
+    onToggleLock,
     onToggleInspector,
   }: {
     tabs: TabView[];
@@ -31,6 +34,8 @@
     current: number | null;
     hasDocRoot: boolean;
     inspectorOpen: boolean;
+    /** Both panes of the split view scroll together (T160). */
+    locked: boolean;
     hasBrokenLinks?: boolean;
     menu: (id: number, x: number, y: number) => void;
     activate: (id: number) => void;
@@ -39,6 +44,7 @@
     reorder: (id: number, index: number) => void;
     onNewNote: () => void;
     onToggleSplit: () => void;
+    onToggleLock: () => void;
     onToggleInspector: () => void;
   } = $props();
 
@@ -118,6 +124,10 @@
 
   <div class="view-actions">
     {#if tabs.length >= 2 || side !== null}
+      <button type="button" class="nw-btn-icon" class:on={locked && side !== null} aria-pressed={locked && side !== null} disabled={side === null}
+        aria-label={t.lockScroll} title={t.lockScroll} onclick={onToggleLock}>
+        <Lock size={16} />
+      </button>
       <button type="button" class="nw-btn-icon" class:on={side !== null} aria-pressed={side !== null}
         aria-label={side !== null ? t.closeSide : t.splitView} title={side !== null ? t.closeSide : t.splitView} onclick={onToggleSplit}>
         <Columns2 size={16} />

@@ -223,11 +223,11 @@
   <main>
     {#if app.tabViews.length || app.docRoot}
       <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId}
-        hasDocRoot={!!app.docRoot} {inspectorOpen} hasBrokenLinks={app.brokenLinks.length > 0}
+        hasDocRoot={!!app.docRoot} {inspectorOpen} locked={app.locked} hasBrokenLinks={app.brokenLinks.length > 0}
         menu={menus.openTabMenu}
         activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }}
         close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab}
-        onNewNote={() => void fileOps.newNote()} onToggleSplit={toggleSplit}
+        onNewNote={() => void fileOps.newNote()} onToggleSplit={toggleSplit} onToggleLock={app.toggleLock}
         onToggleInspector={() => (inspectorOpen = !inspectorOpen)} />
     {/if}
 
