@@ -28,9 +28,14 @@ export interface WebOptions {
   semantic: { url: string; token: string } | null;
   /** Used when a request has no Remote-User header (local development only). */
   devUser?: string;
+  /** Colours of the web header: 'app' follows the app theme, 'custom' uses the netdock-portal colours. Default 'app'. */
+  headerTheme?: HeaderTheme;
   usageLog?: UsageLog;
   fetchImpl?: typeof fetch;
 }
+
+export type HeaderTheme = 'app' | 'custom';
+export const HEADER_THEMES: readonly HeaderTheme[] = ['app', 'custom'];
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
@@ -164,7 +169,7 @@ export function createWebServer(o: WebOptions): Server {
     if (path === '/mcp') return mcp(req, res);
 
     const { user, role } = userOf(req);
-    if (path === '/api/me') return sendJson(res, 200, { user, role });
+    if (path === '/api/me') return sendJson(res, 200, { user, role, headerTheme: o.headerTheme ?? 'app' });
 
     if (path === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });

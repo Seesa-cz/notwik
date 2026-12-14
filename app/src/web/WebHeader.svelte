@@ -1,5 +1,6 @@
 <!-- Header of the web version (T126): app name in the middle, the signed-in portal user on the right. The user menu creates and
-     deletes the MCP access tokens of that user and logs out through netdock-portal. -->
+     deletes the MCP access tokens of that user and logs out through netdock-portal. The server's NOTWIK_HEADER_THEME (T159) picks
+     the colours of the header and its menu: 'app' follows the app theme, 'custom' uses the netdock-portal colours. -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { dateLocale, t } from '../i18n';
@@ -9,6 +10,7 @@
 
   let user = $state('');
   let role = $state('');
+  let headerTheme = $state('app');
   let open = $state(false);
   let tokens = $state<TokenInfo[]>([]);
   let days = $state<(number | null)[]>([]);
@@ -36,7 +38,7 @@
   }
 
   onMount(() => {
-    void api<{ user: string; role: string }>('/api/me').then((me) => { user = me.user; role = me.role; }).catch((e) => (problem = String(e)));
+    void api<{ user: string; role: string; headerTheme?: string }>('/api/me').then((me) => { user = me.user; role = me.role; headerTheme = me.headerTheme ?? 'app'; }).catch((e) => (problem = String(e)));
   });
 
   function toggle() {
@@ -95,7 +97,7 @@
 
 <svelte:window onclick={(e) => { if (open && !(e.target as Element).closest('.user')) open = false; }} />
 
-<header class="web-header">
+<header class="web-header" class:custom={headerTheme === 'custom'}>
   <span></span>
   <span class="title">notwik</span>
   <span class="user">
@@ -157,6 +159,13 @@
     display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 34px; padding: 0 10px;
     border-bottom: 1px solid var(--nw-border); background: var(--nw-header-background); flex: none;
   }
+  /* netdock-portal colours (portal-auth/templates): bg #1a1a2e, card #16213e, line #0f3460, accent #e94560, text #e0e0e0, muted #8892b0. */
+  .web-header.custom {
+    --nw-header-background: #16213e; --nw-background: #16213e; --nw-border: #0f3460; --nw-border-strong: #0f3460; --nw-border-light: #0f3460;
+    --nw-hover: #0f3460; --nw-text-muted: #8892b0; --nw-text-subtle: #8892b0; --nw-text-soft: #8892b0; --nw-error: #ff8fa0;
+    --nw-shadow: rgb(0 0 0 / 0.5); color: #e0e0e0; color-scheme: dark;
+  }
+  .web-header.custom .title { color: #e94560; }
   .title { font-weight: 600; letter-spacing: 0.02em; }
   .user { justify-self: end; position: relative; }
   .who { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; padding: 4px 6px; border-radius: 4px; }

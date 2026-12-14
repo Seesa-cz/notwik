@@ -90,7 +90,7 @@ notwik/
 ├── packages/web/                     # @notwik/web — web version server behind netdock-portal (T126, D70)
 │   ├── package.json                  # esbuild → dist/notwik-web.mjs (jsdom external); uses @notwik/mcp sources (exports ./*)
 │   ├── src/
-│   │   ├── server.ts                 # Entry: env (NOTWIK_DOCROOT, NOTWIK_DATA, NOTWIK_APP_DIR, NOTWIK_PORT, NOTWIK_SEMANTIC_URL/TOKEN_FILE, NOTWIK_DEV_USER), NotwikTools + HTTP server
+│   │   ├── server.ts                 # Entry: env (NOTWIK_DOCROOT, NOTWIK_DATA, NOTWIK_APP_DIR, NOTWIK_PORT, NOTWIK_SEMANTIC_URL/TOKEN_FILE, NOTWIK_HEADER_THEME, NOTWIK_DEV_USER), NotwikTools + HTTP server
 │   │   ├── app.ts                    # createWebServer: app files, /api/invoke/<cmd>, /api/events (SSE), /docroot/*, /api/me, /api/tokens, /api/semantic/* proxy, /mcp (Bearer)
 │   │   ├── commands.ts               # The app's Tauri commands for the web: shared DocRoot, per-user settings, trash, themes, index cache
 │   │   ├── tokens.ts                 # TokenStore: MCP access tokens per user (sha256, expiry 30/90/365 days or none)

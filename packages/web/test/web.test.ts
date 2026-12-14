@@ -49,7 +49,7 @@ describe('web server', () => {
   it('needs the portal identity except on /health and /mcp', async () => {
     expect((await fetch(`${base}/health`)).status).toBe(200);
     expect((await fetch(`${base}/api/me`)).status).toBe(401);
-    expect(await (await fetch(`${base}/api/me`, asUser('pavel'))).json()).toEqual({ user: 'pavel', role: 'class-admin' });
+    expect(await (await fetch(`${base}/api/me`, asUser('pavel'))).json()).toEqual({ user: 'pavel', role: 'class-admin', headerTheme: 'app' });
     expect((await fetch(`${base}/mcp`, { method: 'POST' })).status).toBe(401);
   });
 

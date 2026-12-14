@@ -12,6 +12,8 @@ services:
     environment:
       NOTWIK_SEMANTIC_URL: http://semantic:7731
       NOTWIK_SEMANTIC_TOKEN_FILE: /data/semantic/token
+      # Header colours: app = follow the app theme, custom = netdock-portal colours (set in deploy/.env).
+      NOTWIK_HEADER_THEME: ${NOTWIK_HEADER_THEME:-app}
     volumes:
       - docroot:/data/docroot
       - appdata:/data/app

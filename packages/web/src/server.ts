@@ -2,6 +2,7 @@
 // Environment: NOTWIK_DOCROOT (required), NOTWIK_DATA (settings, tokens, themes, cache; default ./notwik-data), NOTWIK_APP_DIR (web build;
 // default ../../app/dist-web next to this file), NOTWIK_PORT (8080), NOTWIK_HOST (0.0.0.0), NOTWIK_SEMANTIC_URL + NOTWIK_SEMANTIC_TOKEN or
 // NOTWIK_SEMANTIC_TOKEN_FILE (semantic search; the token file may appear later, the sidecar writes it on its first start),
+// NOTWIK_HEADER_THEME (app = header in the app theme, custom = header in the netdock-portal colours; default app),
 // NOTWIK_DEV_USER (user for requests without Remote-User; development only).
 import '@notwik/mcp/dom';
 import { existsSync, readFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { HttpSemanticIndex, NullSemanticIndex } from '@notwik/core';
 import { NodeStorage } from '@notwik/mcp/node-storage';
 import { NotwikTools } from '@notwik/mcp/tools';
 import { UsageLog } from '@notwik/mcp/usage-log';
-import { createWebServer } from './app';
+import { createWebServer, HEADER_THEMES, type HeaderTheme } from './app';
 import { TokenStore } from './tokens';
 import { UserSettingsStore } from './user-settings';
 
@@ -23,6 +24,11 @@ if (!docRoot) {
   process.exit(2);
 }
 const data = resolve(env.NOTWIK_DATA ?? 'notwik-data');
+const headerTheme = (env.NOTWIK_HEADER_THEME || 'app') as HeaderTheme;
+if (!HEADER_THEMES.includes(headerTheme)) {
+  console.error(`NOTWIK_HEADER_THEME must be one of ${HEADER_THEMES.join(', ')}`);
+  process.exit(2);
+}
 const appDir = resolve(env.NOTWIK_APP_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'app', 'dist-web'));
 
 /** The sidecar writes its token file on its first start, which may come after ours: read it when it is needed. */
@@ -41,7 +47,7 @@ async function main() {
   const tools = new NotwikTools(storage, semantic ? new LazySemanticIndex(semantic.url) : new NullSemanticIndex());
   await tools.start();
   const server = createWebServer({
-    storage, docRootDir: docRoot!, tools, appDir, semantic, devUser: env.NOTWIK_DEV_USER,
+    storage, docRootDir: docRoot!, tools, appDir, semantic, devUser: env.NOTWIK_DEV_USER, headerTheme,
     tokens: new TokenStore(join(data, 'tokens.json')),
     settings: new UserSettingsStore(join(data, 'users')),
     themesDir: join(data, 'themes'),
