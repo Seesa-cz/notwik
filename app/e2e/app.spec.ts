@@ -816,12 +816,19 @@ test('quick open (Ctrl+P) opens a note and inspector toggles visibility', async 
 test('scroll lock: enabled only in split view, scrolls both notes together and turns off with the split view', async ({ page }) => {
   const long = (word: string) => Array.from({ length: 120 }, (_, i) => `<p>${word} ${i}</p>`).join('\n');
   await start(page, { files: { 'Long1.html': note('Long1', long('one')), 'Long2.html': note('Long2', long('two')) } });
-  await openNote(page, 'Long1');
-  await openNote(page, 'Long2', true);
+  // Both buttons are always there (T167): with no or one note they are shown but disabled.
   const lock = page.locator('.view-actions').getByRole('button', { name: 'Zamknout posun' });
+  const split = page.getByRole('button', { name: 'Rozdělit pohled' });
+  await expect(lock).toBeDisabled();
+  await expect(split).toBeDisabled();
+  await openNote(page, 'Long1');
+  await expect(lock).toBeDisabled();
+  await expect(split).toBeDisabled();
+  await openNote(page, 'Long2', true);
   await expect(lock).toHaveAttribute('title', 'Zamknout posun');
   await expect(lock).toBeDisabled();
-  await page.getByRole('button', { name: 'Rozdělit pohled' }).click();
+  await expect(split).toBeEnabled();
+  await split.click();
   await expect(lock).toBeEnabled();
   // The tab bar button is the only one; the pane head had its own until T163.
   await expect(page.getByRole('button', { name: 'Zamknout posun' })).toHaveCount(1);

@@ -123,16 +123,15 @@
   </div>
 
   <div class="view-actions">
-    {#if tabs.length >= 2 || side !== null}
-      <button type="button" class="nw-btn-icon" class:on={locked && side !== null} aria-pressed={locked && side !== null} disabled={side === null}
-        aria-label={t.lockScroll} title={t.lockScroll} onclick={onToggleLock}>
-        <Lock size={16} />
-      </button>
-      <button type="button" class="nw-btn-icon" class:on={side !== null} aria-pressed={side !== null}
-        aria-label={side !== null ? t.closeSide : t.splitView} title={side !== null ? t.closeSide : t.splitView} onclick={onToggleSplit}>
-        <Columns2 size={16} />
-      </button>
-    {/if}
+    <!-- Always shown (T167); usable only when they can act: the lock in split view, the split with two notes to show. -->
+    <button type="button" class="nw-btn-icon" class:on={locked && side !== null} aria-pressed={locked && side !== null} disabled={side === null}
+      aria-label={t.lockScroll} title={t.lockScroll} onclick={onToggleLock}>
+      <Lock size={16} />
+    </button>
+    <button type="button" class="nw-btn-icon" class:on={side !== null} aria-pressed={side !== null} disabled={tabs.length < 2 && side === null}
+      aria-label={side !== null ? t.closeSide : t.splitView} title={side !== null ? t.closeSide : t.splitView} onclick={onToggleSplit}>
+      <Columns2 size={16} />
+    </button>
     {#if tabs.length > 0}
       <button type="button" class="nw-btn-icon inspector-btn" class:on={inspectorOpen} aria-pressed={inspectorOpen}
         aria-label={inspectorOpen ? t.hideInspector : t.showInspector} title={inspectorOpen ? t.hideInspector : t.showInspector} onclick={onToggleInspector}>
