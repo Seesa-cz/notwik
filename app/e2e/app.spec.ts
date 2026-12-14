@@ -467,6 +467,8 @@ test('semantic exclude: the folder menu turns it on and off; a subfolder shows i
 });
 
 test('semantic exclude: the settings list adds and removes folders; renaming a folder keeps it excluded', async ({ page }) => {
+  // Semantic search is on in this seed: without the fake service the app would reach a real one on the test machine (T161).
+  await fakeSemantic(page);
   await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/Sub/.notwik-folder.yaml': 'description: Sub notes\nsemantic_search: false\n' } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
