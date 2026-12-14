@@ -4,9 +4,7 @@
   import Compass from '@lucide/svelte/icons/compass';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
-  import Lock from '@lucide/svelte/icons/lock';
   import Search from '@lucide/svelte/icons/search';
-  import Unlock from '@lucide/svelte/icons/unlock';
   import X from '@lucide/svelte/icons/x';
   import type { AppState } from '../app-state.svelte';
   import { t } from '../i18n';
@@ -101,10 +99,6 @@
       <span class="pane-title">{noteStem(rightTab.session.path ?? '')}</span>
       {#if rightTab.session.dirty}<span class="pane-dirty" aria-hidden="true"></span>{/if}
       <span class="pane-actions">
-        <button type="button" class="nw-btn-ghost pane-btn" aria-pressed={app.locked} class:on={app.locked} onclick={app.toggleLock} title={t.lockScroll}>
-          {#if app.locked}<Lock size={13} />{:else}<Unlock size={13} />{/if}
-          <span>{t.lockScroll}</span>
-        </button>
         <button type="button" class="nw-btn-icon pane-close" aria-label={t.closeSide} title={t.closeSide} onclick={onCloseSide}>
           <X size={14} />
         </button>
@@ -186,7 +180,6 @@
   .pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pane-dirty { width: 6px; height: 6px; border-radius: 50%; background: var(--nw-conflict); flex-shrink: 0; }
   .pane-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-  .pane-btn { padding: 2px 6px; font-size: 12px; }
   .pane-close { width: 22px; height: 22px; }
 
   .divider { position: absolute; top: var(--toolbar); bottom: 0; left: calc(var(--split) - 3px); width: 6px; z-index: 3; cursor: col-resize; background: var(--nw-border); touch-action: none; transition: background 0.12s; }

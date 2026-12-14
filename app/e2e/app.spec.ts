@@ -821,6 +821,8 @@ test('scroll lock: enabled only in split view, scrolls both notes together and t
   await expect(lock).toBeDisabled();
   await page.getByRole('button', { name: 'Rozdělit pohled' }).click();
   await expect(lock).toBeEnabled();
+  // The tab bar button is the only one; the pane head had its own until T163.
+  await expect(page.getByRole('button', { name: 'Zamknout posun' })).toHaveCount(1);
   await lock.click();
   await expect(lock).toHaveAttribute('aria-pressed', 'true');
   const frames = page.locator('iframe').filter({ visible: true });
