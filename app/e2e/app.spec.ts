@@ -625,7 +625,7 @@ test('settings: the section list scrolls the content to a section and marks it',
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
   const nav = dialog(page).getByRole('navigation', { name: 'Sekce nastavení' });
-  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Umístění']);
+  await expect(nav.getByRole('button')).toHaveText(['Ukládání', 'Jazyk', 'Vzhled', 'Sémantické hledání', 'Server MCP', 'Index poznámek', 'Aktualizace', 'Umístění']);
   await expect(nav.getByRole('button', { name: 'Ukládání' })).toHaveAttribute('aria-current', 'true');
   const box = await dialog(page).boundingBox();
   await nav.getByRole('button', { name: 'Umístění' }).click();
@@ -861,4 +861,55 @@ test('about: the App menu item below Settings opens a dialog with the app icon, 
   await about.screenshot({ path: 'test-results/about-dialog.png' });
   await about.getByRole('button', { name: 'Zavřít' }).click();
   await expect(about).toHaveCount(0);
+});
+
+const RELEASES = 'https://api.github.com/repos/Seesa-cz/notwik/releases/latest';
+const release = (tag: string) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ tag_name: tag, html_url: `https://github.com/Seesa-cz/notwik/releases/tag/${tag}` }) });
+
+test('update check: a newer GitHub release shows a banner whose button opens the release page', async ({ page }) => {
+  let asked = 0;
+  await page.route(RELEASES, (route) => { asked++; return route.fulfill(release('v0.2.0')); });
+  await start(page, { ...SEED, checkUpdates: true });
+  const banner = page.getByRole('status').filter({ hasText: 'Je dostupná nová verze notwik 0.2.0 (máte 0.1.0).' });
+  await expect(banner).toBeVisible();
+  await page.screenshot({ path: 'test-results/update-banner.png' });
+  await banner.getByRole('button', { name: 'Otevřít na GitHubu' }).click();
+  expect(await page.evaluate(() => window.fake!.openedUrls)).toEqual(['https://github.com/Seesa-cz/notwik/releases/tag/v0.2.0']);
+  await banner.getByRole('button', { name: 'Zavřít' }).click();
+  await expect(banner).toHaveCount(0);
+  expect(asked).toBe(1);
+});
+
+test('update check: nothing is shown for the same release, without releases, or when it is off', async ({ page }) => {
+  let answer: () => object = () => release('v0.1.0');
+  let asked = 0;
+  await page.route(RELEASES, (route) => { asked++; return route.fulfill(answer()); });
+  await start(page, { ...SEED, checkUpdates: true });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  await expect(page.getByText(/Je dostupná nová verze/)).toHaveCount(0);
+  answer = () => ({ status: 404, body: '{"message":"Not Found"}' });
+  await page.reload();
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect.poll(() => asked).toBe(2);
+  await expect(page.getByText(/Je dostupná nová verze/)).toHaveCount(0);
+  // Off: GitHub is not asked at all.
+  answer = () => release('v9.0.0');
+  await start(page, { ...SEED, checkUpdates: false });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked).toBe(2);
+  await expect(page.getByText(/Je dostupná nová verze/)).toHaveCount(0);
+});
+
+test('update check: the settings switch is on by default in the app and is saved', async ({ page }) => {
+  await page.route(RELEASES, (route) => route.fulfill(release('v0.1.0')));
+  await start(page, { ...SEED, checkUpdates: true });
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  const box = dialog(page).getByRole('checkbox', { name: 'Kontrolovat aktualizace při spuštění' });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.checkUpdates)).toBe(false);
 });

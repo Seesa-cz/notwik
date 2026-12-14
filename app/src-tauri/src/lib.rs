@@ -107,6 +107,8 @@ pub fn run() {
       settings::settings_set_tabs,
       settings::settings_autosave,
       settings::settings_set_autosave,
+      settings::settings_check_updates,
+      settings::settings_set_check_updates,
       settings::settings_navigation,
       settings::settings_set_navigation,
       settings::settings_tag_sort,

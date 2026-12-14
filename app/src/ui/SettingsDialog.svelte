@@ -6,8 +6,10 @@
   import { LANGUAGES, t, type Language } from '../i18n';
   import { WEB } from '../platform';
 
-  let { autosave, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder }: {
+  let { autosave, checkUpdates, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder }: {
     autosave: Autosave;
+    /** Update check at startup (T169); the web version has none. */
+    checkUpdates: boolean;
     theme: ThemeState;
     semantic: SemanticSettings;
     mcp: McpSettings;
@@ -16,7 +18,7 @@
     semanticStatus: SemanticStatus;
     /** The language in the settings file (the shown one only changes after a restart). */
     storedLanguage: Language;
-    save: (next: Autosave, theme: string, semantic: SemanticSettings, mcp: McpSettings, language: Language, semanticExclude: string[]) => void;
+    save: (next: Autosave, theme: string, semantic: SemanticSettings, mcp: McpSettings, language: Language, semanticExclude: string[], checkUpdates: boolean) => void;
     cancel: () => void;
     /** Re-reads the themes folder and the applied theme; the dialog stays open. */
     reloadThemes: () => void;
@@ -46,6 +48,8 @@
   let themeName = $state(theme.name);
   // svelte-ignore state_referenced_locally
   let languageChoice = $state<Language>(storedLanguage);
+  // svelte-ignore state_referenced_locally
+  let updatesOn = $state(checkUpdates);
   // svelte-ignore state_referenced_locally
   let semanticOn = $state(semantic.enabled);
   // svelte-ignore state_referenced_locally
@@ -99,6 +103,7 @@
     // The web version has MCP always on; its access tokens are in the user menu of the header.
     ...(WEB ? [] : [{ id: 'mcp', name: t.mcpServer }]),
     { id: 'index', name: t.noteIndex },
+    ...(WEB ? [] : [{ id: 'updates', name: t.updates }]),
     ...(paths ? [{ id: 'locations', name: t.locations }] : []),
   ]);
   let content: HTMLElement | undefined = $state();
@@ -131,7 +136,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice, semanticExclude ? excluded : []); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice, semanticExclude ? excluded : [], updatesOn); }}>
     <h2>{t.settings}</h2>
     <nav aria-label={t.settingsSections}>
       {#each sections as s (s.id)}
@@ -210,6 +215,13 @@
       <legend>{t.noteIndex}</legend>
       <button type="button" title={t.rebuildIndexHint} disabled={!rebuildIndex} onclick={() => rebuildIndex?.()}>{t.rebuildIndex}</button>
     </fieldset>
+    {#if !WEB}
+      <fieldset data-section="updates">
+        <legend>{t.updates}</legend>
+        <label><input type="checkbox" bind:checked={updatesOn} /> {t.checkUpdates}</label>
+        <small>{t.checkUpdatesHint}</small>
+      </fieldset>
+    {/if}
     {#if paths}
       <fieldset data-testid="locations" data-section="locations">
         <legend>{t.locations}</legend>

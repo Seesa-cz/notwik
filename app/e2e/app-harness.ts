@@ -16,6 +16,8 @@ export interface FakeSeed {
   semantic?: { enabled: boolean; executable?: string };
   mcp?: { enabled: boolean; port: number; writeDir: string; usageLog?: boolean; usageLogPath?: string };
   language?: 'cs' | 'en';
+  /** Update check at startup (T169); off unless a test turns it on, so no test reaches GitHub by accident. */
+  checkUpdates?: boolean;
   /** Remembered DocRoot; null starts without one. */
   docRoot?: string | null;
   /** Remembered tabs of the DocRoot. */
@@ -35,6 +37,8 @@ export interface Fake {
   calls: string[];
   /** App folders opened from the settings (paths_open), in order. */
   openedFolders: string[];
+  /** URLs handed to the system browser (opener plugin), in order. */
+  openedUrls: string[];
   /** Changes a file as another program would and sends the watcher event. */
   /** Why a service the app started is not running (set by a test). */
   serviceProblems: { semantic?: string; mcp?: string };
@@ -66,6 +70,7 @@ const fake: Fake = {
   trashed: [],
   calls: [],
   openedFolders: [],
+  openedUrls: [],
   writeDelayMs: 0,
   serviceProblems: {},
   installPolls: 0,
@@ -77,6 +82,7 @@ const fake: Fake = {
     tagSort: 'name',
     theme: seed.theme ?? null,
     language: seed.language ?? 'cs',
+    checkUpdates: seed.checkUpdates ?? false,
     semantic: { enabled: false, executable: '', ...seed.semantic },
     mcp: { enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', ...seed.mcp },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
@@ -141,6 +147,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_theme: () => fake.settings.theme,
   settings_set_theme: (a) => { fake.settings.theme = a.name; },
   settings_language: () => fake.settings.language,
+  settings_check_updates: () => fake.settings.checkUpdates,
+  settings_set_check_updates: (a) => { fake.settings.checkUpdates = a.enabled; },
   app_restart: () => {},
   settings_set_language: (a) => { fake.settings.language = a.language; },
   settings_semantic: () => fake.settings.semantic,
@@ -190,6 +198,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   doc_root_watch: () => null,
   doc_root_unwatch: () => null,
   'plugin:dialog|open': () => ROOT,
+  'plugin:opener|open_url': (a) => { fake.openedUrls.push(a.url); },
 };
 
 mockWindows('main');

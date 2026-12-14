@@ -129,6 +129,7 @@ notwik/
     │   ├── app-state.svelte.ts       # AppState: reactive window state, sync, tree selection, scroll lock
     │   ├── dialogs.svelte.ts         # Dialogs: open dialogs and context menu, promises with the answer
     │   ├── semantic.ts               # Semantic: switch, connection from the app, status, debounced sync (retries while the service starts), "by meaning" search
+    │   ├── update-check.ts           # Update check at startup (T169): latest GitHub release vs the app version
     │   ├── services.ts               # ServiceControl: MCP settings (incl. usage log), state of both services, app folders; openAppFolder
     │   ├── doc-root.ts               # DocRoot: open/choose the DocRoot, listing and index refresh, watcher events
     │   ├── trash-actions.ts          # TrashActions for the Trash dialog: list / restore / purge the DocRoot trash through the open storage
@@ -259,6 +260,7 @@ notwik/
 | `packages/core/src/semantic-sync.ts` | `SemanticSync(storage, index, excluded?)`: `syncAll(entries, progress?)`, `upsert(entry)`, `remove(paths)`; notes in `excluded` folders (and below) are left out, so the service drops them |
 | `app/src/services.ts` | `ServiceControl`: `load` (MCP settings, usage log default, `paths_info`), `refresh` (`services_status`), `applyMcp(settings)`, `refreshSoon`; `openAppFolder(kind)` |
 | `app/src/semantic.ts` | `Semantic`: `load`, `apply({enabled, executable})`, `install()` (runs the script, polls `semantic_install_status`), `syncSoon` (called by `DocRoot.onRefreshed`), `search(query)`; status in `AppState.semanticStatus` |
+| `app/src/update-check.ts` | `newerRelease(current, fetch?)` → `{version, url}` or null (GET `api.github.com/repos/Seesa-cz/notwik/releases/latest`, errors = null), `isNewer(a, b)`; called once in `App.start()` on desktop when `settings_check_updates` is on; banner in `App.svelte` |
 | `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |

@@ -46,6 +46,9 @@
   import type { Autosave, McpSettings, NavigationState, SemanticSettings, TagSort } from './ui/types';
   import TreePanel from './ui/TreePanel.svelte';
   import { WEB } from './platform';
+  import { openUrl } from '@tauri-apps/plugin-opener';
+  import { version as appVersion } from '../package.json';
+  import { newerRelease } from './update-check';
   import WebHeader from './web/WebHeader.svelte';
 
   const app = new AppState();
@@ -135,7 +138,10 @@
     e.preventDefault();
   }
 
-  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, mcpSettings: McpSettings, languageChoice: Language, semanticExclude: string[]) {
+  function applySettings(next: Autosave, theme: string, semanticSettings: SemanticSettings, mcpSettings: McpSettings, languageChoice: Language, semanticExclude: string[], checkUpdates: boolean) {
+    if (checkUpdates !== app.checkUpdates) {
+      void invoke('settings_set_check_updates', { enabled: checkUpdates }).then(() => (app.checkUpdates = checkUpdates)).catch(app.report);
+    }
     if (languageChoice !== app.storedLanguage) {
       void invoke('settings_set_language', { language: languageChoice }).then(() => {
         app.storedLanguage = languageChoice;
@@ -174,6 +180,11 @@
       if (!app.storage) app.message = `${t.docRootUnavailable(remembered)} (${app.message})`;
     }
     ready = true;
+    // The web version is updated by whoever deploys it.
+    if (!WEB) {
+      app.checkUpdates = await invoke<boolean>('settings_check_updates');
+      if (app.checkUpdates) app.update = await newerRelease(appVersion);
+    }
   }
 
   onMount(() => {
@@ -282,6 +293,15 @@
         </div>
       </div>
     {/if}
+    {#if app.update}
+      <div class="banner update" role="status">
+        <span>{t.updateAvailable(app.update.version, appVersion)}</span>
+        <span class="banner-actions">
+          <button type="button" class="nw-btn nw-btn-primary" onclick={() => void openUrl(app.update!.url).catch(app.report)}>{t.updateOpen}</button>
+          <button type="button" class="nw-btn" onclick={() => (app.update = null)}>{t.close}</button>
+        </span>
+      </div>
+    {/if}
     {#if app.message}
       <div class="banner" role="status">
         <span>{app.message}</span>
@@ -323,7 +343,7 @@
   <AboutDialog close={() => (dialogs.aboutOpen = false)} report={app.report} />
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
+  <SettingsDialog autosave={app.autosave} checkUpdates={app.checkUpdates} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
     reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
     paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
     semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
@@ -390,4 +410,5 @@
     background: var(--nw-warning-background); font-size: 13px;
   }
   .banner-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .banner.update { background: var(--nw-muted-background); }
 </style>

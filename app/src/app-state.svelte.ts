@@ -1,4 +1,5 @@
 // Reactive state of the main window, shared by the modules that act on it; App.svelte creates one instance.
+import type { Release } from './update-check';
 import { SvelteSet } from 'svelte/reactivity';
 import {
   basename, buildTree, dirname, isMarkdownPath, NoteIndex, noteStem, type Conflict, type IndexedNote, type NoteProperties,
@@ -48,6 +49,9 @@ export class AppState {
   properties = $state.raw<NoteProperties>({ author: '', status: '', created: '', modified: '' });
   statuses = $state.raw<string[]>([]);
   message = $state<string | null>(null);
+  /** Update check at startup (T169, desktop only) and the newer release it found. */
+  checkUpdates = $state(true);
+  update = $state.raw<Release | null>(null);
   query = $state('');
   tagFilter = $state.raw<string[]>([]);
   allTags = $state.raw<{ tag: string; count: number }[]>([]);

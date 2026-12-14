@@ -1,4 +1,5 @@
-// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel, tag order and theme.
+// App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel, tag order,
+// theme and the update check at startup.
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use tauri::AppHandle;
 
@@ -27,6 +28,8 @@ struct Settings {
   /// Optional MCP server.
   #[serde(default)]
   mcp: Mcp,
+  /// Look for a newer GitHub release at startup (T169); none means on.
+  check_updates: Option<bool>,
 }
 
 fn language(stored: Option<&str>) -> &'static str {
@@ -239,8 +242,24 @@ pub fn settings_set_theme(app: AppHandle, name: String) -> Result<(), String> {
   update(&app, |s| s.theme = Some(name))
 }
 
+#[tauri::command]
+pub fn settings_check_updates(app: AppHandle) -> Result<bool, String> {
+  Ok(load(&app)?.check_updates.unwrap_or(true))
+}
+
+#[tauri::command]
+pub fn settings_set_check_updates(app: AppHandle, enabled: bool) -> Result<(), String> {
+  update(&app, |s| s.check_updates = Some(enabled))
+}
+
 #[cfg(test)]
 mod tests {
+  #[test]
+  fn update_check_is_on_by_default() {
+    let s: super::Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(s.check_updates.unwrap_or(true), true);
+  }
+
   #[test]
   fn autosave_is_on_by_default_and_stays_in_range() {
     let s: super::Settings = serde_json::from_str("{}").unwrap();
