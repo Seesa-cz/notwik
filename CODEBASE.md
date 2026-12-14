@@ -172,6 +172,7 @@ notwik/
     │   │   ├── PickerDialog.svelte   # Pick one item by typing and arrows: target folder for "move to", note for a link
     │   │   ├── SettingsDialog.svelte # Settings: saving, language, theme, semantic search (program path, install), MCP, index rebuild, locations
     │   │   ├── TrashDialog.svelte    # Trash window opened from the App menu (T153), wraps TrashSection
+    │   │   ├── AboutDialog.svelte    # About window from the App menu (T168): icon, version, repository link
     │   │   ├── TrashSection.svelte   # Content of the Trash dialog: size, items (path, time, size), checkboxes with Shift range, restore, delete selected, empty (inline confirm)
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
     │   │   ├── SearchPanel.svelte    # Search box, tag filter or indexing progress, results
@@ -285,6 +286,7 @@ notwik/
 | `app/src/tabs.ts` | `Tabs(app, queue, guard, docRootUrl)` — `openNote`, `activate`, `focusPane`, `openRight`, `closeSide`, `closeTab`, `dropTab`, `dropClosed`, `reorderTab`, `cycleTab`, `storeTabs`, `restoreTabs`; `TabGuard` = what saving must answer before closing or replacing |
 | `app/src/ui/SettingsDialog.svelte` | Edit application settings (applied together with Apply); fixed-size dialog, left list of section names scrolls the right panel to a section and marks the visible one; actions at once: open themes folder, reload themes, install semantic search (status line, fills the program path), rebuild the note index, open the app folders; Semantic search lists the excluded folders of the open DocRoot (add via folder picker, remove; Apply writes `semantic_search` in their `.notwik-folder.yaml`) |
 | `app/src/ui/TrashDialog.svelte` | Trash window (T153) from the App menu; holds `TrashSection` and a Close button |
+| `app/src/ui/AboutDialog.svelte` | About window (T168) from the App menu: 128 px icon (`/favicon.svg`), version from `app/package.json`, repository link opened with `openUrl` |
 | `app/src/ui/TrashSection.svelte` | Content of the Trash dialog (T150) over `TrashActions` (`app/src/trash-actions.ts`); desktop purge goes through the DocRoot's remove = OS trash, web purge erases |
 | `app/src/ui/UnsavedDialog.svelte` | Ask what to do with unsaved notes |
 | `app/src/ui/ContextMenu.svelte` | Context menu; items with `checked` render as `menuitemcheckbox` |
