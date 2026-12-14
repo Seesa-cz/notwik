@@ -35,13 +35,13 @@
   <form onsubmit={submit}>
     <label>
       <span>{message}</span>
-      {#if value !== undefined && multiline}<textarea rows="8" bind:value={text} oninput={() => (problem = null)}></textarea>
-      {:else if value !== undefined}<input type="text" bind:value={text} oninput={() => (problem = null)} />{/if}
+      {#if value !== undefined && multiline}<textarea class="nw-input" rows="8" bind:value={text} oninput={() => (problem = null)}></textarea>
+      {:else if value !== undefined}<input class="nw-input" type="text" bind:value={text} oninput={() => (problem = null)} />{/if}
     </label>
     {#if problem}<p role="alert">{problem}</p>{/if}
     <div>
-      <button type="button" onclick={() => done(null)}>{t.cancel}</button>
-      <button type="submit">{confirmLabel}</button>
+      <button type="button" class="nw-btn" onclick={() => done(null)}>{t.cancel}</button>
+      <button type="submit" class="nw-btn nw-btn-primary">{confirmLabel}</button>
     </div>
   </form>
 </dialog>

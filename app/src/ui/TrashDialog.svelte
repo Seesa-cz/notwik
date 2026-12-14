@@ -15,7 +15,7 @@
   <h2>{t.trash}</h2>
   <TrashSection {trash} />
   <div class="actions">
-    <button type="button" onclick={close}>{t.close}</button>
+    <button type="button" class="nw-btn" onclick={close}>{t.close}</button>
   </div>
 </dialog>
 

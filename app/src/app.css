@@ -1,0 +1,162 @@
+/* Shared UI design tokens and control styles, layered on top of --nw-* theme variables. */
+
+:root {
+  --nw-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --nw-font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+  --nw-radius-sm: 4px;
+  --nw-radius-md: 6px;
+  --nw-radius-lg: 10px;
+  --nw-surface-subtle: color-mix(in srgb, var(--nw-text) 4%, transparent);
+  --nw-surface-hover: color-mix(in srgb, var(--nw-text) 8%, transparent);
+  --nw-ring: color-mix(in srgb, var(--nw-accent) 45%, transparent);
+}
+
+html, body, #app {
+  font-family: var(--nw-font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--nw-text);
+  background: var(--nw-background);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nw-border-strong) transparent;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--nw-accent);
+  outline-offset: 1px;
+}
+
+/* Base interactive button styling for app chrome (excludes HugeRTE internals and unstyled tree/tab buttons) */
+.nw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--nw-border);
+  border-radius: var(--nw-radius-md);
+  background: var(--nw-background);
+  color: var(--nw-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.nw-btn:hover:not(:disabled) {
+  background: var(--nw-hover);
+  border-color: var(--nw-border-strong);
+}
+
+.nw-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.nw-btn-primary {
+  background: var(--nw-accent);
+  border-color: var(--nw-accent);
+  color: #ffffff;
+}
+
+.nw-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--nw-accent);
+  border-color: var(--nw-accent);
+}
+
+.nw-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--nw-radius-md);
+  background: transparent;
+  color: var(--nw-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.nw-btn-ghost:hover:not(:disabled),
+.nw-btn-ghost[aria-pressed='true'],
+.nw-btn-ghost.on {
+  background: var(--nw-hover);
+  color: var(--nw-text);
+}
+
+.nw-btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nw-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--nw-radius-md);
+  background: transparent;
+  color: var(--nw-text-muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.nw-btn-icon:hover:not(:disabled),
+.nw-btn-icon.on,
+.nw-btn-icon[aria-pressed='true'] {
+  background: var(--nw-hover);
+  color: var(--nw-text);
+}
+
+.nw-btn-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.nw-input {
+  padding: 5px 9px;
+  border: 1px solid var(--nw-border-input);
+  border-radius: var(--nw-radius-md);
+  background: var(--nw-background);
+  color: var(--nw-text);
+  font: inherit;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.nw-input:focus {
+  outline: none;
+  border-color: var(--nw-accent);
+  box-shadow: 0 0 0 2px var(--nw-ring);
+}
+
+dialog {
+  background: var(--nw-background);
+  color: var(--nw-text);
+  border: 1px solid var(--nw-border-strong);
+  border-radius: var(--nw-radius-lg);
+  box-shadow: 0 14px 36px var(--nw-shadow);
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(2px);
+}

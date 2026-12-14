@@ -18,9 +18,9 @@
       {#each files as file (file)}<li>{file}</li>{/each}
     </ul>
     <div>
-      <button type="button" onclick={() => done('cancel')}>{t.cancel}</button>
-      {#if canDiscard}<button type="button" onclick={() => done('discard')}>{t.dontSave}</button>{/if}
-      <button type="submit">{saveLabel}</button>
+      <button type="button" class="nw-btn" onclick={() => done('cancel')}>{t.cancel}</button>
+      {#if canDiscard}<button type="button" class="nw-btn" onclick={() => done('discard')}>{t.dontSave}</button>{/if}
+      <button type="submit" class="nw-btn nw-btn-primary">{saveLabel}</button>
     </div>
   </form>
 </dialog>

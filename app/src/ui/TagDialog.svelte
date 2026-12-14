@@ -48,10 +48,10 @@
 <dialog use:show aria-label={t.tagFilter} {onkeydown} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <h2>{t.tagFilter}</h2>
   <div class="top">
-    <input type="search" aria-label={t.searchTag} placeholder={t.searchTag} bind:value={query} />
-    <button type="button" class="sort" class:on={sort === 'name'} aria-pressed={sort === 'name'}
+    <input class="nw-input" type="search" aria-label={t.searchTag} placeholder={t.searchTag} bind:value={query} />
+    <button type="button" class="nw-btn-icon sort" class:on={sort === 'name'} aria-pressed={sort === 'name'}
       aria-label={t.sortByName} title={t.sortByName} onclick={() => changeSort('name')}><ArrowDownAZ size={18} /></button>
-    <button type="button" class="sort" class:on={sort === 'count'} aria-pressed={sort === 'count'}
+    <button type="button" class="nw-btn-icon sort" class:on={sort === 'count'} aria-pressed={sort === 'count'}
       aria-label={t.sortByCount} title={t.sortByCount} onclick={() => changeSort('count')}><ArrowDownWideNarrow size={18} /></button>
   </div>
   <div class="list">
@@ -68,9 +68,9 @@
   </div>
   <div class="bottom">
     <span>{t.selectedCount(chosen.length)}</span>
-    <button type="button" disabled={!chosen.length} onclick={() => (checked = new Set())}>{t.clearSelection}</button>
-    <button type="button" class="push" onclick={cancel}>{t.cancel}</button>
-    <button type="button" onclick={() => apply(chosen)}>{t.apply}</button>
+    <button type="button" class="nw-btn" disabled={!chosen.length} onclick={() => (checked = new Set())}>{t.clearSelection}</button>
+    <button type="button" class="nw-btn push" onclick={cancel}>{t.cancel}</button>
+    <button type="button" class="nw-btn nw-btn-primary" onclick={() => apply(chosen)}>{t.apply}</button>
   </div>
 </dialog>
 

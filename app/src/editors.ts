@@ -114,7 +114,7 @@ export class Editors {
       // Keys pressed in the editor frame do not reach the window.
       editor.on('keydown', (e) => {
         const key = e.key.toLowerCase();
-        if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab')) this.keys.onKey(e);
+        if ((e.ctrlKey || e.metaKey) && (key === 'w' || key === 'tab' || key === 'p')) this.keys.onKey(e);
       });
       editor.on('input change undo redo ExecCommand AddUndo', () => this.saving.changed(tab));
       editor.on('focus mousedown input', () => this.tabs.focusPane(tab));

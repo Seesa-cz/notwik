@@ -1,7 +1,10 @@
-<!-- Search box, tag filter button and results; the results take the place of the tree while a search is active. -->
+<!-- Search box, tag filter button, active tag chips and results; results replace the tree while active. -->
 <script lang="ts">
   import type { SearchHit } from '@notwik/core';
   import type { Snippet } from 'svelte';
+  import Search from '@lucide/svelte/icons/search';
+  import Tag from '@lucide/svelte/icons/tag';
+  import X from '@lucide/svelte/icons/x';
   import { t } from '../i18n';
 
   let { query = $bindable(), selected = $bindable(), byMeaning = $bindable(), semanticAvailable, tags, indexing, results, openPath, open, actions, chooseTags }: {
@@ -31,25 +34,60 @@
       open(results[0].path, e.ctrlKey || e.metaKey);
     }
   }
+
+  function clearAll() {
+    query = '';
+    selected = [];
+  }
 </script>
 
 <div class="search">
-  <input type="search" id="search" aria-label={t.search} placeholder={t.search} bind:value={query} {onkeydown} />
-  {#if semanticAvailable}
-    <label class="meaning"><input type="checkbox" bind:checked={byMeaning} /> {t.semanticByMeaning}</label>
-  {/if}
-  {#if indexing}
-    <div class="indexing" role="progressbar" aria-label={t.indexing} aria-valuemin={0} aria-valuemax={indexing.total} aria-valuenow={indexing.done}>
-      <span>{t.indexing}</span><span>{t.indexingCount(indexing.done, indexing.total)}</span>
-      <div class="bar"><div style:width="{(indexing.done / indexing.total) * 100}%"></div></div>
+  <div class="input-wrap">
+    <Search size={14} class="search-icon" />
+    <input class="nw-input" type="search" id="search" aria-label={t.search} placeholder={t.search} bind:value={query} {onkeydown} />
+    {#if query || selected.length}
+      <button type="button" class="clear-btn" aria-label={t.clearSearch} title={t.clearSearch} onclick={clearAll}>
+        <X size={13} />
+      </button>
+    {/if}
+  </div>
+
+  {#if semanticAvailable || indexing || tags.length}
+    <div class="filters-row">
+      {#if indexing}
+        <div class="indexing" role="progressbar" aria-label={t.indexing} aria-valuemin={0} aria-valuemax={indexing.total} aria-valuenow={indexing.done}>
+          <span>{t.indexing}</span><span>{t.indexingCount(indexing.done, indexing.total)}</span>
+          <div class="bar"><div style:width="{(indexing.done / indexing.total) * 100}%"></div></div>
+        </div>
+      {:else if tags.length}
+        <button type="button" class="nw-btn-ghost tags" class:on={selected.length} aria-haspopup="dialog" title={t.tagFilter} onclick={chooseTags}>
+          <Tag size={13} />
+          <span>{t.tagButton(selected.length)}</span>
+        </button>
+      {/if}
+      {#if semanticAvailable}
+        <label class="meaning" class:on={byMeaning}>
+          <input type="checkbox" bind:checked={byMeaning} />
+          <span>{t.semanticByMeaning}</span>
+        </label>
+      {/if}
     </div>
-  {:else if tags.length}
-    <button type="button" class="tags" class:on={selected.length} aria-haspopup="dialog" title={t.tagFilter} onclick={chooseTags}>
-      {t.tagButton(selected.length)}
-    </button>
+  {/if}
+
+  {#if selected.length}
+    <div class="active-tags">
+      {#each selected as tag (tag)}
+        <span class="tag-chip">
+          <span>{tag}</span>
+          <button type="button" aria-label={t.removeTag(tag)} onclick={() => (selected = selected.filter((x) => x !== tag))}><X size={11} /></button>
+        </span>
+      {/each}
+    </div>
   {/if}
 </div>
+
 {@render actions()}
+
 {#if results}
   <ul class="results">
     {#each results as hit (hit.path)}
@@ -70,21 +108,53 @@
 {/if}
 
 <style>
-  .search { padding: 0 8px 6px; }
-  /* Only the search field: the checkbox below must keep its natural size. */
-  input[type='search'] { width: 100%; box-sizing: border-box; padding: 4px 6px; font: inherit; }
-  .meaning { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; }
-  .tags { margin-top: 6px; }
-  .tags.on { background: var(--nw-hover); }
-  .indexing { margin-top: 6px; display: flex; flex-wrap: wrap; justify-content: space-between; color: var(--nw-text-subtle); font-size: 12px; }
-  .bar { flex-basis: 100%; height: 3px; margin-top: 3px; background: var(--nw-track-background); }
+  .search { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 6px; }
+  .input-wrap { position: relative; display: flex; align-items: center; }
+  .input-wrap :global(.search-icon) { position: absolute; left: 8px; color: var(--nw-text-hint); pointer-events: none; }
+  input[type='search'] { width: 100%; box-sizing: border-box; padding: 5px 26px 5px 28px; font-size: 13px; }
+  .clear-btn {
+    position: absolute; right: 5px; display: flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px;
+    background: none; color: var(--nw-text-muted); cursor: pointer;
+  }
+  .clear-btn:hover { background: var(--nw-hover); color: var(--nw-text); }
+
+  .filters-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .tags { padding: 3px 8px; font-size: 12.5px; border: 1px solid var(--nw-border); background: var(--nw-background); }
+  .tags.on { border-color: var(--nw-accent); background: var(--nw-hover); color: var(--nw-text); }
+
+  .meaning {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: var(--nw-radius-md);
+    border: 1px solid var(--nw-border); background: var(--nw-background);
+    font-size: 12.5px; color: var(--nw-text-muted); cursor: pointer;
+  }
+  .meaning.on { border-color: var(--nw-accent); background: var(--nw-hover); color: var(--nw-text); }
+  .meaning input { width: auto; margin: 0; cursor: pointer; }
+
+  .active-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag-chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 1px 6px; border-radius: 99px;
+    background: var(--nw-selected); font-size: 12px;
+  }
+  .tag-chip button { display: inline-flex; padding: 0; border: 0; background: none; cursor: pointer; color: var(--nw-text-muted); }
+  .tag-chip button:hover { color: var(--nw-text); }
+
+  .indexing { flex: 1; display: flex; flex-wrap: wrap; justify-content: space-between; color: var(--nw-text-subtle); font-size: 12px; }
+  .bar { flex-basis: 100%; height: 3px; margin-top: 3px; border-radius: 2px; background: var(--nw-track-background); overflow: hidden; }
   .bar div { height: 100%; background: var(--nw-accent); transition: width 0.15s; }
-  .results { flex: 1; overflow: auto; list-style: none; margin: 0; padding: 0; }
-  .results button { display: block; width: 100%; border: 0; border-top: 1px solid var(--nw-border-light); background: none; text-align: left; padding: 5px 8px; font: inherit; cursor: pointer; }
+
+  .results { flex: 1; overflow: auto; list-style: none; margin: 0; padding: 4px 0; border-top: 1px solid var(--nw-border-light); }
+  .results button {
+    display: block; width: 100%; border: 0; border-bottom: 1px solid var(--nw-border-light);
+    background: none; text-align: left; padding: 7px 10px; font: inherit; cursor: pointer;
+  }
   .results button:hover { background: var(--nw-muted-background); }
-  .results button.open { background: var(--nw-hover); }
+  .results button.open { background: var(--nw-selected); }
+  .results strong { display: block; font-size: 13px; font-weight: 600; }
   .results small, .results span { display: block; color: var(--nw-text-subtle); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
   .results small { white-space: nowrap; }
-  .results span { max-height: 2.6em; line-height: 1.3em; }
-  .none { color: var(--nw-text-hint); padding: 6px 12px; }
+  .results span { max-height: 2.6em; line-height: 1.3em; margin-top: 2px; }
+  .none { color: var(--nw-text-hint); padding: 12px; font-size: 13px; }
 </style>

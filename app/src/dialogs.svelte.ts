@@ -13,10 +13,11 @@ export class Dialogs {
   settingsOpen = $state(false);
   tagDialogOpen = $state(false);
   trashOpen = $state(false);
+  quickOpen = $state(false);
 
   /** While any of them is open, the window shortcuts do nothing. */
   get anyOpen(): boolean {
-    return !!(this.question || this.linkChoice || this.folderChoice || this.menu || this.settingsOpen || this.tagDialogOpen || this.trashOpen || this.unsaved);
+    return !!(this.question || this.linkChoice || this.folderChoice || this.menu || this.settingsOpen || this.tagDialogOpen || this.trashOpen || this.quickOpen || this.unsaved);
   }
 
   ask(q: Omit<Question, 'done'>): Promise<string | null> {

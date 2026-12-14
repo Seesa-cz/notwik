@@ -1,8 +1,9 @@
-<!-- Main window: navigation (search, tree), tabs with one or two notes side by side, properties, links panel, dialogs.
-     Wires the window modules (state in AppState, one queue for all file operations, D16), window keys and startup. -->
+<!-- Main window: Activity Rail + Sidebar (search, tree), tabs with one or two notes side by side,
+     compact document header, Right Inspector (properties + links), Quick Open (Ctrl+P), dialogs. -->
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import './theme';
+  import './app.css';
   import { startTheme, reloadTheme, chooseTheme, openThemesFolder } from './theme-files';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
@@ -11,8 +12,9 @@
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Save from '@lucide/svelte/icons/save';
   import Trash from '@lucide/svelte/icons/trash';
-  import { isHiddenName, searchNotes } from '@notwik/core';
+  import { dirname, isHiddenName, noteStem, searchNotes } from '@notwik/core';
   import { errorText, isLanguage, language, t, type Language } from './i18n';
   import { AppState, noteNode } from './app-state.svelte';
   import { Dialogs } from './dialogs.svelte';
@@ -29,6 +31,7 @@
   import ContextMenu from './ui/ContextMenu.svelte';
   import Dialog from './ui/Dialog.svelte';
   import EditorArea from './ui/EditorArea.svelte';
+  import InspectorPanel from './ui/InspectorPanel.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
   import PickerDialog from './ui/PickerDialog.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
@@ -71,10 +74,15 @@
 
   let ready = $state(false);
   let propertiesOpen = $state(true);
+  let inspectorOpen = $state(window.innerWidth >= 1024);
   let tagSort = $state<TagSort>('name');
   let navigation = $state.raw<NavigationState>({ width: 280, collapsed: false });
   let navigationPanel = $state<Navigation>();
   let treePanel = $state<TreePanel>();
+
+  const docRootName = $derived(app.docRoot ? (app.docRoot.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || app.docRoot) : '');
+  const openDir = $derived(app.openPath ? dirname(app.openPath) : '');
+  const openTitle = $derived(app.openPath ? noteStem(app.openPath) : '');
 
   function changeNavigation(next: NavigationState) {
     navigation = next;
@@ -95,10 +103,30 @@
     input?.select();
   }
 
+  function openQuickOpen() {
+    if (!app.docRoot || dialogs.anyOpen) return;
+    dialogs.quickOpen = true;
+  }
+
+  function toggleSplit() {
+    if (app.sideId !== null) {
+      tabs.closeSide();
+      return;
+    }
+    const other = app.tabs.find((tab) => tab.id !== app.activeId);
+    if (other) void tabs.openRight(other);
+  }
+
+  function openRightById(id: number) {
+    const tab = app.tabById(id);
+    if (tab) void tabs.openRight(tab);
+  }
+
   function onKey(e: KeyboardEvent) {
     if (dialogs.anyOpen || !(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (e.shiftKey && key === 'f') void focusSearch();
+    else if (key === 'p' && !e.shiftKey) openQuickOpen();
     else if (key === 's') saving.save();
     else if (key === 'w' && app.currentId !== null) void tabs.closeTab(app.currentId);
     else if (key === 'tab') tabs.cycleTab(e.shiftKey ? -1 : 1);
@@ -160,7 +188,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#snippet action(label: string, Icon: typeof FilePlus, run: () => void, disabled: boolean)}
-  <button type="button" onclick={run} {disabled} aria-label={label} title={label}><Icon size={16} /></button>
+  <button type="button" class="nw-btn-icon" onclick={run} {disabled} aria-label={label} title={label}><Icon size={15} /></button>
 {/snippet}
 
 {#snippet fileActions()}
@@ -180,7 +208,10 @@
 {#if WEB}<WebHeader />{/if}
 <div class="app">
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
-    menuDisabled={!ready} menuTitle={app.docRoot ?? ''} dragOutside={() => treePanel?.dragOutside()}>
+    menuDisabled={!ready} menuTitle={app.docRoot ?? ''} {docRootName} hasDocRoot={!!app.docRoot}
+    onFocusSearch={() => void focusSearch()} onQuickOpen={openQuickOpen}
+    onOpenTrash={() => (dialogs.trashOpen = true)} onOpenSettings={() => (dialogs.settingsOpen = true)}
+    dragOutside={() => treePanel?.dragOutside()}>
     {#if app.docRoot}
       <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} bind:byMeaning={app.semanticMode} semanticAvailable={app.semantic.enabled} tags={app.allTags} indexing={app.indexing} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
@@ -188,54 +219,92 @@
     {/if}
     <TreePanel bind:this={treePanel} {app} {fileOps} menu={menus.openMenu} open={(path, newTab) => void queue.run(() => tabs.openNote(path, newTab))} />
   </Navigation>
+
   <main>
-    {#if app.tabViews.length}
-      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId} menu={menus.openTabMenu} activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }} close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab} />
+    {#if app.tabViews.length || app.docRoot}
+      <TabBar tabs={app.tabViews} active={app.activeId} side={app.sideId} current={app.currentId}
+        hasDocRoot={!!app.docRoot} {inspectorOpen} hasBrokenLinks={app.brokenLinks.length > 0}
+        menu={menus.openTabMenu}
+        activate={(id) => { const tab = app.tabs.find((t) => t.id === id); if (tab) void tabs.activate(tab, true); }}
+        close={(id) => void tabs.closeTab(id)} reorder={tabs.reorderTab}
+        onNewNote={() => void fileOps.newNote()} onToggleSplit={toggleSplit}
+        onToggleInspector={() => (inspectorOpen = !inspectorOpen)} />
     {/if}
-    <div class="bar">
-      <button type="button" onclick={saving.save} disabled={!app.openPath || app.readOnly}>{t.save}</button>
-      <span class="status">
-        {#if app.openPath}
+
+    {#if app.openPath}
+      <div class="doc-header">
+        <div class="doc-identity">
+          {#if openDir}<span class="breadcrumb">{openDir} /</span>{/if}
+          <strong class="doc-title">{openTitle}</strong>
+          {#if !app.readOnly}
+            <button type="button" class="nw-btn-icon rename-btn" aria-label={t.rename} title={t.rename}
+              onclick={() => void fileOps.rename(noteNode(app.openPath!))}>
+              <Pencil size={13} />
+            </button>
+          {/if}
+          {#if app.readOnly}<span class="ro-badge">{t.readOnly}</span>{/if}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <span class="path" title={t.pathHint} ondblclick={() => void fileOps.rename(noteNode(app.openPath!))}
-            oncontextmenu={(e) => { e.preventDefault(); menus.openPathMenu(app.openPath!, e.clientX, e.clientY); }}>{app.openPath}</span>
-          — {app.readOnly ? t.readOnly : app.dirty ? t.unsaved : t.saved}
-        {/if}
-      </span>
-      {#if app.sideId !== null}
-        <button type="button" class="push" aria-pressed={app.locked} class:on={app.locked} onclick={app.toggleLock}>{app.locked ? '🔒' : '🔓'} {t.lockScroll}</button>
-        <button type="button" onclick={tabs.closeSide}>{t.closeSide}</button>
-      {/if}
-    </div>
-    {#if app.openPath && (app.canTag || app.readOnly)}
-      {#each [{ id: app.currentId!, path: app.openPath }] as shown (`${shown.id}:${shown.path}`)}
-        <PropertiesPanel bind:open={propertiesOpen} readOnly={app.readOnly} properties={app.properties} tags={app.tags} statuses={app.statuses}
-          changeTags={(next) => saving.changeTags(shown.id, next)} change={(name, value) => saving.changeProperty(shown.id, name, value)} authorEntered={saving.authorEntered} />
-      {/each}
+          <span class="status path" title={t.pathHint} ondblclick={() => void fileOps.rename(noteNode(app.openPath!))}
+            oncontextmenu={(e) => { e.preventDefault(); menus.openPathMenu(app.openPath!, e.clientX, e.clientY); }}>
+            {app.openPath} — {app.readOnly ? t.readOnly : app.dirty ? t.unsaved : t.saved}
+          </span>
+        </div>
+        <div class="doc-actions">
+          {#if !inspectorOpen && app.tags.length}
+            <button type="button" class="tag-preview" onclick={() => (inspectorOpen = true)} title={t.showInspector}>
+              {#each app.tags.slice(0, 3) as tag (tag)}<span class="chip">{tag}</span>{/each}
+              {#if app.tags.length > 3}<span class="chip">+{app.tags.length - 3}</span>{/if}
+            </button>
+          {/if}
+          <button type="button" class={app.dirty && !app.readOnly ? 'nw-btn nw-btn-primary save-btn' : 'nw-btn save-btn'}
+            onclick={saving.save} disabled={!app.openPath || app.readOnly} aria-label={t.save} title={t.save}>
+            <Save size={14} />
+            <span>{t.save}</span>
+          </button>
+        </div>
+      </div>
     {/if}
+
     {#if app.openPath && app.blocked}
       <div class="banner" role="status">
         <span>{t.remoteBlocked}</span>
-        <button type="button" onclick={() => app.currentTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
+        <button type="button" class="nw-btn" onclick={() => app.currentTab()?.noteEditor.allowRemote()}>{t.loadRemote}</button>
       </div>
     {/if}
     {#if app.conflict}
-      <div class="banner" role="alert">
+      <div class="banner conflict" role="alert">
         <span>{app.conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>
-        <button type="button" onclick={saving.saveCopy}>{t.saveCopy}</button>
-        <button type="button" onclick={() => saving.resolve('overwrite')}>{app.conflict === 'deleted' ? t.restore : t.overwrite}</button>
-        <button type="button" onclick={() => saving.resolve('discard')}>{t.discard}</button>
+        <div class="banner-actions">
+          <button type="button" class="nw-btn nw-btn-primary" onclick={saving.saveCopy}>{t.saveCopy}</button>
+          <button type="button" class="nw-btn" onclick={() => saving.resolve('overwrite')}>{app.conflict === 'deleted' ? t.restore : t.overwrite}</button>
+          <button type="button" class="nw-btn" onclick={() => saving.resolve('discard')}>{t.discard}</button>
+        </div>
       </div>
     {/if}
     {#if app.message}
       <div class="banner" role="status">
         <span>{app.message}</span>
-        <button type="button" onclick={() => (app.message = null)}>{t.close}</button>
+        <button type="button" class="nw-btn" onclick={() => (app.message = null)}>{t.close}</button>
       </div>
     {/if}
-    <EditorArea {app} mount={editors.mountEditor} />
-    {#if app.openPath}<LinksPanel backlinks={app.backlinks} broken={app.brokenLinks} orphans={app.orphans} open={editors.showNote} />{/if}
+
+    <EditorArea {app} mount={editors.mountEditor}
+      onNewNote={() => void fileOps.newNote()} onQuickOpen={openQuickOpen}
+      onFocusSearch={() => void focusSearch()} onChooseDocRoot={() => void docRoot.chooseDocRoot()}
+      onCloseSide={tabs.closeSide} onOpenRightById={openRightById} />
   </main>
+
+  {#if app.openPath && inspectorOpen}
+    <InspectorPanel title={openTitle} onClose={() => (inspectorOpen = false)}>
+      {#if app.canTag || app.readOnly}
+        {#each [{ id: app.currentId!, path: app.openPath }] as shown (`${shown.id}:${shown.path}`)}
+          <PropertiesPanel bind:open={propertiesOpen} readOnly={app.readOnly} properties={app.properties} tags={app.tags} statuses={app.statuses}
+            changeTags={(next) => saving.changeTags(shown.id, next)} change={(name, value) => saving.changeProperty(shown.id, name, value)} authorEntered={saving.authorEntered} />
+        {/each}
+      {/if}
+      <LinksPanel backlinks={app.backlinks} broken={app.brokenLinks} orphans={app.orphans} open={editors.showNote} />
+    </InspectorPanel>
+  {/if}
 </div>
 </div>
 
@@ -265,26 +334,56 @@
 {/if}
 {#if dialogs.folderChoice}
   <PickerDialog items={dialogs.folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
-    title={dialogs.folderChoice.title} placeholder={t.searchFolder} done={dialogs.folderChoice.done} />
+    title={dialogs.folderChoice.title} placeholder={t.searchFolder} done={(item) => dialogs.folderChoice?.done(item)} />
 {/if}
 {#if dialogs.linkChoice}
   <PickerDialog items={dialogs.linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
-    title={t.searchNotes} placeholder={t.searchNotes} done={dialogs.linkChoice.done} />
+    title={t.searchNotes} placeholder={t.searchNotes} done={(item) => dialogs.linkChoice?.done(item)} />
+{/if}
+{#if dialogs.quickOpen}
+  <PickerDialog items={app.noteIndex.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
+    title={t.quickOpenShort} placeholder={t.searchNotes}
+    done={(note, newTab) => { dialogs.quickOpen = false; if (note) editors.showNote(note.path, newTab); }} />
 {/if}
 
 <style>
-  :global(body), :global(dialog) { background: var(--nw-background); color: var(--nw-text); }
   .root { display: flex; flex-direction: column; height: 100%; }
   .app { display: flex; flex: 1; min-height: 0; }
   main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
-  .actions { display: flex; gap: 2px; padding: 0 8px 4px; }
-  .actions button { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; }
+
+  .actions { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--nw-border-light); }
   .actions .gap { flex: 1; }
-  .status { color: var(--nw-text-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .doc-header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 12px; border-bottom: 1px solid var(--nw-border-light);
+    background: var(--nw-background);
+  }
+  .doc-identity { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+  .breadcrumb { font-size: 12.5px; color: var(--nw-text-subtle); }
+  .doc-title { font-size: 15px; font-weight: 600; color: var(--nw-text); }
+  .rename-btn { width: 24px; height: 24px; }
+  .ro-badge {
+    padding: 1px 6px; border-radius: 99px; font-size: 11px; font-weight: 500;
+    background: var(--nw-muted-background); color: var(--nw-text-muted);
+  }
+  .status { color: var(--nw-text-subtle); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A double click must open the dialog, not select a word. */
   .path { user-select: none; cursor: default; }
-  .banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 8px; background: var(--nw-warning-background); }
-  .push { margin-left: auto; }
-  button.on { background: var(--nw-hover); }
+
+  .doc-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .tag-preview {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px;
+    border: 0; border-radius: var(--nw-radius-md); background: transparent; cursor: pointer;
+  }
+  .tag-preview:hover { background: var(--nw-hover); }
+  .chip { padding: 1px 7px; border-radius: 99px; background: var(--nw-header-background); font-size: 11.5px; }
+  .save-btn { padding: 4px 10px; font-size: 12.5px; }
+
+  .banner {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    padding: 6px 12px; border-bottom: 1px solid var(--nw-border);
+    background: var(--nw-warning-background); font-size: 13px;
+  }
+  .banner-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 </style>

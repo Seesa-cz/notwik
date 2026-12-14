@@ -115,7 +115,7 @@ test('creates a note and a folder', async ({ page }) => {
   expect(await page.evaluate(() => window.fake!.dirs.has('Archiv'))).toBe(true);
 
   await item(page, 'Alpha').click();
-  await page.getByRole('button', { name: 'Nová poznámka' }).click();
+  await page.getByRole('button', { name: 'Nová poznámka' }).first().click();
   await answer(page, 'Delta', 'Vytvořit');
   await expect(tab(page, 'Delta')).toBeVisible();
   expect(await paths(page)).toContain('Delta.html');
@@ -125,7 +125,7 @@ test('creates a note and a folder', async ({ page }) => {
 test('a new note with a taken title gets a unique file name', async ({ page }) => {
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();
-  await page.getByRole('button', { name: 'Nová poznámka' }).click();
+  await page.getByRole('button', { name: 'Nová poznámka' }).first().click();
   await answer(page, 'Alpha', 'Vytvořit');
   await expect.poll(() => paths(page)).toHaveLength(4);
   expect(await file(page, 'Alpha.html')).toContain('First note about apples.');
@@ -135,7 +135,7 @@ test('rename refuses a taken name and keeps the dialog open', async ({ page }) =
   await start(page);
   await item(page, 'Projekty').click();
   await item(page, 'Beta').click();
-  await page.getByRole('button', { name: 'Přejmenovat' }).click();
+  await page.getByRole('button', { name: 'Přejmenovat' }).first().click();
   await dialog(page).getByRole('textbox').fill('Gamma');
   await dialog(page).getByRole('button', { name: 'Přejmenovat' }).click();
   await expect(dialog(page).getByRole('alert')).toBeVisible();
@@ -147,7 +147,7 @@ test('renaming a note rewrites links to it', async ({ page }) => {
   await start(page);
   await item(page, 'Projekty').click();
   await item(page, 'Beta').click();
-  await page.getByRole('button', { name: 'Přejmenovat' }).click();
+  await page.getByRole('button', { name: 'Přejmenovat' }).first().click();
   await answer(page, 'Bravo', 'Přejmenovat');
   await expect(item(page, 'Bravo')).toBeVisible();
   expect(await paths(page)).toEqual(['Alpha.html', 'Projekty/Bravo.html', 'Projekty/Gamma.html']);
@@ -692,7 +692,7 @@ test('language: English UI texts, new notes get lang="en", the setting is saved 
   await start(page, { ...SEED, language: 'en' });
   await expect(item(page, 'Alpha')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
-  await page.getByRole('button', { name: 'New note' }).click();
+  await page.getByRole('button', { name: 'New note' }).first().click();
   await answer(page, 'Delta', 'Create');
   await expect(tab(page, 'Delta')).toBeVisible();
   expect(await file(page, 'Delta.html')).toContain('<html lang="en">');
@@ -703,7 +703,7 @@ test('language: English UI texts, new notes get lang="en", the setting is saved 
   await dialog(page).getByRole('combobox', { name: 'Language' }).selectOption('cs');
   await dialog(page).getByRole('button', { name: 'Apply' }).click();
   await expect.poll(() => page.evaluate(() => window.fake!.settings.language)).toBe('cs');
-  await expect(page.getByRole('button', { name: 'New note' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New note' }).first()).toBeVisible();
   // It asks whether to restart; 'Cancel' (later) keeps the app running with the setting saved.
   await expect(dialog(page)).toContainText('Restart now?');
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
@@ -720,7 +720,7 @@ test('language: Czech stays the default and new notes get lang="cs"', async ({ p
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('cs');
-  await page.getByRole('button', { name: 'Nová poznámka' }).click();
+  await page.getByRole('button', { name: 'Nová poznámka' }).first().click();
   await answer(page, 'Delta', 'Vytvořit');
   await expect(tab(page, 'Delta')).toBeVisible();
   expect(await file(page, 'Delta.html')).toContain('<html lang="cs">');
@@ -792,4 +792,21 @@ test('trash: MCP deletions are not in the tree; the trash dialog lists, restore 
   await expect(dialog(page)).toHaveCount(0);
   await expect(item(page, 'Delta')).toBeVisible();
   await expect(item(page, 'Alpha 2')).toBeVisible();
+});
+
+test('quick open (Ctrl+P) opens a note and inspector toggles visibility', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await page.keyboard.press('Control+p');
+  await expect(dialog(page)).toBeVisible();
+  await dialog(page).getByRole('textbox').fill('Gamma');
+  await page.keyboard.press('Enter');
+  await expect(tab(page, 'Gamma')).toBeVisible();
+  await expect(editorBody(page)).toContainText('Third note.');
+  const inspector = page.getByRole('complementary', { name: 'Inspektor poznámky' });
+  await expect(inspector).toBeVisible();
+  await page.getByRole('button', { name: 'Skrýt inspektor' }).first().click();
+  await expect(inspector).toHaveCount(0);
+  await page.getByRole('button', { name: 'Zobrazit inspektor' }).click();
+  await expect(inspector).toBeVisible();
 });

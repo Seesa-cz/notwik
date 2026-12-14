@@ -1,6 +1,7 @@
 <!-- Tags of the open note (part of PropertiesPanel): chips with removal and an input (Enter or comma adds). -->
 <script lang="ts">
   import { parseTags } from '@notwik/core';
+  import X from '@lucide/svelte/icons/x';
   import { t } from '../i18n';
 
   let { tags, change }: { tags: string[]; change: (tags: string[]) => void } = $props();
@@ -22,15 +23,31 @@
 </script>
 
 <div class="tags">
-  {#each tags as tag (tag)}
-    <span class="tag">{tag}<button type="button" aria-label={t.removeTag(tag)} onclick={() => change(tags.filter((x) => x !== tag))}>×</button></span>
-  {/each}
-  <input type="text" placeholder={t.addTag} aria-label={t.addTag} bind:value={text} {onkeydown} onblur={add} />
+  {#if tags.length}
+    <div class="chip-list">
+      {#each tags as tag (tag)}
+        <span class="tag">
+          <span>{tag}</span>
+          <button type="button" aria-label={t.removeTag(tag)} onclick={() => change(tags.filter((x) => x !== tag))}><X size={11} /></button>
+        </span>
+      {/each}
+    </div>
+  {/if}
+  <input class="nw-input" type="text" placeholder={t.addTag} aria-label={t.addTag} bind:value={text} {onkeydown} onblur={add} />
 </div>
 
 <style>
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 8px; border-radius: 10px; background: var(--nw-header-background); font-size: 13px; }
-  .tag button { border: 0; background: none; cursor: pointer; padding: 0 2px; }
-  input { border: 0; border-bottom: 1px solid var(--nw-border-input); font: inherit; font-size: 13px; width: 140px; }
+  .tags { display: flex; flex-direction: column; gap: 6px; }
+  .chip-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 2px 6px 2px 8px; border-radius: 99px;
+    background: var(--nw-header-background); font-size: 12px;
+  }
+  .tag button {
+    display: inline-flex; align-items: center; border: 0; background: none;
+    cursor: pointer; padding: 1px; color: var(--nw-text-muted); border-radius: 50%;
+  }
+  .tag button:hover { background: var(--nw-hover); color: var(--nw-text); }
+  input { width: 100%; box-sizing: border-box; padding: 4px 8px; font-size: 13px; }
 </style>

@@ -225,8 +225,8 @@
     {/if}
     </section>
     <div class="actions">
-      <button type="button" onclick={cancel}>{t.cancel}</button>
-      <button type="submit">{t.apply}</button>
+      <button type="button" class="nw-btn" onclick={cancel}>{t.cancel}</button>
+      <button type="submit" class="nw-btn nw-btn-primary">{t.apply}</button>
     </div>
   </form>
 </dialog>
