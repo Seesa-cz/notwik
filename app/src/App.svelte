@@ -40,6 +40,7 @@
   import SettingsDialog from './ui/SettingsDialog.svelte';
   import TagDialog from './ui/TagDialog.svelte';
   import TrashDialog from './ui/TrashDialog.svelte';
+  import AboutDialog from './ui/AboutDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
   import UnsavedDialog from './ui/UnsavedDialog.svelte';
   import type { Autosave, McpSettings, NavigationState, SemanticSettings, TagSort } from './ui/types';
@@ -317,6 +318,9 @@
 {/if}
 {#if dialogs.trashOpen}
   <TrashDialog trash={trashActions(app, queue, docRoot)} close={() => (dialogs.trashOpen = false)} />
+{/if}
+{#if dialogs.aboutOpen}
+  <AboutDialog close={() => (dialogs.aboutOpen = false)} report={app.report} />
 {/if}
 {#if dialogs.settingsOpen}
   <SettingsDialog autosave={app.autosave} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}

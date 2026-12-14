@@ -100,6 +100,7 @@ export class Menus {
         ...(WEB ? [] : [{ label: t.chooseDocRoot, run: () => void this.docRoot.chooseDocRoot() }]),
         { label: t.trash, disabled: !this.app.docRoot, run: () => (this.dialogs.trashOpen = true) },
         { label: t.settings, run: () => (this.dialogs.settingsOpen = true) },
+        { label: t.about, run: () => (this.dialogs.aboutOpen = true) },
       ],
     };
   };

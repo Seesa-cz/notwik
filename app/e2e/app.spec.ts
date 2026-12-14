@@ -769,7 +769,7 @@ test('trash: MCP deletions are not in the tree; the trash dialog lists, restore 
   await expect(item(page, 'Beta')).toBeVisible();
   await expect(item(page, 'Delta')).toHaveCount(0);
   await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Vybrat DocRoot…', 'Koš', 'Nastavení']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Vybrat DocRoot…', 'Koš', 'Nastavení', 'O aplikaci…']);
   await page.getByRole('menuitem', { name: 'Koš' }).click();
   const trash = dialog(page).getByTestId('trash');
   await expect(trash.getByTestId('trash-summary')).toHaveText(/^3 položky, celkem \d+ B$/);
@@ -844,4 +844,21 @@ test('scroll lock: enabled only in split view, scrolls both notes together and t
   await page.locator('.view-actions').getByRole('button', { name: 'Zavřít pravý panel' }).click();
   await expect(lock).toBeDisabled();
   await expect(lock).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('about: the App menu item below Settings opens a dialog with the app icon, version and repository link', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
+  const items = await page.getByRole('menuitem').allTextContents();
+  expect(items.slice(-2)).toEqual(['Nastavení', 'O aplikaci…']);
+  await page.getByRole('menuitem', { name: 'O aplikaci…' }).click();
+  const about = page.getByRole('dialog', { name: 'O aplikaci…' });
+  await expect(about).toBeVisible();
+  await expect(about.getByTestId('about-version')).toHaveText('Verze 0.1.0');
+  await expect(about.getByRole('link', { name: 'https://github.com/Seesa-cz/notwik' })).toBeVisible();
+  const icon = about.locator('img');
+  expect(await icon.evaluate((img: HTMLImageElement) => [img.complete && img.naturalWidth > 0, img.width, img.height])).toEqual([true, 128, 128]);
+  await about.screenshot({ path: 'test-results/about-dialog.png' });
+  await about.getByRole('button', { name: 'Zavřít' }).click();
+  await expect(about).toHaveCount(0);
 });

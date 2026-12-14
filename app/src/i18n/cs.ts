@@ -41,6 +41,8 @@ export const cs = {
   conflictCopySuffix: (stamp: string) => `(konflikt ${stamp})`,
   checklist: 'Zaškrtávací seznam',
   settings: 'Nastavení',
+  about: 'O aplikaci…',
+  aboutVersion: (v: string) => `Verze ${v}`,
   settingsSections: 'Sekce nastavení',
   appMenu: 'Nabídka',
   navigation: 'Navigace',
