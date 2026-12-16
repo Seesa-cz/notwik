@@ -3,7 +3,7 @@ import type { Release } from './update-check';
 import { SvelteSet } from 'svelte/reactivity';
 import {
   basename, buildTree, dirname, isMarkdownPath, NoteIndex, noteStem, type Conflict, type IndexedNote, type NoteProperties,
-  type SearchHit, type StorageEntry, type TreeNode,
+  type SearchHit, type StorageEntry, type TagMode, type TreeNode,
 } from '@notwik/core';
 import { lockScroll } from './editor/scroll-lock';
 import { errorText, type Language } from './i18n';
@@ -54,6 +54,7 @@ export class AppState {
   update = $state.raw<Release | null>(null);
   query = $state('');
   tagFilter = $state.raw<string[]>([]);
+  tagMode = $state<TagMode>('or');
   allTags = $state.raw<{ tag: string; count: number }[]>([]);
   /** Notes read so far while the index is being built; null when idle or still too short to show. */
   indexing = $state.raw<{ done: number; total: number } | null>(null);
@@ -79,7 +80,7 @@ export class AppState {
   results = $derived.by<SearchHit[] | null>(() => {
     void this.indexVersion;
     if (this.semantic.enabled && this.semanticMode && this.query.trim()) return this.semanticHits ?? [];
-    return this.query.trim() || this.tagFilter.length ? this.noteIndex.search(this.query, this.tagFilter) : null;
+    return this.query.trim() || this.tagFilter.length ? this.noteIndex.search(this.query, this.tagFilter, { tagMode: this.tagMode }) : null;
   });
   // Each of these walks the whole index, so they follow the shown note and the index, not every edit.
   backlinks = $derived.by<IndexedNote[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.backlinks(this.openPath) : []; });

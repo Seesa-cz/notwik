@@ -1,7 +1,7 @@
 // In-memory index of all notes: links, backlinks, assets, search data; can be saved to and restored from a cache.
 import { formatFor } from './note-format';
 import { assetsDirFor, isDocumentPath } from './paths';
-import { fold, search, type IndexedNote, type SearchDocument, type SearchHit } from './search';
+import { fold, search, type IndexedNote, type SearchDocument, type SearchHit, type TagMode } from './search';
 import type { Storage, StorageEntry } from './storage';
 
 /** Raise when the shape of Indexed or the way it is computed changes, so that old caches are dropped. */
@@ -71,11 +71,11 @@ export class NoteIndex {
     return [...this.index.values()].map(({ path, title }) => ({ path, title }));
   }
 
-  /** `folder` limits the search to the notes below it; `limit` caps the hits (default 100). */
-  search(query: string, tags: string[] = [], options: { folder?: string; limit?: number } = {}): SearchHit[] {
+  /** `folder` limits the search to the notes below it; `limit` caps the hits (default 100); `tagMode` is 'or' (default) or 'and'. */
+  search(query: string, tags: string[] = [], options: { folder?: string; limit?: number; tagMode?: TagMode } = {}): SearchHit[] {
     const prefix = options.folder ? `${options.folder.replace(/\/+$/, '')}/` : '';
     const documents = prefix ? [...this.index.values()].filter((n) => n.path.startsWith(prefix)) : this.index.values();
-    return search(documents, query, tags, options.limit);
+    return search(documents, query, tags, options.limit, options.tagMode);
   }
 
   /**

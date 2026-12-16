@@ -17,6 +17,8 @@ beforeEach(async () => {
   roots.push(root);
   await mkdir(join(root, 'w', 'sub'), { recursive: true });
   await mkdir(join(root, 'other'));
+  await writeFile(join(root, 'w', '.notwik.yaml'), 'description: Writable root.\n');
+  await writeFile(join(root, 'w', 'sub', '.notwik.yaml'), 'description: Subcategory.\n');
   await writeFile(join(root, 'w', 'A.html'), note('Alpha', '<p>one two one</p><p>three</p>'));
   await writeFile(join(root, 'w', 'sub', 'B.html'), note('Beta', '<p>see <a href="../A.html">alpha</a> and <img src="B.assets/p.png"></p>'));
   await mkdir(join(root, 'w', 'sub', 'B.assets'));
@@ -57,7 +59,9 @@ describe('notwik_patch', () => {
 });
 
 describe('notwik_move', () => {
-  it('moves a note with its assets and rewrites the links', async () => {
+  it('moves a note with its assets to a described category and rewrites the links, refusing undescribed target categories', async () => {
+    await expect(tools.move('w/sub/B.html', 'w/Moved/Bee.html')).rejects.toThrow(/notwik_set_category/);
+    await tools.setCategory('w/Moved', 'Moved notes.');
     const r = await tools.move('w/sub/B.html', 'w/Moved/Bee.html');
     expect(r.path).toBe('w/Moved/Bee.html');
     expect(await exists(join(root, 'w', 'sub', 'B.html'))).toBe(false);

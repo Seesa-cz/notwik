@@ -37,11 +37,12 @@ describe('search', () => {
     expect(hit.snippet).toContain('jehla v kupce');
   });
 
-  it('searches tags and filters by all selected ones', async () => {
+  it('searches tags and filters by any (or, default) or all (and) selected ones', async () => {
     const index = await indexed();
     expect(index.search('prace').map((h) => h.path)).toEqual(['sub/c.html']);
     expect(index.search('', ['dům']).map((h) => h.path).sort()).toEqual(['a.html', 'b.html']);
-    expect(index.search('', ['dům', 'jaro']).map((h) => h.path)).toEqual(['a.html']);
+    expect(index.search('', ['dům', 'jaro']).map((h) => h.path).sort()).toEqual(['a.html', 'b.html']);
+    expect(index.search('', ['dům', 'jaro'], { tagMode: 'and' }).map((h) => h.path)).toEqual(['a.html']);
     expect(index.search('hlinu', ['jaro'])).toEqual([]);
     expect(index.tags()).toEqual([{ tag: 'dům', count: 2 }, { tag: 'jaro', count: 1 }, { tag: 'práce', count: 1 }]);
   });

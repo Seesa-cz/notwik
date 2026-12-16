@@ -1,10 +1,11 @@
 import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
 import {
-  addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, newNoteDocument, parseDecisions,
-  parseTasks, setDecisionStatus, setTaskState, type DevKind, type NewDecision, createNote, formatFor, isHiddenName, moveToTrash, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex,
-  normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders, writeFolderMeta, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove,
-  NullSemanticIndex, SemanticSync, type ProfileIssue, type SemanticIndex, type Storage,
+  addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, dirname, invalidNameReason,
+  newNoteDocument, parseDecisions, parseTasks, readFolderMeta, setDecisionStatus, setTaskState, splitFrontmatter, type DevKind, type NewDecision, createNote,
+  formatFor, isHiddenName, moveToTrash, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE,
+  parseFolderMeta, semanticExcludedFolders, writeFolderMeta, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove, NullSemanticIndex, SemanticSync,
+  type ProfileIssue, type SemanticIndex, type Storage, type TagMode,
 } from '@notwik/core';
 
 interface SemanticState { pending: number; syncing: boolean; error: string }
@@ -27,14 +28,20 @@ export class NotwikTools {
     this.writeDir = dir === '' || dir === '.' ? '' : normalizeDocRootPath(dir);
   }
 
-  /** Writes (create, write, set_properties) are limited to this DocRoot folder; '' = the whole DocRoot. Reading is never limited. */
+  /** Writes are limited to this category scope; '' = everything. Reading is never limited. */
   readonly writeDir: string;
-
 
   private assertWritable(path: string): void {
     const dir = this.writeDir.toLowerCase();
     const target = path.toLowerCase();
-    if (dir && target !== dir && !target.startsWith(`${dir}/`)) throw new Error(`writes are limited to the folder "${this.writeDir}": ${path}`);
+    if (dir && target !== dir && !target.startsWith(`${dir}/`)) throw new Error(`writes are limited to category "${this.writeDir}": ${path}`);
+  }
+
+  private async assertCategoryDescribed(category: string): Promise<void> {
+    const meta = await readFolderMeta(this.storage, category);
+    if (!meta.description) {
+      throw new Error(`category "${category || '.'}" does not exist or has no description: define it first with notwik_set_category`);
+    }
   }
 
   /**
@@ -105,10 +112,10 @@ export class NotwikTools {
     await this.index.update(this.storage, entries);
   }
 
-  /** Notes with title and tags, optionally below a folder. */
-  async list(dir = ''): Promise<{ path: string; title: string; tags: string[] }[]> {
+  /** Notes with title and tags, optionally below a category. */
+  async list(category = ''): Promise<{ path: string; title: string; tags: string[] }[]> {
     await this.refresh();
-    const prefix = dir ? `${normalizeDocRootPath(dir)}/` : '';
+    const prefix = category ? `${normalizeDocRootPath(category)}/` : '';
     return this.index.notes
       .filter((n) => n.path.startsWith(prefix))
       .map((n) => ({ path: n.path, title: n.title, tags: this.index.tagsOf(n.path) }))
@@ -116,46 +123,58 @@ export class NotwikTools {
   }
 
   /**
-   * Folders at and below `dir` ('' = the DocRoot) with their description (D58) and the number of notes directly in them; hidden folders are
-   * left out. The counterpart of Mimir's category schema. `semanticExcluded` is set (only) on folders left out of the semantic search
-   * (`semantic_search: false` in the folder's or a parent's .notwik-folder.yaml).
+   * Categories at and below `category` ('' = root) with their description and the number of notes directly in them; hidden directories are
+   * left out. `semanticExcluded` is set on categories left out of the semantic search (`semantic_search: false` on the category or an ancestor).
    */
-  async folders(dir = ''): Promise<{ path: string; description: string; notes: number; semanticExcluded?: true }[]> {
-    const base = dir ? normalizeDocRootPath(dir) : '';
+  async categories(category = ''): Promise<{ category: string; description: string; notes: number; semanticExcluded?: true }[]> {
+    const base = category === '.' ? '' : category ? normalizeDocRootPath(category) : '';
     const entries = await this.storage.list();
     const hidden = (path: string) => path.split('/').some((part) => isHiddenName(part, 'dir'));
     const below = (path: string) => !base || path === base || path.startsWith(`${base}/`);
     const dirs = entries.filter((e) => e.kind === 'dir' && below(e.path) && !hidden(e.path)).map((e) => e.path);
-    if (base && !dirs.includes(base)) throw new Error(`no such folder: ${dir}`);
+    if (base && !dirs.includes(base)) throw new Error(`no such category: ${category}`);
     if (!base) dirs.push('');
     await this.refresh();
     const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
     const counts = new Map<string, number>();
     for (const n of this.index.notes) counts.set(parentOf(n.path), (counts.get(parentOf(n.path)) ?? 0) + 1);
-    const metas = new Set(entries.filter((e) => e.kind === 'file' && e.path.endsWith(FOLDER_META_FILE)).map((e) => e.path));
+    const metas = new Set(entries.filter((e) => e.kind === 'file' && (e.path === FOLDER_META_FILE || e.path.endsWith(`/${FOLDER_META_FILE}`))).map((e) => e.path));
     const excluded = await semanticExcludedFolders(this.storage, entries);
     const result = [];
     for (const path of dirs.sort((a, b) => a.localeCompare(b))) {
       const file = path ? `${path}/${FOLDER_META_FILE}` : FOLDER_META_FILE;
       const { description } = metas.has(file) ? parseFolderMeta(await this.storage.readText(file)) : { description: '' };
-      result.push({ path, description, notes: counts.get(path) ?? 0, ...(path && containingFolder(path, excluded) ? { semanticExcluded: true as const } : {}) });
+      result.push({ category: path, description, notes: counts.get(path) ?? 0, ...(path && containingFolder(path, excluded) ? { semanticExcluded: true as const } : {}) });
     }
     return result;
   }
 
-  /** Sets the description of an existing folder inside the write folder (other settings in its .notwik-folder.yaml stay); blank text removes it. */
-  async setFolderDescription(dir: string, text: string): Promise<{ path: string; description: string }> {
-    const clean = dir ? normalizeDocRootPath(dir) : '';
+  /** Creates or updates a category description inside the write scope (other settings in `.notwik.yaml` stay); a blank description is refused. */
+  async setCategory(category: string, description: string): Promise<{ category: string; description: string }> {
+    const clean = category === '.' || category === '' ? '' : normalizeDocRootPath(category);
     this.assertWritable(clean);
-    if (clean.split('/').some((part) => part && isHiddenName(part, 'dir'))) throw new Error(`hidden folder: ${dir}`);
-    if (clean && !(await this.storage.list()).some((e) => e.kind === 'dir' && e.path === clean)) throw new Error(`no such folder: ${dir}`);
-    await writeFolderMeta(this.storage, clean, { description: text });
-    return { path: clean, description: text.trim() };
+    for (const part of clean ? clean.split('/') : []) {
+      const reason = invalidNameReason(part);
+      if (reason) throw new Error(`invalid category name "${part}": ${reason}`);
+      if (isHiddenName(part, 'dir')) throw new Error(`hidden category: ${category}`);
+    }
+    const trimmed = description.trim();
+    if (!trimmed) throw new Error('category description must not be empty');
+    if (clean) {
+      assertPathLength(this.storage.root, `${clean}/${FOLDER_META_FILE}`);
+      const entries = await this.storage.list();
+      if (entries.some((e) => e.kind === 'file' && (e.path === clean || clean.startsWith(`${e.path}/`)))) {
+        throw new Error(`not a category: ${category}`);
+      }
+      await this.storage.mkdir(clean);
+    }
+    await writeFolderMeta(this.storage, clean, { description: trimmed });
+    return { category: clean, description: trimmed };
   }
 
   /**
-   * The note file and what a format reads from it. `offset` (1-based line, negative = from the end, like `tail`) and `limit` (lines) read a part
-   * of a long note; `total_lines` says how long it is.
+   * Body of a note (inner `<body>` HTML for `.html` documents, Markdown body without frontmatter for `.md` notes) plus metadata.
+   * `offset` (1-based line, negative = from the end) and `limit` (lines) read a slice of a long body; `total_lines` gives the body length.
    */
   async read(path: string, offset?: number, limit?: number): Promise<{ path: string; content: string; title: string; tags: string[]; properties: Record<string, string>; total_lines: number; from_line: number; to_line: number }> {
     const clean = normalizeDocRootPath(path);
@@ -163,28 +182,35 @@ export class NotwikTools {
     if (!format) throw new Error(`not a note: ${path}`);
     const whole = await this.storage.readText(clean);
     const info = format.read(clean, whole);
-    const lines = whole.split('\n');
-    const total = whole.endsWith('\n') ? lines.length - 1 : lines.length;
+    const body = (format.id === 'markdown' ? splitFrontmatter(whole).body : splitNote(whole).body).replace(/^\r?\n/, '');
+    const lines = body.split('\n');
+    const total = body === '' ? 0 : body.endsWith('\n') ? lines.length - 1 : lines.length;
     const start = offset === undefined || offset === 0 ? 0 : offset < 0 ? Math.max(0, total + offset) : Math.min(total, offset - 1);
     const end = limit === undefined ? total : Math.min(total, start + Math.max(0, limit));
-    const part = offset === undefined && limit === undefined ? whole : lines.slice(start, end).map((l) => `${l}\n`).join('');
+    const part = offset === undefined && limit === undefined ? body : lines.slice(start, end).map((l) => `${l}\n`).join('');
     return { path: clean, content: part, title: info.title, tags: info.tags, properties: info.properties, total_lines: total, from_line: end > start ? start + 1 : 0, to_line: end };
   }
 
   /**
    * `fulltext` (default) works always. `semantic` (meaning) and `hybrid` (meaning + words) need the notwik-semantic service and fail with a clear
    * error when it is off or unreachable; the service is kept up to date in the background (start), so a search answers at once, from what it already has.
-   * An empty query with `tags` or `dir` lists the matching notes (fulltext only). `dir` limits the search to a folder, `k` caps the hits (default 20, at most 100).
+   * An empty query with `tags` or `category` lists the matching notes (fulltext only). `tagMode` is 'or' (default) or 'and'. `k` caps the hits (default 20, at most 100).
    */
-  async search(query = '', tags: string[] = [], mode: 'fulltext' | 'semantic' | 'hybrid' = 'fulltext', dir?: string, k = 20): Promise<{ path: string; title: string; tags: string[]; snippet: string; score?: number }[]> {
+  async search(query = '', tags: string[] = [], mode: 'fulltext' | 'semantic' | 'hybrid' = 'fulltext', category?: string, k = 20, tagMode: TagMode = 'or'): Promise<{ path: string; title: string; tags: string[]; snippet: string; score?: number }[]> {
     const limit = Math.min(100, Math.max(1, Math.floor(k)));
-    const folder = dir ? normalizeDocRootPath(dir) : undefined;
+    const folder = category ? normalizeDocRootPath(category) : undefined;
     if (mode === 'fulltext') {
       await this.refresh();
-      return this.index.search(query, tags, { folder, limit }).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
+      return this.index.search(query, tags, { folder, limit, tagMode }).map(({ path, title, tags: t, snippet }) => ({ path, title, tags: t, snippet }));
     }
-    if (!query.trim()) throw new Error(`mode ${mode} needs a query (use fulltext to list notes by tags or folder)`);
-    const hits = await this.semantic.search(query, { mode: mode === 'semantic' ? 'dense' : 'hybrid', tags: tags.length ? tags : undefined, folder, k: limit });
+    if (!query.trim()) throw new Error(`mode ${mode} needs a query (use fulltext to list notes by tags or category)`);
+    const hits = await this.semantic.search(query, {
+      mode: mode === 'semantic' ? 'dense' : 'hybrid',
+      tags: tags.length ? tags : undefined,
+      ...(tags.length && tagMode !== 'or' ? { tag_mode: tagMode } : {}),
+      folder,
+      k: limit,
+    });
     return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet, score: h.score }));
   }
 
@@ -209,15 +235,17 @@ export class NotwikTools {
     return { path: clean, links: this.index.linksOf(clean), backlinks: this.index.backlinks(clean), broken: this.index.broken(clean) };
   }
 
-  /** Creates a note (a taken file name gets a number). `body` is checked against the HTML profile; the issues come back with the path. */
-  async create(dir: string, title: string, body?: string, tags: string[] = [], author = ''): Promise<{ path: string; issues: ProfileIssue[] }> {
-    const folder = dir ? normalizeDocRootPath(dir) : '';
+  /** Creates a note in an existing described category (a taken title gets a number). `body` is checked against the HTML profile; issues come back with the path. */
+  async create(category: string, title: string, body?: string, tags: string[] = [], author = '', status = ''): Promise<{ path: string; issues: ProfileIssue[] }> {
+    const folder = category ? normalizeDocRootPath(category) : '';
     this.assertWritable(folder);
+    await this.assertCategoryDescribed(folder);
     const path = await createNote(this.storage, folder, title, author);
     const parts = splitNote(await this.storage.readText(path));
     const checked = body === undefined ? null : checkHtmlProfile(body);
     if (checked) parts.body = `\n${checked.html}\n`;
     if (tags.length) parts.prefix = setTags(parts.prefix, tags);
+    if (status) parts.prefix = setMeta(parts.prefix, 'status', status);
     await this.storage.writeText(path, joinNote(parts));
     return { path, issues: checked?.issues ?? [] };
   }
@@ -265,8 +293,8 @@ export class NotwikTools {
   }
 
   /**
-   * Moves a note (and its assets folder) to `newPath` (a new folder and/or name) and rewrites the links of the other notes (and the relative ones
-   * of the moved note). Both places must lie in the write folder. A taken target is refused.
+   * Moves a note (and its assets) to `newPath` (a new category and/or name) and rewrites links in other notes (and relative links of the moved note).
+   * Both places must lie in the write scope and the target category must have a description. A taken target is refused.
    */
   async move(path: string, newPath: string): Promise<{ path: string; updated_links: string[]; links_not_updated?: string[] }> {
     const from = await this.writableNote(path);
@@ -274,6 +302,7 @@ export class NotwikTools {
     this.assertWritable(to);
     if (!isNotePath(to)) throw new Error(`the new path must be a note (.html): ${newPath}`);
     if (to === from) return { path: from, updated_links: [] };
+    await this.assertCategoryDescribed(dirname(to));
     const entries = await this.storage.list();
     const taken = (p: string) => entries.some((e) => e.path.toLowerCase() === p.toLowerCase() && p.toLowerCase() !== from.toLowerCase());
     if (taken(to)) throw new Error(`already exists: ${to}`);

@@ -106,13 +106,24 @@ test('closing a tab while its autosave is queued never writes an empty body over
   expect(saved).toContain('<a href="Projekty/Beta.html">Beta</a>');
 });
 
-test('creates a note and a folder', async ({ page }) => {
+test('creates a note and categories (with and without an initial description)', async ({ page }) => {
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();
-  await page.getByRole('button', { name: 'Nová složka' }).click();
-  await answer(page, 'Archiv', 'Vytvořit');
+  await page.getByRole('button', { name: 'Nová kategorie' }).click();
+  await dialog(page).getByLabel('Název kategorie').fill('Archiv');
+  await dialog(page).getByRole('button', { name: 'Vytvořit' }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect(item(page, 'Archiv')).toBeVisible();
   expect(await page.evaluate(() => window.fake!.dirs.has('Archiv'))).toBe(true);
+  expect(await file(page, 'Archiv/.notwik.yaml')).toBeNull();
+
+  await page.getByRole('button', { name: 'Nová kategorie' }).click();
+  await dialog(page).getByLabel('Název kategorie').fill('Návody');
+  await dialog(page).getByLabel('Popis kategorie (volitelné)').fill('Postupy a návody');
+  await dialog(page).getByRole('button', { name: 'Vytvořit' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(item(page, 'Návody')).toBeVisible();
+  expect(await file(page, 'Archiv/Návody/.notwik.yaml')).toBe('description: Postupy a návody\n');
 
   await item(page, 'Alpha').click();
   await page.getByRole('button', { name: 'Nová poznámka' }).first().click();
@@ -154,19 +165,19 @@ test('renaming a note rewrites links to it', async ({ page }) => {
   await expect.poll(() => file(page, 'Alpha.html')).toContain('href="Projekty/Bravo.html"');
 });
 
-test('right click on a folder edits its description, kept in a hidden file', async ({ page }) => {
+test('right click on a category edits its description, kept in a hidden file', async ({ page }) => {
   await start(page);
   await item(page, 'Projekty').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Upravit popis složky…' }).click();
+  await page.getByRole('menuitem', { name: 'Upravit popis kategorie…' }).click();
   await expect(dialog(page).getByRole('textbox')).toHaveValue('');
   await answer(page, 'Poznámky k projektům', 'Uložit');
-  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBe('description: Poznámky k projektům\n');
+  expect(await file(page, 'Projekty/.notwik.yaml')).toBe('description: Poznámky k projektům\n');
   await expect(item(page, 'Projekty')).toBeVisible();
   await item(page, 'Projekty').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Upravit popis složky…' }).click();
+  await page.getByRole('menuitem', { name: 'Upravit popis kategorie…' }).click();
   await expect(dialog(page).getByRole('textbox')).toHaveValue('Poznámky k projektům');
   await answer(page, '', 'Uložit');
-  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBeNull();
+  expect(await file(page, 'Projekty/.notwik.yaml')).toBeNull();
 });
 
 test('deleting a folder moves it to the trash after confirmation', async ({ page }) => {
@@ -180,7 +191,7 @@ test('deleting a folder moves it to the trash after confirmation', async ({ page
   expect(await paths(page)).toEqual(['Alpha.html']);
 });
 
-test('search finds a note by its text and opens it', async ({ page }) => {
+test('search finds a note by its text and opens it; tag filter switches between OR and AND', async ({ page }) => {
   await start(page);
   await expect(item(page, 'Alpha')).toBeVisible();
   await page.getByRole('searchbox').fill('bananas');
@@ -190,6 +201,19 @@ test('search finds a note by its text and opens it', async ({ page }) => {
   await hit.click();
   await expect(tab(page, 'Beta')).toBeVisible();
   await expect(editorBody(page)).toContainText('Second note about bananas.');
+
+  await page.getByRole('searchbox').fill('');
+  await page.getByRole('button', { name: 'Štítky' }).click();
+  await dialog(page).getByRole('checkbox', { name: /^fruit/ }).check();
+  await dialog(page).getByRole('checkbox', { name: /^yellow/ }).check();
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  // Default OR: Alpha (fruit) and Beta (fruit, yellow) both match.
+  await expect(page.locator('.results')).toContainText('Alpha');
+  await expect(page.locator('.results')).toContainText('Beta');
+  // Toggle to AND from the search panel chip: only Beta has both tags.
+  await page.getByRole('button', { name: 'Režim shody štítků' }).click();
+  await expect(page.locator('.results')).not.toContainText('Alpha');
+  await expect(page.locator('.results')).toContainText('Beta');
 });
 
 test('an external change reloads an unedited note', async ({ page }) => {
@@ -372,15 +396,15 @@ test('semantic search: notes are uploaded and the "by meaning" switch shows the 
   expect(seen.searches).toEqual(['fruit that is yellow']);
 });
 
-/** Folders whose .notwik-folder.yaml says semantic_search: false. */
-const excludedList = (page: Page) => page.evaluate(() => [...window.fake!.files].filter(([p, text]) => p.endsWith('/.notwik-folder.yaml') && text.includes('semantic_search: false')).map(([p]) => p.slice(0, -'/.notwik-folder.yaml'.length)).sort());
+/** Folders whose .notwik.yaml says semantic_search: false. */
+const excludedList = (page: Page) => page.evaluate(() => [...window.fake!.files].filter(([p, text]) => p.endsWith('/.notwik.yaml') && text.includes('semantic_search: false')).map(([p]) => p.slice(0, -'/.notwik.yaml'.length)).sort());
 const OFF = 'semantic_search: false\n';
 const color = (page: Page, name: string) => item(page, name).evaluate((e) => getComputedStyle(e).color);
 const EXCLUDE_SEED: FakeSeed = { ...SEED, dirs: ['Projekty/Sub'], semantic: { enabled: true } };
 
 test('semantic exclude: notes of an excluded folder are not sent to the service and the folder is grey in the tree', async ({ page }) => {
   const seen = await fakeSemantic(page);
-  await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/.notwik-folder.yaml': OFF } });
+  await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/.notwik.yaml': OFF } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html']);
   expect(seen.upserts).toEqual(['Alpha.html']);
@@ -452,16 +476,16 @@ test('semantic exclude: the folder menu turns it on and off; a subfolder shows i
   await item(page, 'Sub').click({ button: 'right' });
   await expect(toggle).toHaveText('Sémantické hledání zakázáno');
   await expect(toggle).toBeDisabled();
-  await expect(toggle).toHaveAttribute('title', 'Vynecháno s nadřazenou složkou Projekty');
+  await expect(toggle).toHaveAttribute('title', 'Vynecháno s nadřazenou kategorií Projekty');
   await page.keyboard.press('Escape');
   await item(page, 'Projekty').click({ button: 'right' });
   await expect(toggle).toHaveText('Sémantické hledání zakázáno');
   await toggle.click();
   await expect.poll(() => excludedList(page)).toEqual([]);
-  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBeNull();
+  expect(await file(page, 'Projekty/.notwik.yaml')).toBeNull();
   await expect.poll(() => seen.synced, { timeout: 8000 }).toHaveLength(3);
   // The file edited by another program (or the MCP server) is picked up too.
-  await page.evaluate((text) => window.fake!.externalWrite('Projekty/Sub/.notwik-folder.yaml', text), OFF);
+  await page.evaluate((text) => window.fake!.externalWrite('Projekty/Sub/.notwik.yaml', text), OFF);
   await expect.poll(() => item(page, 'Sub').evaluate((e) => e.classList.contains('excluded'))).toBe(true);
   await expect.poll(() => seen.synced, { timeout: 8000 }).toEqual(['Alpha.html', 'Projekty/Beta.html', 'Projekty/Gamma.html']);
 });
@@ -469,21 +493,21 @@ test('semantic exclude: the folder menu turns it on and off; a subfolder shows i
 test('semantic exclude: the settings list adds and removes folders; renaming a folder keeps it excluded', async ({ page }) => {
   // Semantic search is on in this seed: without the fake service the app would reach a real one on the test machine (T161).
   await fakeSemantic(page);
-  await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/Sub/.notwik-folder.yaml': 'description: Sub notes\nsemantic_search: false\n' } });
+  await start(page, { ...EXCLUDE_SEED, files: { ...SEED.files, 'Projekty/Sub/.notwik.yaml': 'description: Sub notes\nsemantic_search: false\n' } });
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
   const list = dialog(page).getByTestId('semantic-excluded');
   await expect(list).toContainText('Projekty/Sub');
   await list.getByRole('button', { name: 'Odebrat: Projekty/Sub' }).click();
   await expect(list).toContainText('Žádné');
-  await list.getByRole('button', { name: 'Přidat složku…' }).click();
+  await list.getByRole('button', { name: 'Přidat kategorii…' }).click();
   await page.locator('dialog[open]').last().getByRole('button', { name: 'Projekty', exact: true }).click();
   await expect(list).toContainText('Projekty');
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => excludedList(page)).toEqual(['Projekty']);
   // The description of Sub stays, only semantic_search is removed.
-  expect(await file(page, 'Projekty/Sub/.notwik-folder.yaml')).toBe('description: Sub notes\n');
-  expect(await file(page, 'Projekty/.notwik-folder.yaml')).toBe(OFF);
+  expect(await file(page, 'Projekty/Sub/.notwik.yaml')).toBe('description: Sub notes\n');
+  expect(await file(page, 'Projekty/.notwik.yaml')).toBe(OFF);
   await item(page, 'Projekty').click();
   await page.getByRole('button', { name: 'Přejmenovat' }).click();
   await answer(page, 'Logy', 'Přejmenovat');

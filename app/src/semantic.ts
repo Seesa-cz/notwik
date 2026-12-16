@@ -93,7 +93,11 @@ export class Semantic {
   /** Notes closest in meaning to the query; an unreachable service gives no hits and sets the status. */
   search = async (query: string): Promise<SearchHit[]> => {
     try {
-      const hits = await (await this.index()).search(query, { k: 20, tags: this.app.tagFilter.length ? this.app.tagFilter : undefined });
+      const hits = await (await this.index()).search(query, {
+        k: 20,
+        tags: this.app.tagFilter.length ? this.app.tagFilter : undefined,
+        ...(this.app.tagFilter.length && this.app.tagMode !== 'or' ? { tag_mode: this.app.tagMode } : {}),
+      });
       return hits.map((h) => ({ path: h.path, title: h.title, tags: h.tags, snippet: h.heading ? `${h.heading}: ${h.snippet}` : h.snippet }));
     } catch {
       this.app.semanticStatus = 'unreachable';

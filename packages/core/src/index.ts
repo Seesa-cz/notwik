@@ -34,7 +34,7 @@ export { inlinePaletteColors, normalizeColors, nearestPaletteName, parseCssColor
 export { checkHtmlProfile, type ProfileIssue, type ProfileResult } from './html-profile';
 export { paletteNames, blockAliases, lightPaletteColors, paletteThemeEntries, type PaletteName, type PaletteThemeKey } from './palette';
 export { parseThemeFile, themeFileText, colorIsDark, type ParsedTheme, type ThemeFileWarning, type ThemeWarningKind } from './theme-file';
-export { search, searchNotes, bodyText, fold, type IndexedNote, type SearchHit, type SearchDocument } from './search';
+export { search, searchNotes, bodyText, fold, type IndexedNote, type SearchHit, type SearchDocument, type TagMode } from './search';
 export { NoteSession, type EditorPort, type Conflict } from './session';
 export {
   DevlogError, DEV_KINDS, TASK_STATES, devDir, checkSlug, skeleton as devSkeleton, parseTasks, addTask, setTaskState, appendLog, parseDecisions, addDecision,

@@ -1,5 +1,6 @@
 // Optional semantic search (D44, spec T88): the interface core talks to, a null implementation and the HTTP client for the notwik-semantic sidecar.
 import type { Chunk } from './chunks';
+import type { TagMode } from './search';
 
 export interface SemanticNote {
   path: string;
@@ -26,6 +27,7 @@ export interface SemanticSearchOptions {
   k?: number;
   mode?: SemanticMode;
   tags?: string[];
+  tag_mode?: TagMode;
   folder?: string;
 }
 

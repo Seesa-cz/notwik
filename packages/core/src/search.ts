@@ -1,5 +1,7 @@
 // Fulltext and tag search over indexed notes (D6): every word must match; title and tags outrank the body.
 
+export type TagMode = 'or' | 'and';
+
 export interface IndexedNote {
   path: string;
   title: string;
@@ -81,14 +83,17 @@ function occurrences(haystack: string, needle: string, max: number): number {
   return count;
 }
 
-/** Notes having all `tags` and containing every word of the query, best first. */
-export function search(documents: Iterable<SearchDocument>, query: string, tags: string[] = [], limit = 100): SearchHit[] {
+/** Notes matching `tags` ('or' = any tag, 'and' = all tags) and containing every word of the query, best first. */
+export function search(documents: Iterable<SearchDocument>, query: string, tags: string[] = [], limit = 100, tagMode: TagMode = 'or'): SearchHit[] {
   const wanted = words(query);
   const wantedTags = tags.map(fold);
   const hits: (SearchHit & { score: number })[] = [];
   for (const doc of documents) {
     const { title, path, tags: docTags, text } = folded(doc);
-    if (!wantedTags.every((t) => docTags.includes(t))) continue;
+    if (wantedTags.length) {
+      const match = tagMode === 'and' ? wantedTags.every((t) => docTags.includes(t)) : wantedTags.some((t) => docTags.includes(t));
+      if (!match) continue;
+    }
     let score = 0;
     let first = -1;
     let all = true;

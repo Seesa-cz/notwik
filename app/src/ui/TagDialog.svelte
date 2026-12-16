@@ -1,17 +1,18 @@
 <!-- Choice of the tags to filter by, across the whole window; nothing changes until Apply. -->
 <script lang="ts">
   import type { TagSort } from './types';
-  import { fold } from '@notwik/core';
+  import { fold, type TagMode } from '@notwik/core';
   import ArrowDownAZ from '@lucide/svelte/icons/arrow-down-a-z';
   import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
   import { t } from '../i18n';
 
-  let { tags, selected, sort, changeSort, apply, cancel }: {
+  let { tags, selected, mode, sort, changeSort, apply, cancel }: {
     tags: { tag: string; count: number }[];
     selected: string[];
+    mode: TagMode;
     sort: TagSort;
     changeSort: (sort: TagSort) => void;
-    apply: (selected: string[]) => void;
+    apply: (selected: string[], mode: TagMode) => void;
     cancel: () => void;
   } = $props();
 
@@ -19,6 +20,8 @@
   // The dialog is recreated on every opening, so the initial value is enough. Tags are kept folded.
   // svelte-ignore state_referenced_locally
   let checked = $state.raw(new Set(selected.map((tag) => fold(tag))));
+  // svelte-ignore state_referenced_locally
+  let currentMode = $state<TagMode>(mode);
   let chosen = $derived(tags.filter(({ tag }) => checked.has(fold(tag))).map(({ tag }) => tag));
   const byName = (a: { tag: string }, b: { tag: string }) => a.tag.localeCompare(b.tag, 'cs');
   let shown = $derived(tags
@@ -39,7 +42,7 @@
   // Escape would otherwise only empty the search field, and Enter on a checkbox differs between engines.
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') cancel();
-    else if (e.key === 'Enter' && e.target instanceof HTMLInputElement) apply(chosen);
+    else if (e.key === 'Enter' && e.target instanceof HTMLInputElement) apply(chosen, currentMode);
     else return;
     e.preventDefault();
   }
@@ -53,6 +56,10 @@
       aria-label={t.sortByName} title={t.sortByName} onclick={() => changeSort('name')}><ArrowDownAZ size={18} /></button>
     <button type="button" class="nw-btn-icon sort" class:on={sort === 'count'} aria-pressed={sort === 'count'}
       aria-label={t.sortByCount} title={t.sortByCount} onclick={() => changeSort('count')}><ArrowDownWideNarrow size={18} /></button>
+    <div class="modes" role="group" aria-label={t.tagMatchMode}>
+      <button type="button" class="nw-btn mode" class:on={currentMode === 'or'} aria-pressed={currentMode === 'or'} onclick={() => (currentMode = 'or')}>{t.tagModeOr}</button>
+      <button type="button" class="nw-btn mode" class:on={currentMode === 'and'} aria-pressed={currentMode === 'and'} onclick={() => (currentMode = 'and')}>{t.tagModeAnd}</button>
+    </div>
   </div>
   <div class="list">
     <div class="columns">
@@ -70,7 +77,7 @@
     <span>{t.selectedCount(chosen.length)}</span>
     <button type="button" class="nw-btn" disabled={!chosen.length} onclick={() => (checked = new Set())}>{t.clearSelection}</button>
     <button type="button" class="nw-btn push" onclick={cancel}>{t.cancel}</button>
-    <button type="button" class="nw-btn nw-btn-primary" onclick={() => apply(chosen)}>{t.apply}</button>
+    <button type="button" class="nw-btn nw-btn-primary" onclick={() => apply(chosen, currentMode)}>{t.apply}</button>
   </div>
 </dialog>
 
@@ -81,7 +88,9 @@
   .top, .bottom { display: flex; gap: 8px; align-items: center; }
   input[type='search'] { flex: 0 1 320px; padding: 4px 6px; font: inherit; }
   .sort { display: flex; padding: 5px; }
-  .sort.on { background: var(--nw-hover); }
+  .sort.on, .mode.on { background: var(--nw-hover); border-color: var(--nw-accent); }
+  .modes { display: inline-flex; gap: 4px; margin-left: 4px; }
+  .mode { padding: 4px 10px; font-size: 12.5px; }
   .list { flex: 1; min-height: 0; overflow: auto; border-block: 1px solid var(--nw-border); padding: 8px 0; }
   /* The columns grow with their content, so they fill top to bottom and the box around them scrolls. */
   .columns { column-width: 200px; column-gap: 16px; }

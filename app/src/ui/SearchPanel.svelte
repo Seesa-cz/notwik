@@ -1,15 +1,16 @@
 <!-- Search box, tag filter button, active tag chips and results; results replace the tree while active. -->
 <script lang="ts">
-  import type { SearchHit } from '@notwik/core';
+  import type { SearchHit, TagMode } from '@notwik/core';
   import type { Snippet } from 'svelte';
   import Search from '@lucide/svelte/icons/search';
   import Tag from '@lucide/svelte/icons/tag';
   import X from '@lucide/svelte/icons/x';
   import { t } from '../i18n';
 
-  let { query = $bindable(), selected = $bindable(), byMeaning = $bindable(), semanticAvailable, tags, indexing, results, openPath, open, actions, chooseTags }: {
+  let { query = $bindable(), selected = $bindable(), tagMode = $bindable('or'), byMeaning = $bindable(), semanticAvailable, tags, indexing, results, openPath, open, actions, chooseTags }: {
     query: string;
     selected: string[];
+    tagMode?: TagMode;
     /** Search by meaning (the semantic service) instead of words. */
     byMeaning: boolean;
     semanticAvailable: boolean;
@@ -76,6 +77,13 @@
 
   {#if selected.length}
     <div class="active-tags">
+      {#if selected.length > 1}
+        <button type="button" class="mode-chip" aria-label={t.tagMatchMode}
+          title={tagMode === 'and' ? t.tagModeAnd : t.tagModeOr}
+          onclick={() => (tagMode = tagMode === 'or' ? 'and' : 'or')}>
+          {tagMode === 'and' ? t.tagModeShortAnd : t.tagModeShortOr}
+        </button>
+      {/if}
       {#each selected as tag (tag)}
         <span class="tag-chip">
           <span>{tag}</span>
@@ -132,7 +140,11 @@
   .meaning.on { border-color: var(--nw-accent); background: var(--nw-hover); color: var(--nw-text); }
   .meaning input { width: auto; margin: 0; cursor: pointer; }
 
-  .active-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .active-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .mode-chip {
+    padding: 1px 7px; border-radius: 99px; border: 1px solid var(--nw-accent);
+    background: var(--nw-hover); color: var(--nw-text); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
   .tag-chip {
     display: inline-flex; align-items: center; gap: 3px;
     padding: 1px 6px; border-radius: 99px;

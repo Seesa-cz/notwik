@@ -2,7 +2,16 @@
 import type { IndexedNote } from '@notwik/core';
 import type { MenuItem, UnsavedChoice, UnsavedQuestion } from './ui/types';
 
-export interface Question { message: string; value?: string; multiline?: boolean; confirmLabel: string; check?: (value: string) => string | null; done: (result: string | null) => void }
+export interface Question {
+  message: string;
+  value?: string;
+  multiline?: boolean;
+  detailLabel?: string;
+  detailValue?: string;
+  confirmLabel: string;
+  check?: (value: string) => string | null;
+  done: (result: string | null, detail?: string) => void;
+}
 
 export class Dialogs {
   question = $state.raw<Question | null>(null);
@@ -21,9 +30,15 @@ export class Dialogs {
     return !!(this.question || this.linkChoice || this.folderChoice || this.menu || this.settingsOpen || this.tagDialogOpen || this.trashOpen || this.aboutOpen || this.quickOpen || this.unsaved);
   }
 
-  ask(q: Omit<Question, 'done'>): Promise<string | null> {
+  ask(q: Omit<Question, 'done' | 'detailLabel' | 'detailValue'>): Promise<string | null> {
     return new Promise((resolve) => {
       this.question = { ...q, done: (result) => { this.question = null; resolve(result); } };
+    });
+  }
+
+  askWithDetail(q: Omit<Question, 'done' | 'multiline'> & { detailLabel: string }): Promise<{ value: string; detail: string } | null> {
+    return new Promise((resolve) => {
+      this.question = { ...q, done: (result, detail = '') => { this.question = null; resolve(result === null ? null : { value: result, detail }); } };
     });
   }
 

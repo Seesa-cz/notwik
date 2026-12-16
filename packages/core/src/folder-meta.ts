@@ -1,10 +1,10 @@
-// Folder settings (T143): YAML in a hidden file inside the folder. `description` tells people and LLMs what belongs in the folder (D57);
-// `semantic_search: false` leaves the folder and everything below it out of the semantic index. Other keys are kept as they are.
+// Category settings (T143, T173): YAML in a hidden file inside the category directory. `description` tells people and LLMs what belongs in the category;
+// `semantic_search: false` leaves the category and everything below it out of the semantic index. Other keys are kept as they are.
 import { Document, isMap, parseDocument } from 'yaml';
 import { joinDocRootPath } from './paths';
 import type { Storage, StorageEntry } from './storage';
 
-export const FOLDER_META_FILE = '.notwik-folder.yaml';
+export const FOLDER_META_FILE = '.notwik.yaml';
 
 export interface FolderMeta {
   description: string;

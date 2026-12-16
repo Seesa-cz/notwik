@@ -68,6 +68,7 @@
   $effect(() => {
     const query = app.query.trim();
     void app.tagFilter;
+    void app.tagMode;
     if (!app.semantic.enabled || !app.semanticMode || !query) { app.semanticHits = null; return; }
     const timer = setTimeout(() => void semantic.search(query).then((hits) => (app.semanticHits = hits)), 300);
     return () => clearTimeout(timer);
@@ -225,7 +226,7 @@
     onOpenTrash={() => (dialogs.trashOpen = true)} onOpenSettings={() => (dialogs.settingsOpen = true)}
     dragOutside={() => treePanel?.dragOutside()}>
     {#if app.docRoot}
-      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} bind:byMeaning={app.semanticMode} semanticAvailable={app.semantic.enabled} tags={app.allTags} indexing={app.indexing} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
+      <SearchPanel bind:query={app.query} bind:selected={app.tagFilter} bind:tagMode={app.tagMode} bind:byMeaning={app.semanticMode} semanticAvailable={app.semantic.enabled} tags={app.allTags} indexing={app.indexing} results={app.results} openPath={app.openPath} open={editors.showNote} actions={fileActions} chooseTags={() => (dialogs.tagDialogOpen = true)} />
     {:else}
       {@render fileActions()}
     {/if}
@@ -333,8 +334,8 @@
   <Dialog {...dialogs.question} />
 {/if}
 {#if dialogs.tagDialogOpen}
-  <TagDialog tags={app.allTags} selected={app.tagFilter} sort={tagSort} changeSort={changeTagSort}
-    apply={(next) => { app.tagFilter = next; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
+  <TagDialog tags={app.allTags} selected={app.tagFilter} mode={app.tagMode} sort={tagSort} changeSort={changeTagSort}
+    apply={(next, nextMode) => { app.tagFilter = next; app.tagMode = nextMode; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
 {/if}
 {#if dialogs.trashOpen}
   <TrashDialog trash={trashActions(app, queue, docRoot)} close={() => (dialogs.trashOpen = false)} />

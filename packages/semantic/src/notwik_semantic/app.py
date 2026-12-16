@@ -56,7 +56,10 @@ def create_app(service: Service, token: str, model_name: str, ready: Callable[[]
         Route("/v1/upsert", guarded(lambda d: service.upsert(list_of(d, "notes")), True), methods=["POST"]),
         Route("/v1/remove", guarded(lambda d: service.remove(list_of(d, "paths")), False), methods=["POST"]),
         Route("/v1/search", guarded(
-            lambda d: {"hits": service.search(d.get("query", ""), d.get("k", 10), d.get("mode", "hybrid"), d.get("tags"), d.get("folder"))}, True,
+            lambda d: {"hits": service.search(
+                d.get("query", ""), d.get("k", 10), d.get("mode", "hybrid"),
+                d.get("tags"), d.get("folder"), "or" if d.get("tag_mode") is None else d.get("tag_mode"),
+            )}, True,
         ), methods=["POST"]),
     ]
     # The app's webview calls the service directly: Tauri on Linux/macOS (tauri://localhost), Windows (http://tauri.localhost) and the dev server.

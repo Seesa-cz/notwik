@@ -50,13 +50,16 @@ export class FileOps {
   newFolder = async () => {
     const app = this.app;
     const dir = app.targetDir();
-    const name = await this.dialogs.ask({ message: t.folderName, value: '', confirmLabel: t.create });
-    if (name === null) return;
+    const ans = await this.dialogs.askWithDetail({
+      message: t.folderName, value: '', detailLabel: t.categoryDescription, confirmLabel: t.create,
+    });
+    if (ans === null) return;
     await this.queue.run(async () => {
-      const path = await createFolder(app.storage!, dir, name);
+      const path = await createFolder(app.storage!, dir, ans.value);
+      if (ans.detail.trim()) await writeFolderMeta(app.storage!, path, { description: ans.detail });
       await this.docRoot.refresh();
       app.reveal(path);
-      app.selected = { name, path, kind: 'dir', children: [] };
+      app.selected = { name: ans.value.trim(), path, kind: 'dir', children: [] };
     });
   };
 

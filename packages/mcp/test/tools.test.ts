@@ -15,7 +15,9 @@ let tools: NotwikTools;
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'notwik-mcp-'));
   await mkdir(join(root, 'sub'));
+  await mkdir(join(root, 'undescribed'));
   await mkdir(join(root, '.hidden'));
+  await writeFile(join(root, 'sub', '.notwik.yaml'), 'description: Subcategory notes.\n');
   await writeFile(join(root, 'A.html'), note('Alpha', 'x, y', '<p>Hello world <a href="sub/B.html">b</a> <a href="gone.html">gone</a></p>'));
   await writeFile(join(root, 'sub', 'B.html'), note('Beta', 'y', '<p>Second note about cheese <a href="../A.html">a</a></p>'));
   await writeFile(join(root, '.hidden', 'C.html'), note('Hidden', '', '<p>secret</p>'));
@@ -37,11 +39,13 @@ describe('NotwikTools', () => {
     expect(await tools.tags(undefined, 1)).toEqual([{ tag: 'y', count: 2 }]);
   });
 
-  it('reads a note with title, tags and properties', async () => {
+  it('reads only the body of a note alongside title, tags and properties', async () => {
     const r = await tools.read('sub/B.html');
     expect(r.title).toBe('Beta');
     expect(r.tags).toEqual(['y']);
-    expect(r.content).toContain('cheese');
+    expect(r.content).toBe('<p>Second note about cheese <a href="../A.html">a</a></p>');
+    expect(r.content).not.toContain('<head>');
+    expect(r.content).not.toContain('<title>');
   });
 
   it('refuses paths outside the DocRoot and non-notes', async () => {
@@ -70,15 +74,20 @@ describe('NotwikTools', () => {
 });
 
 describe('NotwikTools write', () => {
-  it('creates a note with a checked body and tags, then finds it', async () => {
-    const r = await tools.create('sub', 'Fresh', '<p><span style="color:#ff0000">hi</span></p><script>x()</script>', ['new']);
+  it('creates a note with a checked body, tags and status in a described category, and refuses undescribed categories', async () => {
+    await expect(tools.create('undescribed', 'Nope')).rejects.toThrow(/notwik_set_category/);
+    await expect(tools.create('brand-new', 'Nope')).rejects.toThrow(/notwik_set_category/);
+    const r = await tools.create('sub', 'Fresh', '<p><span style="color:#ff0000">hi</span></p><script>x()</script>', ['new'], 'agent', 'draft');
     expect(r.path).toBe('sub/Fresh.html');
     expect(r.issues.length).toBeGreaterThan(0);
     const note = await tools.read(r.path);
     expect(note.title).toBe('Fresh');
     expect(note.tags).toEqual(['new']);
+    expect(note.properties.status).toBe('draft');
+    expect(note.properties.author).toBe('agent');
     expect(note.content).toContain('<span class="nw-red">hi</span>');
     expect(note.content).not.toContain('script');
+    expect(note.content).not.toContain('<head>');
     expect((await tools.search('hi', ['new'])).map((h) => h.path)).toEqual(['sub/Fresh.html']);
     // A taken title gets a number.
     expect((await tools.create('sub', 'Fresh')).path).toBe('sub/Fresh 2.html');
@@ -161,7 +170,7 @@ describe('NotwikTools write scope', () => {
     expect((await limited.create('sub', 'Scoped note')).path).toMatch(/^sub\//);
     await limited.setProperties('sub/B.html', { status: 'active' });
     // Outside: refused, and nothing is written.
-    await expect(limited.write('A.html', '<p>no</p>')).rejects.toThrow(/limited to the folder "sub"/);
+    await expect(limited.write('A.html', '<p>no</p>')).rejects.toThrow(/limited to category "sub"/);
     await expect(limited.setProperties('A.html', { title: 'No' })).rejects.toThrow(/limited/);
     await expect(limited.create('', 'Outside')).rejects.toThrow(/limited/);
     await expect(limited.create('subx', 'Sibling with the same prefix')).rejects.toThrow(/limited/);

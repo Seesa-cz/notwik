@@ -25,7 +25,7 @@ DocRoot/
 │   └── diagram-01.png
 ├── Other note.html
 ├── Logs/
-│   ├── .notwik-folder.yaml   # folder settings (optional, hidden in the tree)
+│   ├── .notwik.yaml          # category settings (optional, hidden in the tree)
 │   └── 2026-12-11.md         # Markdown note: shown and searched, never edited
 ```
 
@@ -33,17 +33,17 @@ DocRoot/
 - Scripts are never executed; content is sanitized on render.
 - **Markdown notes** (`.md`) are read only: rendered with [marked](https://marked.js.org/) (GitHub-flavored), the YAML frontmatter (`title`, `tags`, `status`, `author`, `created`/`date`, `modified`/`updated`) is shown as properties. They are found by fulltext, tag filter and semantic search and marked `MD` in the tree; notwik never renames, moves, deletes or writes them. Obsidian wikilinks and callouts are shown as plain text.
 
-### Folder settings
+### Category settings
 
-A folder may hold a hidden `.notwik-folder.yaml`; it travels with the folder when it is renamed or moved:
+A category folder may hold a hidden `.notwik.yaml`; it travels with the category when it is renamed or moved:
 
 ```yaml
 description: |
-  What the folder holds; shown to LLM clients by the MCP tool notwik_folders.
-semantic_search: false   # leave the folder and all its subfolders out of semantic search (fulltext still finds them)
+  What belongs in the category; shown to LLM clients by the MCP tool notwik_categories.
+semantic_search: false   # leave the category and all its subcategories out of semantic search (fulltext still finds them)
 ```
 
-Edit it from the folder context menu (*Edit folder description…*, *Semantic search enabled/disabled*), from *Settings → Semantic search → Excluded folders*, or by hand. Notes in a folder without semantic search are shown dimmed in the tree. Other keys and comments in the file are kept.
+Edit it when creating a category, from the category context menu (*Edit category description…*, *Semantic search enabled/disabled*), from *Settings → Semantic search → Excluded categories*, or by hand. Notes in a category without semantic search are shown dimmed in the tree. Other keys and comments in the file are kept.
 
 ## Install
 
@@ -86,7 +86,36 @@ npm install
 npm run tauri -- dev
 ```
 
-In the app, choose a DocRoot folder; it is remembered for the next start. Deleted notes and folders go to the OS trash. Notes deleted through MCP (and in the web version) go to `.notwik-trash/` in the DocRoot instead; they are not in the tree or the search, and **Menu → Trash** shows their size and lets you restore them (a taken name gets a free one), delete selected ones (checkboxes, Shift+click for a range) or empty the trash. See `CODEBASE.md` for build and test commands.
+In the app, choose a DocRoot folder; it is remembered for the next start. Deleted notes and categories go to the OS trash. Notes deleted through MCP (and in the web version) go to `.notwik-trash/` in the DocRoot instead; they are not in the tree or the search, and **Menu → Trash** shows their size and lets you restore them (a taken name gets a free one), delete selected ones (checkboxes, Shift+click for a range) or empty the trash. See `CODEBASE.md` for build and test commands.
+
+## MCP server (AI clients)
+
+In the desktop app, open **Menu → Settings → MCP server** and enable *Run the MCP server*:
+
+- Default endpoint: `http://127.0.0.1:7732/mcp` (Streamable HTTP, loopback only).
+- **Write folder:** optional subfolder restricting where AI agents may create, edit, move, or delete documents (`"."` = the whole DocRoot; reading and searching always cover the whole DocRoot). Agents can only write into categories that have a non-empty description.
+- **Lifecycle:** the desktop app starts `notwik-mcp` (and `notwik-semantic` when enabled) automatically while open and stops them when you close the app.
+
+Register the server in your MCP client while `notwik` is running, for example:
+
+```bash
+# Claude Code
+claude mcp add --transport http --scope user notwik http://127.0.0.1:7732/mcp
+```
+
+Or in a client `mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "notwik": {
+      "url": "http://127.0.0.1:7732/mcp"
+    }
+  }
+}
+```
+
+See [`AGENTS.md`](AGENTS.md) for a ready-to-use instruction template you can copy into your global agent rules (`~/.gemini/config/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`) so the agent searches the knowledge base and maintains per-project `STATUS` / `TASK` / `PROGRESS` / `DECISIONS` documents automatically.
 
 ## Web version
 

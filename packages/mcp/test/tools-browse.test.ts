@@ -24,21 +24,23 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 
 describe('NotwikTools read in parts', () => {
-  it('reads the whole note by default and reports its length', async () => {
+  it('reads only the body of the note by default and reports its line count', async () => {
     const r = await tools.read('proj/dev/PROGRESS.html');
     expect(r.content).toContain('row 1 cache');
     expect(r.content).toContain('row 10 cache');
-    expect([r.from_line, r.to_line]).toEqual([1, r.total_lines]);
-    expect(r.total_lines).toBe(r.content.split('\n').length - 1);
+    expect(r.content).not.toContain('<!DOCTYPE');
+    expect(r.content).not.toContain('<head>');
+    expect([r.from_line, r.to_line, r.total_lines]).toEqual([1, 10, 10]);
+    expect(r.total_lines).toBe(r.content.split('\n').length);
   });
 
-  it('offset and limit pick lines (1-based); a negative offset counts from the end', async () => {
+  it('offset and limit pick body lines (1-based); a negative offset counts from the end', async () => {
     const whole = (await tools.read('proj/dev/PROGRESS.html')).content.split('\n');
     const part = await tools.read('proj/dev/PROGRESS.html', 3, 2);
     expect(part.content).toBe(`${whole[2]}\n${whole[3]}\n`);
     expect([part.from_line, part.to_line]).toEqual([3, 4]);
     const tail = await tools.read('proj/dev/PROGRESS.html', -3);
-    expect(tail.content).toBe(`${whole[whole.length - 4]}\n${whole[whole.length - 3]}\n${whole[whole.length - 2]}\n`);
+    expect(tail.content).toBe(`${whole[whole.length - 3]}\n${whole[whole.length - 2]}\n${whole[whole.length - 1]}\n`);
     expect(tail.to_line).toBe(tail.total_lines);
     expect(tail.title).toBe('Progress');
   });
@@ -64,21 +66,23 @@ describe('NotwikTools search filters', () => {
     expect(await tools.search('cache', [], 'fulltext', undefined, 2)).toHaveLength(2);
   });
 
-  it('without a query the notes matching tags and folder are listed', async () => {
+  it('without a query the notes matching tags (or/and) and category are listed', async () => {
     expect((await tools.search('', ['proj'])).map((h) => h.path).sort()).toEqual(['proj/Plan.html', 'proj/dev/PROGRESS.html']);
+    expect((await tools.search('', ['proj', 'dev-history'])).map((h) => h.path).sort()).toEqual(['proj/Plan.html', 'proj/dev/PROGRESS.html']);
+    expect((await tools.search('', ['proj', 'dev-history'], 'fulltext', undefined, 20, 'and')).map((h) => h.path)).toEqual(['proj/dev/PROGRESS.html']);
     expect((await tools.search(undefined, ['proj'], 'fulltext', 'proj/dev')).map((h) => h.path)).toEqual(['proj/dev/PROGRESS.html']);
     expect((await tools.search('', [], 'fulltext', 'knowledge')).map((h) => h.path)).toEqual(['knowledge/Cache.html']);
   });
 
-  it('a semantic search passes the folder and k on, and needs a query', async () => {
+  it('a semantic search passes the category, tag_mode and k on, and needs a query', async () => {
     const seen: unknown[] = [];
     const semantic: SemanticIndex = {
       available: async () => true, sync: async () => ({ stale: [], removed: 0 }), upsert: async () => {}, remove: async () => {},
       search: async (_q, o) => { seen.push(o); return []; },
     };
     const sem = new NotwikTools(new NodeStorage(root), semantic);
-    await sem.search('cache', ['proj'], 'hybrid', 'proj/dev', 5);
-    expect(seen[0]).toMatchObject({ mode: 'hybrid', tags: ['proj'], folder: 'proj/dev', k: 5 });
+    await sem.search('cache', ['proj'], 'hybrid', 'proj/dev', 5, 'and');
+    expect(seen[0]).toMatchObject({ mode: 'hybrid', tags: ['proj'], tag_mode: 'and', folder: 'proj/dev', k: 5 });
     await expect(sem.search('', [], 'semantic')).rejects.toThrow(/needs a query/);
   });
 });

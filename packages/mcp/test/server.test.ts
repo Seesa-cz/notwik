@@ -13,6 +13,7 @@ const bundle = join(import.meta.dirname, '..', 'dist', 'notwik-mcp.mjs');
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'notwik-mcp-srv-'));
+  await writeFile(join(root, '.notwik.yaml'), 'description: Test root category.\n');
   await writeFile(join(root, 'A.html'), '<html><head><title>Alpha</title></head><body><p>needle</p></body></html>');
   execFileSync('npm', ['run', 'build', '-w', '@notwik/mcp'], { cwd: join(import.meta.dirname, '..', '..', '..'), stdio: 'ignore' });
 }, 60000);
@@ -21,8 +22,14 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 it('the bundled server answers tool calls over stdio', async () => {
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bundle, root] }));
-  const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  expect(names).toEqual(['notwik_create', 'notwik_delete', 'notwik_dev_decision', 'notwik_dev_log', 'notwik_dev_task', 'notwik_folders', 'notwik_links', 'notwik_list', 'notwik_move', 'notwik_patch', 'notwik_read', 'notwik_reindex', 'notwik_search', 'notwik_set_folder_description', 'notwik_set_properties', 'notwik_status', 'notwik_tags', 'notwik_write']);
+  const tools = (await client.listTools()).tools;
+  const names = tools.map((t) => t.name).sort();
+  expect(names).toEqual(['notwik_categories', 'notwik_create', 'notwik_delete', 'notwik_dev_decision', 'notwik_dev_log', 'notwik_dev_task', 'notwik_links', 'notwik_list', 'notwik_move', 'notwik_patch', 'notwik_read', 'notwik_reindex', 'notwik_search', 'notwik_set_category', 'notwik_set_properties', 'notwik_status', 'notwik_tags', 'notwik_write']);
+  expect(client.getInstructions()).toContain('notwik_*');
+  expect(client.getInstructions()).not.toContain('.notwik.yaml');
+  expect(client.getInstructions()).not.toContain('DocRoot');
+  expect(tools.find((t) => t.name === 'notwik_read')?.annotations?.readOnlyHint).toBe(true);
+  expect(tools.find((t) => t.name === 'notwik_write')?.annotations?.destructiveHint).toBe(true);
   const result = await client.callTool({ name: 'notwik_search', arguments: { query: 'needle' } });
   expect(JSON.stringify(result.content)).toContain('A.html');
   const bad = await client.callTool({ name: 'notwik_read', arguments: { path: '../x.html' } });

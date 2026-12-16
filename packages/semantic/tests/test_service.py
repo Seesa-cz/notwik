@@ -47,10 +47,17 @@ def test_upsert_and_search_modes(service):
     assert service.stats() == {"notes": 2, "chunks": 2}
 
 
-def test_filters_by_tags_and_folder(service):
-    service.upsert([note("a/One.html", "One", "shared words here", ["x"]), note("b/Two.html", "Two", "shared words here", ["y"])])
-    assert [h["path"] for h in service.search("shared words", tags=["Y"])] == ["b/Two.html"]
+def test_filters_by_tags_or_and_diacritics_and_folder(service):
+    service.upsert([
+        note("a/One.html", "One", "shared words here", ["dům", "jaro"]),
+        note("b/Two.html", "Two", "shared words here", ["dům"]),
+    ])
+    assert sorted(h["path"] for h in service.search("shared words", tags=["DUM", "jaro"])) == ["a/One.html", "b/Two.html"]
+    assert [h["path"] for h in service.search("shared words", tags=["dum", "JARO"], tag_mode="and")] == ["a/One.html"]
     assert [h["path"] for h in service.search("shared words", folder="a")] == ["a/One.html"]
+    assert len(service.search("shared words", k=100)) == 2
+    with pytest.raises(BadRequest):
+        service.search("shared words", tag_mode="xor")
 
 
 def test_upsert_replaces_chunks_and_empty_note_is_removed(service):

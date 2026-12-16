@@ -1,10 +1,16 @@
 """The operations of the sidecar (spec T88), independent of HTTP: sync, upsert, remove, search over a VectorStore."""
 from __future__ import annotations
 
-from .store import VectorStore
+import unicodedata
 
-MAX_K = 50
+from .store import KNN_MAX, VectorStore
+
+MAX_K = 100
 _SNIPPET = 200
+
+
+def _fold(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower()
 
 
 class BadRequest(ValueError):
@@ -86,27 +92,36 @@ class Service:
 
     # -- search --------------------------------------------------------
 
-    def search(self, query: str, k: int = 10, mode: str = "hybrid", tags: list[str] | None = None, folder: str | None = None) -> list[dict]:
+    def search(
+        self, query: str, k: int = 10, mode: str = "hybrid", tags: list[str] | None = None, folder: str | None = None, tag_mode: str = "or",
+    ) -> list[dict]:
         if not isinstance(query, str) or not query.strip():
             raise BadRequest("'query' must be a non-empty string")
         if mode not in ("hybrid", "dense", "keyword"):
             raise BadRequest("'mode' must be hybrid, dense or keyword")
+        if tag_mode not in ("or", "and"):
+            raise BadRequest("'tag_mode' must be or or and")
         k = max(1, min(int(k), MAX_K))
-        # Hits are merged per note, so a few notes with many chunks must not use up the whole pool: take far more chunks than k.
-        fetch = min(max(k * 20, 200), 500)
+        total = self.store.count()
+        if total == 0:
+            return []
+        # Hits are merged per note, and tag/folder filters run in Python, so fetch up to KNN_MAX when filtering.
+        fetch = min(total, KNN_MAX) if (tags or folder) else min(max(k * 20, 200), total, KNN_MAX)
         if mode == "keyword":
             rows = self.store.bm25_query(query, fetch, None)
         elif mode == "dense":
             rows = self.store.query(self.store.encode(query), fetch, None)
         else:
             rows = self.store.hybrid_query(self.store.encode(query), query, fetch, None)
-        wanted = {t.lower() for t in tags or []}
+        wanted = {_fold(str(t)) for t in (tags or []) if str(t).strip()}
         prefix = (folder.strip("/") + "/") if folder else ""
         hits: dict[str, dict] = {}
         for document, meta, dist in rows:
             note_tags = [t for t in meta["tags"].split(",") if t]
-            if wanted and not wanted & {t.lower() for t in note_tags}:
-                continue
+            if wanted:
+                folded = {_fold(t) for t in note_tags}
+                if (not (wanted <= folded)) if tag_mode == "and" else (not (wanted & folded)):
+                    continue
             if prefix and not meta["path"].startswith(prefix):
                 continue
             if meta["path"] in hits:
