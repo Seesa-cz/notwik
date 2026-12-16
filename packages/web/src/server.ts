@@ -4,7 +4,6 @@
 // NOTWIK_SEMANTIC_TOKEN_FILE (semantic search; the token file may appear later, the sidecar writes it on its first start),
 // NOTWIK_HEADER_THEME (app = header in the app theme, custom = header in the netdock-portal colours; default app),
 // NOTWIK_DEV_USER (user for requests without Remote-User; development only).
-import '@notwik/mcp/dom';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';

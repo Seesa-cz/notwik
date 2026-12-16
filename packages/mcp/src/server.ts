@@ -1,6 +1,5 @@
 // Headless notwik MCP server: the notwik_* tools over a DocRoot folder, no GUI needed (D44, D49).
 // Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>; NOTWIK_WRITE_DIR limits the writes to a folder; NOTWIK_USAGE_LOG=<file> writes the usage log); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
-import './dom';
 import { readFileSync } from 'node:fs';
 import { HttpSemanticIndex, NullSemanticIndex } from '@notwik/core';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';

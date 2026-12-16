@@ -1,6 +1,4 @@
 // Storage over a folder on the local disk for the headless server; the same contract as the app's LocalFsStorage (D13).
-// Must run before @notwik/core is loaded so DOMPurify sees globalThis.window at module init time.
-import './dom';
 import { watch, type FSWatcher } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';

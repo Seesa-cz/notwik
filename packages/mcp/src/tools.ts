@@ -1,5 +1,5 @@
-import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
+import { ensureDom } from './dom';
 import {
   addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, childNames, DEV_KINDS, devDir, devSkeleton, dirname,
   fileStemFromTitle, invalidNameReason, joinDocRootPath, markdownMeta, newNoteDocument, noteFileName, noteStem, parseDecisions, parseTasks, readFolderMeta,
@@ -274,6 +274,7 @@ export class NotwikTools {
     const name = uniqueName(noteFileName(cleanTitle.replace(/^\.+/, '')), childNames(await this.storage.list(), folder));
     const path = joinDocRootPath(folder, name);
     assertPathLength(this.storage.root, path);
+    if (body !== undefined) await ensureDom();
     const checked = body === undefined ? null : checkHtmlProfile(body);
     const doc = newNoteDocument(cleanTitle || fileStemFromTitle(cleanTitle), tags, 'cs', { author, status, created: isoTimestamp(new Date()) });
     const content = checked ? joinNote({ ...splitNote(doc), body: `\n${checked.html}\n` }) : doc;
@@ -284,6 +285,7 @@ export class NotwikTools {
   /** Replaces the body of a note; the head (title, tags, properties) stays, `modified` is updated. */
   async write(path: string, body: string): Promise<{ path: string; issues: ProfileIssue[] }> {
     const { path: clean, content } = await this.readWritableNote(path);
+    await ensureDom();
     const parts = splitNote(content);
     const checked = checkHtmlProfile(body);
     parts.body = `\n${checked.html}\n`;
@@ -316,6 +318,7 @@ export class NotwikTools {
     const found = parts.body.split(oldText).length - 1;
     if (found === 0) throw new Error(`the text was not found in the body of ${clean}`);
     if (found > 1 && !replaceAll) throw new Error(`the text occurs ${found} times in ${clean}: add surrounding text to make it unique, or set replace_all`);
+    await ensureDom();
     const checked = checkHtmlProfile(parts.body.split(oldText).join(newText));
     parts.body = `\n${checked.html.replace(/^\n+|\n+$/g, '')}\n`;
     parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
@@ -400,6 +403,7 @@ export class NotwikTools {
       const dir = this.devPath(project);
       const path = `${dir}/${kind}.html`;
       this.assertWritable(path);
+      await ensureDom();
       let raw: string;
       if (this.scaffolded.has(dir)) {
         try {
