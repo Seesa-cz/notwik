@@ -196,7 +196,11 @@ fn end_stale(_name: &str, _pid: u32) {}
 /// At startup: ends services a previous run left behind.
 pub fn end_leftovers(app: &AppHandle) {
   let Ok(path) = pid_file(app) else { return };
-  for (name, pid) in read_pids(&path) {
+  let pids = read_pids(&path);
+  if pids.is_empty() {
+    return;
+  }
+  for (name, pid) in pids {
     end_stale(&name, pid);
   }
   write_pids(&path, &[]);

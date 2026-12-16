@@ -189,12 +189,15 @@ pub fn serve(state: &DocRootState, url_path: &str) -> tauri::http::Response<Vec<
 pub fn doc_root_write_binary(state: State<DocRootState>, request: tauri::ipc::Request) -> Result<(), String> {
   let header = request.headers().get("x-path").ok_or("missing x-path")?.to_str().map_err(err)?;
   let path = percent_encoding::percent_decode_str(header).decode_utf8().map_err(err)?.into_owned();
-  let data = match request.body() {
-    tauri::ipc::InvokeBody::Raw(data) => data.clone(),
+  let root = current_root(&state)?;
+  match request.body() {
+    tauri::ipc::InvokeBody::Raw(data) => write_new(&root, &path, data),
     // The postMessage fallback of the IPC sends bytes as a JSON array.
-    tauri::ipc::InvokeBody::Json(value) => serde_json::from_value(value.clone()).map_err(err)?,
-  };
-  write_new(&current_root(&state)?, &path, &data)
+    tauri::ipc::InvokeBody::Json(value) => {
+      let data: Vec<u8> = serde_json::from_value(value.clone()).map_err(err)?;
+      write_new(&root, &path, &data)
+    }
+  }
 }
 
 pub fn mkdir(root: &Path, rel: &str) -> Result<(), String> {

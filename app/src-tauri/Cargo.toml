@@ -11,7 +11,7 @@ rust-version = "1.90"
 
 [lib]
 name = "notwik_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.6", features = [] }
@@ -30,3 +30,8 @@ dirs = "7"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
