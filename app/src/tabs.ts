@@ -48,7 +48,7 @@ export class Tabs {
       app.focusRight = false;
     }
     if (tab.session.path) app.selectNote(tab.session.path);
-    app.sync();
+    app.sync([]);
     this.storeTabs();
     if (!focus) return;
     // A hidden editor cannot take the focus.
@@ -63,7 +63,7 @@ export class Tabs {
     if (right === app.focusRight || (!right && tab.id !== app.activeId)) return;
     app.focusRight = right;
     if (tab.session.path) app.selectNote(tab.session.path);
-    app.sync();
+    app.sync([]);
   };
 
   /** The tab next to `tab` that is not shown on the right. */
@@ -138,7 +138,7 @@ export class Tabs {
       }
       app.focusRight = false;
     } else {
-      const tab: Tab = new Tab(++this.lastTabId, app.storage!, this.docRootUrl, () => app.sync());
+      const tab: Tab = new Tab(++this.lastTabId, app.storage!, this.docRootUrl, () => app.sync([]));
       app.tabs = [...app.tabs, tab];
       const previous = app.activeId;
       app.activeId = tab.id;
@@ -178,7 +178,7 @@ export class Tabs {
     const [tab] = next.splice(from, 1);
     next.splice(index > from ? index - 1 : index, 0, tab);
     app.tabs = next;
-    app.sync();
+    app.sync([]);
     this.storeTabs();
   };
 

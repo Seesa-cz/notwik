@@ -1,6 +1,5 @@
 <!-- Editor frames of all tabs, one or two shown; side by side with pane headers, divider and one shared toolbar (D27). -->
 <script lang="ts">
-  import { noteStem } from '@notwik/core';
   import Compass from '@lucide/svelte/icons/compass';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
@@ -39,8 +38,8 @@
   let toolbarHeight = $state(0);
   let dropRight = $state(false);
 
-  const leftTab = $derived(app.tabById(app.activeId));
-  const rightTab = $derived(app.tabById(app.sideId));
+  const leftView = $derived(app.tabViews.find((t) => t.id === app.activeId));
+  const rightView = $derived(app.tabViews.find((t) => t.id === app.sideId));
 
   function dragDivider(e: PointerEvent) {
     if (!resizing) return;
@@ -90,14 +89,14 @@
   style:--split="{split}%" style:--area="{areaWidth}px" style:--toolbar="{toolbarHeight}px" style:--right-start="{(areaWidth * split) / 100 + 3}px"
   ondragover={onDragOver} ondragleave={() => (dropRight = false)} ondrop={onDrop}>
 
-  {#if app.sideId !== null && leftTab && rightTab}
-    <div class="pane-head left" class:focused={leftTab.id === app.currentId} style:top="{toolbarHeight}px" style:width="calc({split}% - 3px)">
-      <span class="pane-title">{noteStem(leftTab.session.path ?? '')}</span>
-      {#if leftTab.session.dirty}<span class="pane-dirty" aria-hidden="true"></span>{/if}
+  {#if app.sideId !== null && leftView && rightView}
+    <div class="pane-head left" class:focused={leftView.id === app.currentId} style:top="{toolbarHeight}px" style:width="calc({split}% - 3px)">
+      <span class="pane-title">{leftView.title}</span>
+      {#if leftView.dirty}<span class="pane-dirty" aria-hidden="true"></span>{/if}
     </div>
-    <div class="pane-head right" class:focused={rightTab.id === app.currentId} style:top="{toolbarHeight}px" style:left="var(--right-start)">
-      <span class="pane-title">{noteStem(rightTab.session.path ?? '')}</span>
-      {#if rightTab.session.dirty}<span class="pane-dirty" aria-hidden="true"></span>{/if}
+    <div class="pane-head right" class:focused={rightView.id === app.currentId} style:top="{toolbarHeight}px" style:left="var(--right-start)">
+      <span class="pane-title">{rightView.title}</span>
+      {#if rightView.dirty}<span class="pane-dirty" aria-hidden="true"></span>{/if}
       <span class="pane-actions">
         <button type="button" class="nw-btn-icon pane-close" aria-label={t.closeSide} title={t.closeSide} onclick={onCloseSide}>
           <X size={14} />

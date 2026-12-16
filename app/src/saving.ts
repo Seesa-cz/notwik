@@ -12,6 +12,7 @@ import type { Autosave } from './ui/types';
 
 export class Saving implements TabGuard {
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
+  private dirtyPending = new Set<Tab>();
 
   /** `refresh` re-reads the DocRoot listing and the index after a file was written. */
   constructor(
@@ -96,10 +97,15 @@ export class Saving implements TabGuard {
     }
   };
 
-  /** The note in a tab was edited: refresh the status soon and, with autosave, save it after a quiet period. */
+  /** The note in a tab was edited: refresh its dirty status soon and, with autosave, save it after a quiet period. */
   changed = (tab: Tab) => {
+    this.dirtyPending.add(tab);
     clearTimeout(this.syncTimer);
-    this.syncTimer = setTimeout(this.app.sync, 150);
+    this.syncTimer = setTimeout(() => {
+      const pending = [...this.dirtyPending];
+      this.dirtyPending.clear();
+      this.app.sync(pending);
+    }, 150);
     this.scheduleSave(tab);
   };
 
@@ -108,16 +114,16 @@ export class Saving implements TabGuard {
     const tab = this.app.tabs.find((t) => t.id === id);
     if (!tab) return;
     tab.session.setTags(next);
-    this.app.sync();
-    this.changed(tab);
+    this.app.sync([tab]);
+    this.scheduleSave(tab);
   };
 
   changeProperty = (id: number, name: 'author' | 'status', value: string) => {
     const tab = this.app.tabs.find((t) => t.id === id);
     if (!tab) return;
     tab.session.setProperty(name, value);
-    this.app.sync();
-    this.changed(tab);
+    this.app.sync([tab]);
+    this.scheduleSave(tab);
   };
 
   /** The author field was left or confirmed. */

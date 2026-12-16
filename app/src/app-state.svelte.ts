@@ -99,17 +99,23 @@ export class AppState {
   /** Shows an error in the message banner. */
   report = (e: unknown) => { this.message = errorText(e); };
 
-  /** Copies the state of the tabs and of the active note into what the window shows. */
-  sync = () => {
+  /**
+   * Copies the state of the tabs and of the active note into what the window shows.
+   * `dirtyTabs` limits which tabs re-read `session.dirty` (serializing editor content); omitted = check every tab.
+   */
+  sync = (dirtyTabs?: Iterable<Tab>) => {
     if (this.locked && this.pair() !== this.lockedPair) this.unlock();
-    const session = this.currentTab()?.session;
-    this.tabViews = this.tabs.map(({ id, session: s }) => ({
-      id, path: s.path ?? '', title: noteStem(s.path ?? ''), dirty: s.dirty, conflict: s.conflict,
+    const toCheck = dirtyTabs === undefined ? this.tabs : dirtyTabs;
+    for (const tab of toCheck) tab.dirty = tab.session.dirty;
+    const current = this.currentTab();
+    const session = current?.session;
+    this.tabViews = this.tabs.map((tab) => ({
+      id: tab.id, path: tab.session.path ?? '', title: noteStem(tab.session.path ?? ''), dirty: tab.dirty, conflict: tab.session.conflict,
     }));
     this.openPath = session?.path ?? null;
-    this.dirty = session?.dirty ?? false;
+    this.dirty = current?.dirty ?? false;
     this.conflict = session?.conflict ?? null;
-    this.blocked = this.currentTab()?.noteEditor.blocked ?? false;
+    this.blocked = current?.noteEditor.blocked ?? false;
     this.tags = session?.tags ?? [];
     this.canTag = session?.canTag ?? false;
     this.readOnly = session?.readOnly ?? false;

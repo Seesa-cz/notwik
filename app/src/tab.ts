@@ -8,6 +8,8 @@ export class Tab {
   readonly session: NoteSession;
   /** Set once HugeRTE is initialized; `ready` resolves at the same moment. */
   editor: Editor | null = null;
+  /** Cached dirty flag so UI refreshes do not serialize untouched editors. */
+  dirty = false;
   readonly ready: Promise<void>;
   autosave: ReturnType<typeof setTimeout> | undefined;
   private resolveReady!: () => void;
