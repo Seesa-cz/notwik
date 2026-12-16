@@ -1,6 +1,4 @@
-"""Vector store (vendored from Mimir src/mimir/store.py at commit 07caebf; changed here from now on, D44)
-
-Vector store — sqlite-vec (dense) + SQLite FTS5 (keyword) + sqlite3 (metadata).
+"""Vector store — sqlite-vec (dense) + SQLite FTS5 (keyword) + sqlite3 (metadata).
 
 Dense embeddings: sqlite-vec `vec0` virtual table in metadata.db, cosine distance.
 Sparse index:     SQLite FTS5 `entries_fts` virtual table, bm25() ranking.
@@ -13,13 +11,12 @@ Query scale: O(n·d) for dense, O(log n) for FTS5 — fast enough up to ~100k ch
 
 from __future__ import annotations
 import hashlib
-import math
 import re
 import sqlite3
 import threading
 import time
-from array import array
 from pathlib import Path
+from typing import Sequence
 
 import sqlite_vec
 
@@ -29,6 +26,9 @@ _RRF_K = 60             # RRF constant — standard value, controls rank-score d
 KNN_MAX = 4096          # sqlite-vec hard limit on `k` in a MATCH query
 _CACHE_VERSION = 1      # bump when vectors for the same model/text change (normalization, fastembed pooling)
 _CACHE_PARAMS = 900     # max hashes per IN (...) lookup, well under SQLite's variable limit
+_CACHE_TOUCH_AGE = 86400  # refresh embed_cache.last_used at most once per day
+
+Vector = bytes | Sequence[float]
 
 
 # ---------------------------------------------------------------------------
@@ -41,55 +41,31 @@ def _batches(seq: list, size: int = _UPSERT_CHUNK):
         yield seq[i:i + size]
 
 
-def _normalize(v: list[float]) -> list[float]:
-    """Normalize vector to unit length. fastembed >=0.6 mean-pooling is not normalized."""
-    norm = math.sqrt(sum(x * x for x in v))
-    if norm == 0.0:
-        return v
-    return [x / norm for x in v]
+def _to_blob(emb: Vector) -> bytes:
+    """Ensure an embedding is packed little-endian float32 bytes for sqlite-vec."""
+    if isinstance(emb, (bytes, bytearray, memoryview)):
+        return bytes(emb)
+    return sqlite_vec.serialize_float32(emb)
 
 
-_WHERE_ALLOWED_FIELDS = {
-    "row_id", "str_id", "document", "title", "tags", "category", "path",
-    "mtime", "file_id", "chunk_heading", "chunk_idx",
-}
+def _vec_dim(emb: Vector) -> int:
+    if isinstance(emb, (bytes, bytearray, memoryview)):
+        return len(emb) // 4
+    return len(emb)
 
 
-def _where_to_sql(where: dict) -> tuple[str, list]:
-    """Convert chromadb-style where dict to a SQL WHERE fragment + params."""
-    if "$or" in where:
-        parts, params = [], []
-        for sub in where["$or"]:
-            clause, sub_params = _where_to_sql(sub)
-            parts.append(f"({clause})")
-            params.extend(sub_params)
-        return " OR ".join(parts), params
-    for field, condition in where.items():
-        if isinstance(condition, dict) and "$eq" in condition:
-            if field not in _WHERE_ALLOWED_FIELDS:
-                raise ValueError(f"Unsupported where field: {field!r}")
-            return f"{field} = ?", [condition["$eq"]]
-    return "1=1", []
-
-
-def _matches_where(meta: dict, where: dict) -> bool:
-    """Check metadata dict against a chromadb-style where filter (Python-side)."""
-    if "$or" in where:
-        return any(_matches_where(meta, sub) for sub in where["$or"])
-    for field, condition in where.items():
-        if isinstance(condition, dict) and "$eq" in condition:
-            if meta.get(field) != condition["$eq"]:
-                return False
-    return True
+def _normalize_ndarray(v) -> bytes:
+    """Normalize a NumPy float vector to unit length and pack as float32 bytes."""
+    arr = v.astype("float32", copy=False)
+    norm = float((arr * arr).sum() ** 0.5)
+    if norm > 0.0:
+        arr = arr / norm
+    return arr.tobytes()
 
 
 def _tokenize(text: str) -> list[str]:
     """Simple multilingual tokenizer: lowercase, split on non-word chars, drop empties."""
     return [t for t in re.split(r"[^\w]+", text.lower()) if t]
-
-
-def _rrf(ranked_ids: list[int], k: int = _RRF_K) -> dict[int, float]:
-    return {rid: 1.0 / (k + rank + 1) for rank, rid in enumerate(ranked_ids)}
 
 
 def _fts_match(text: str) -> str | None:
@@ -122,14 +98,10 @@ class VectorStore:
         self._model = None
         self._db: sqlite3.Connection | None = None
         self._lock = threading.RLock()
-        # Embedding cache lives in its own file so --reindex (which deletes
-        # metadata.db) keeps it; own lock so encoding never blocks searches.
+        # Embedding cache lives in its own file so a reindex keeps it; own lock so encoding never blocks searches.
         self._cache_db: sqlite3.Connection | None = None
         self._cache_lock = threading.Lock()
         self._cache_model = f"{model_name}|v{_CACHE_VERSION}"
-
-        # Dense vector store — vec0 virtual table, created lazily on first write
-        # (dimension is only known once the first embedding arrives).
         self._vec_ready = False
 
     # ------------------------------------------------------------------
@@ -204,17 +176,16 @@ class VectorStore:
         )
         self._vec_ready = True
 
-    def _vec_insert(self, row_ids: list[int], embeddings: list[list[float]]) -> None:
+    def _vec_insert(self, row_ids: list[int], embeddings: Sequence[Vector]) -> None:
         """Insert new rows into the vec0 table. Caller commits under _lock."""
         if not row_ids:
             return
-        self._ensure_vec_table(len(embeddings[0]))
+        self._ensure_vec_table(_vec_dim(embeddings[0]))
         for i in range(0, len(row_ids), _UPSERT_CHUNK):
             sl = slice(i, i + _UPSERT_CHUNK)
             self.db.executemany(
                 "INSERT INTO vec_entries(rowid, embedding) VALUES (?, ?)",
-                [(rid, sqlite_vec.serialize_float32(emb))
-                 for rid, emb in zip(row_ids[sl], embeddings[sl])],
+                [(rid, _to_blob(emb)) for rid, emb in zip(row_ids[sl], embeddings[sl])],
             )
 
     def _vec_delete(self, row_ids: list[int]) -> None:
@@ -250,19 +221,19 @@ class VectorStore:
             self.db.execute(f"DELETE FROM entries_fts WHERE rowid IN ({ph})", part)
 
     # ------------------------------------------------------------------
-    # Encoding
+    # Encoding (normalized float32 blobs)
     # ------------------------------------------------------------------
 
-    def encode(self, text: str) -> list[float]:
-        return _normalize(next(iter(self.model.embed([text]))).tolist())
+    def encode(self, text: str) -> Vector:
+        return _normalize_ndarray(next(iter(self.model.embed([text]))))
 
-    def encode_batch(self, texts: list[str]) -> list[list[float]]:
+    def encode_batch(self, texts: list[str]) -> list[Vector]:
         if not texts:
             return []
-        return [_normalize(v.tolist()) for v in self.model.embed(texts)]
+        return [_normalize_ndarray(v) for v in self.model.embed(texts)]
 
     # ------------------------------------------------------------------
-    # Embedding cache — (model|version, sha256(text)) → normalized vector
+    # Embedding cache — (model|version, sha256(text)) → float32 blob
     # ------------------------------------------------------------------
 
     @property
@@ -275,8 +246,7 @@ class VectorStore:
             conn.executescript("""
                 PRAGMA journal_mode=WAL;
                 PRAGMA synchronous=NORMAL;
-                -- rowid table + unique index: ~2x smaller on disk than a
-                -- WITHOUT ROWID table keyed by random hashes with 1.5 kB rows
+                PRAGMA busy_timeout=5000;
                 CREATE TABLE IF NOT EXISTS embed_cache (
                     id        INTEGER PRIMARY KEY,
                     model     TEXT    NOT NULL,
@@ -294,41 +264,45 @@ class VectorStore:
     def _text_hash(text: str) -> bytes:
         return hashlib.sha256(text.encode("utf-8")).digest()
 
-    def cache_get(self, texts: list[str]) -> list[list[float] | None]:
-        """Cached vector per text (None on miss); refreshes last_used on hits."""
+    def cache_get(self, texts: list[str]) -> list[bytes | None]:
+        """Cached float32 blob per text (None on miss); touches last_used at most once per day."""
         hashes = [self._text_hash(t) for t in texts]
-        found: dict[bytes, list[float]] = {}
+        found: dict[bytes, bytes] = {}
+        stale_touch: list[bytes] = []
         unique = list(dict.fromkeys(hashes))
         now = int(time.time())
+        touch_before = now - _CACHE_TOUCH_AGE
         with self._cache_lock:
             db = self.cache_db
             for i in range(0, len(unique), _CACHE_PARAMS):
                 part = unique[i:i + _CACHE_PARAMS]
                 ph = ",".join("?" * len(part))
-                for h, blob in db.execute(
-                    f"SELECT text_hash, embedding FROM embed_cache "
+                for h, blob, last_used in db.execute(
+                    f"SELECT text_hash, embedding, last_used FROM embed_cache "
                     f"WHERE model = ? AND text_hash IN ({ph})",
                     [self._cache_model, *part],
                 ):
-                    found[h] = array("f", blob).tolist()
-            hits = list(found)
-            for i in range(0, len(hits), _CACHE_PARAMS):
-                part = hits[i:i + _CACHE_PARAMS]
-                ph = ",".join("?" * len(part))
-                db.execute(
-                    f"UPDATE embed_cache SET last_used = ? "
-                    f"WHERE model = ? AND text_hash IN ({ph})",
-                    [now, self._cache_model, *part],
-                )
-            db.commit()
+                    found[h] = bytes(blob)
+                    if last_used < touch_before:
+                        stale_touch.append(h)
+            if stale_touch:
+                for i in range(0, len(stale_touch), _CACHE_PARAMS):
+                    part = stale_touch[i:i + _CACHE_PARAMS]
+                    ph = ",".join("?" * len(part))
+                    db.execute(
+                        f"UPDATE embed_cache SET last_used = ? "
+                        f"WHERE model = ? AND text_hash IN ({ph})",
+                        [now, self._cache_model, *part],
+                    )
+                db.commit()
         return [found.get(h) for h in hashes]
 
-    def cache_put(self, texts: list[str], embeddings: list[list[float]]) -> None:
+    def cache_put(self, texts: list[str], embeddings: Sequence[Vector]) -> None:
         if not texts:
             return
         now = int(time.time())
         rows = [
-            (self._cache_model, self._text_hash(t), sqlite_vec.serialize_float32(e), now)
+            (self._cache_model, self._text_hash(t), _to_blob(e), now)
             for t, e in zip(texts, embeddings)
         ]
         with self._cache_lock:
@@ -349,21 +323,23 @@ class VectorStore:
             self.cache_db.commit()
         return n
 
-    def encode_cached(self, texts: list[str]) -> list[list[float]]:
+    def encode_cached(self, texts: list[str]) -> list[Vector]:
         """Like encode_batch, but only texts missing from the cache are encoded."""
-        vectors = self.cache_get(texts)
+        vectors: list[Vector | None] = self.cache_get(texts)
         missing = list(dict.fromkeys(t for t, v in zip(texts, vectors) if v is None))
         if missing:
-            fresh = dict(zip(missing, self.encode_batch(missing)))
-            self.cache_put(missing, list(fresh.values()))
-            vectors = [v if v is not None else fresh[t] for t, v in zip(texts, vectors)]
-        return vectors
+            fresh_list = self.encode_batch(missing)
+            self.cache_put(missing, fresh_list)
+            fresh = dict(zip(missing, fresh_list))
+            return [v if v is not None else fresh[t] for t, v in zip(texts, vectors)]
+        return vectors  # type: ignore[return-value]
 
     # ------------------------------------------------------------------
-    # Metadata helpers
+    # Metadata & write helpers
     # ------------------------------------------------------------------
 
-    def _row_to_meta(self, row: sqlite3.Row) -> dict:
+    @staticmethod
+    def _row_to_meta(row: sqlite3.Row) -> dict:
         return {
             "title":         row["title"],
             "tags":          row["tags"],
@@ -374,20 +350,6 @@ class VectorStore:
             "chunk_heading": row["chunk_heading"],
             "chunk_idx":     row["chunk_idx"],
         }
-
-    def _delete_str_ids(self, ids: list[str]) -> list[int]:
-        """Delete entries by str_id; return their row_ids. Caller commits under _lock."""
-        if not ids:
-            return []
-        row_ids: list[int] = []
-        for part in _batches(ids):
-            ph = ",".join("?" * len(part))
-            rows = self.db.execute(
-                f"SELECT row_id FROM entries WHERE str_id IN ({ph})", part
-            ).fetchall()
-            row_ids.extend(r["row_id"] for r in rows)
-            self.db.execute(f"DELETE FROM entries WHERE str_id IN ({ph})", part)
-        return row_ids
 
     def _delete_file_ids_locked(self, file_ids: list[str]) -> int:
         """Delete all chunks of the given file_ids across all tables. Caller commits under _lock."""
@@ -410,7 +372,7 @@ class VectorStore:
             self._fts_delete(row_ids)
         return len(removed_files)
 
-    def _insert_entries(self, ids, documents, metadatas) -> list[int]:
+    def _insert_entries(self, ids: list[str], documents: list[str], metadatas: list[dict]) -> list[int]:
         """Insert entries into SQLite; return their new row_ids in order. Caller commits under _lock."""
         for i in range(0, len(ids), _UPSERT_CHUNK):
             sl = slice(i, i + _UPSERT_CHUNK)
@@ -437,41 +399,23 @@ class VectorStore:
             mapping.update((r["str_id"], r["row_id"]) for r in rows)
         return [mapping[id_] for id_ in ids]
 
+    def _fetch_rows_by_id(self, rids: list[int]) -> dict[int, sqlite3.Row]:
+        row_map: dict[int, sqlite3.Row] = {}
+        for part in _batches(rids):
+            ph = ",".join("?" * len(part))
+            for r in self.db.execute(f"SELECT * FROM entries WHERE row_id IN ({ph})", part):
+                row_map[r["row_id"]] = r
+        return row_map
+
     # ------------------------------------------------------------------
     # Write API
     # ------------------------------------------------------------------
-
-    def upsert(self, id: str, embedding: list[float], document: str, metadata: dict) -> None:
-        self.upsert_batch([id], [embedding], [document], [metadata])
-
-    def upsert_batch(
-        self,
-        ids: list[str],
-        embeddings: list[list[float]],
-        documents: list[str],
-        metadatas: list[dict],
-    ) -> None:
-        if not ids:
-            return
-        with self._lock:
-            self._ensure_vec_table(len(embeddings[0]))
-            try:
-                old_row_ids = self._delete_str_ids(ids)
-                self._vec_delete(old_row_ids)
-                self._fts_delete(old_row_ids)
-                new_row_ids = self._insert_entries(ids, documents, metadatas)
-                self._vec_insert(new_row_ids, embeddings)
-                self._fts_insert(new_row_ids, documents, metadatas)
-                self.db.commit()
-            except Exception:
-                self.db.rollback()
-                raise
 
     def replace_files(
         self,
         file_ids: list[str],
         ids: list[str],
-        embeddings: list[list[float]],
+        embeddings: Sequence[Vector],
         documents: list[str],
         metadatas: list[dict],
     ) -> None:
@@ -480,25 +424,13 @@ class VectorStore:
             return
         with self._lock:
             if embeddings:
-                self._ensure_vec_table(len(embeddings[0]))
+                self._ensure_vec_table(_vec_dim(embeddings[0]))
             try:
                 self._delete_file_ids_locked(file_ids)
                 if ids:
                     new_row_ids = self._insert_entries(ids, documents, metadatas)
                     self._vec_insert(new_row_ids, embeddings)
                     self._fts_insert(new_row_ids, documents, metadatas)
-                self.db.commit()
-            except Exception:
-                self.db.rollback()
-                raise
-
-    def delete(self, id: str) -> None:
-        with self._lock:
-            try:
-                old_row_ids = self._delete_str_ids([id])
-                if old_row_ids:
-                    self._vec_delete(old_row_ids)
-                    self._fts_delete(old_row_ids)
                 self.db.commit()
             except Exception:
                 self.db.rollback()
@@ -537,81 +469,44 @@ class VectorStore:
             rows = self.db.execute("SELECT DISTINCT file_id, mtime FROM entries").fetchall()
             return {r["file_id"]: r["mtime"] for r in rows}
 
-    def get_all(self) -> tuple[list[str], list[dict]]:
-        with self._lock:
-            rows = self.db.execute("SELECT * FROM entries").fetchall()
-            return [r["str_id"] for r in rows], [self._row_to_meta(r) for r in rows]
-
-    def get_all_metadata(self) -> list[dict]:
-        with self._lock:
-            return [self._row_to_meta(r) for r in self.db.execute("SELECT * FROM entries").fetchall()]
-
-    def get_by_file_id(self, file_id: str) -> list[str]:
-        with self._lock:
-            rows = self.db.execute(
-                "SELECT str_id FROM entries WHERE file_id=?", (file_id,)
-            ).fetchall()
-            return [r["str_id"] for r in rows]
-
-    def query(self, embedding: list[float], n: int, where: dict | None) -> list[tuple]:
+    def query(self, embedding: Vector, n: int) -> list[tuple]:
         """Dense search. Returns (document, metadata, dist) where dist ∈ [0, 1]."""
         with self._lock:
-            return self._query_locked(embedding, n, where)
+            if not self._vec_table_exists():
+                return []
 
-    def _query_locked(self, embedding: list[float], n: int, where: dict | None) -> list[tuple]:
-        if not self._vec_table_exists():
-            return []
+            q = _to_blob(embedding)
+            matches = self.db.execute(
+                "SELECT rowid, distance FROM vec_entries WHERE embedding MATCH ? AND k = ? "
+                "ORDER BY distance",
+                (q, min(n, KNN_MAX)),
+            ).fetchall()
+            if not matches:
+                return []
 
-        q = sqlite_vec.serialize_float32(embedding)
-        matches = self.db.execute(
-            "SELECT rowid, distance FROM vec_entries WHERE embedding MATCH ? AND k = ? "
-            "ORDER BY distance",
-            (q, min(n, KNN_MAX)),
-        ).fetchall()
-        if not matches:
-            return []
+            row_map = self._fetch_rows_by_id([row_id for row_id, _ in matches])
+            results = []
+            for row_id, distance in matches:
+                row = row_map.get(row_id)
+                if row is None:
+                    continue
+                dist = float(distance) / 2.0   # cosine distance ∈ [0, 2] → normalize to [0, 1]
+                results.append((row["document"], self._row_to_meta(row), dist))
+            return results
 
-        row_map: dict[int, sqlite3.Row] = {}
-        rids = [row_id for row_id, _ in matches]
-        for part in _batches(rids):
-            ph = ",".join("?" * len(part))
-            for r in self.db.execute(f"SELECT * FROM entries WHERE row_id IN ({ph})", part):
-                row_map[r["row_id"]] = r
-
-        results = []
-        for row_id, distance in matches:
-            row = row_map.get(row_id)
-            if row is None:
-                continue
-            meta = self._row_to_meta(row)
-            if where is not None and not _matches_where(meta, where):
-                continue
-            dist = float(distance) / 2.0   # cosine distance ∈ [0, 2] → normalize to [0, 1]
-            results.append((row["document"], meta, dist))
-        return results
-
-    def bm25_query(self, text: str, n: int, where: dict | None) -> list[tuple]:
+    def bm25_query(self, text: str, n: int) -> list[tuple]:
         """Keyword search via SQLite FTS5 bm25(). Returns (document, metadata, dist) where dist ∈ [0, 1]."""
         with self._lock:
             match = _fts_match(text)
             if match is None:
                 return []
 
-            # bm25() is more negative = better match; push LIMIT into SQL when no post-filter is used.
-            if where is None:
-                rows = self.db.execute(
-                    "SELECT entries.*, bm25(entries_fts) AS score FROM entries_fts "
-                    "JOIN entries ON entries.row_id = entries_fts.rowid "
-                    "WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts) LIMIT ?",
-                    (match, n),
-                ).fetchall()
-            else:
-                rows = self.db.execute(
-                    "SELECT entries.*, bm25(entries_fts) AS score FROM entries_fts "
-                    "JOIN entries ON entries.row_id = entries_fts.rowid "
-                    "WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts)",
-                    (match,),
-                ).fetchall()
+            rows = self.db.execute(
+                "SELECT entries.*, bm25(entries_fts) AS score FROM entries_fts "
+                "JOIN entries ON entries.row_id = entries_fts.rowid "
+                "WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts) LIMIT ?",
+                (match, n),
+            ).fetchall()
             if not rows:
                 return []
 
@@ -619,112 +514,58 @@ class VectorStore:
             if best <= 0.0:
                 return []
 
-            results = []
-            for row in rows:
-                if len(results) >= n:
-                    break
-                meta = self._row_to_meta(row)
-                if where is not None and not _matches_where(meta, where):
-                    continue
-                dist = 1.0 - (-row["score"]) / best   # normalize to [0, 1]
-                results.append((row["document"], meta, dist))
-            return results
+            return [
+                (row["document"], self._row_to_meta(row), 1.0 - (-row["score"]) / best)
+                for row in rows
+            ]
 
-    def hybrid_query(
-        self, embedding: list[float], text: str, n: int, where: dict | None,
-        weights: dict[str, float] | None = None,
-    ) -> list[tuple]:
-        """Hybrid search: RRF fusion of dense + BM25 rankings.
-
-        weights: optional {category: factor} demotion/boost applied to the fused
-        score (1.0 = neutral, <1 pushes a category down, >1 pulls it up).
-        Returns (document, metadata, dist) where dist ∈ [0, 1], 0 = best match.
-        """
+    def hybrid_query(self, embedding: Vector, text: str, n: int) -> list[tuple]:
+        """Hybrid search: RRF fusion of dense + BM25 rankings. Returns (document, metadata, dist) in [0, 1]."""
         with self._lock:
-            return self._hybrid_locked(embedding, text, n, where, weights)
+            total = self.count()
+            if not total:
+                return []
 
-    def _hybrid_locked(
-        self, embedding: list[float], text: str, n: int, where: dict | None,
-        weights: dict[str, float] | None = None,
-    ) -> list[tuple]:
-        total = self.count()
-        if not total:
-            return []
+            n_fetch = min(n * 4, total, KNN_MAX)
 
-        n_fetch = min(n * 4, total, KNN_MAX)
-
-        # --- Dense ranking ---
-        dense_ranked: list[int] = []
-        if self._vec_table_exists():
-            q = sqlite_vec.serialize_float32(embedding)
-            matches = self.db.execute(
-                "SELECT rowid FROM vec_entries WHERE embedding MATCH ? AND k = ? "
-                "ORDER BY distance",
-                (q, n_fetch),
-            ).fetchall()
-            dense_ranked = [r[0] for r in matches]
-
-        # --- BM25 ranking (SQLite FTS5) ---
-        bm25_ranked: list[int] = []
-        match = _fts_match(text)
-        if match is not None:
-            rows = self.db.execute(
-                "SELECT rowid FROM entries_fts WHERE entries_fts MATCH ? "
-                "ORDER BY bm25(entries_fts) LIMIT ?",
-                (match, n_fetch),
-            ).fetchall()
-            bm25_ranked = [r[0] for r in rows]
-
-        # --- RRF fusion ---
-        scores: dict[int, float] = {}
-        for rank, rid in enumerate(dense_ranked):
-            scores[rid] = scores.get(rid, 0.0) + 1.0 / (_RRF_K + rank + 1)
-        for rank, rid in enumerate(bm25_ranked):
-            scores[rid] = scores.get(rid, 0.0) + 1.0 / (_RRF_K + rank + 1)
-
-        if not scores:
-            return []
-
-        # --- Batch-fetch metadata (before ranking: weights are keyed by category) ---
-        rids = list(scores)
-        ph = ",".join("?" * len(rids))
-        rows = self.db.execute(
-            f"SELECT * FROM entries WHERE row_id IN ({ph})", rids
-        ).fetchall()
-        row_map = {r["row_id"]: r for r in rows}
-
-        # --- Category weights: demote/boost the fused score before ranking ---
-        if weights:
-            for rid, row in row_map.items():
-                w = weights.get(row["category"])
-                if w is not None and w != 1.0:
-                    scores[rid] *= w
-
-        sorted_rids = sorted(scores, key=scores.__getitem__, reverse=True)
-        max_score = scores[sorted_rids[0]] or 1.0   # guard against an all-zero weight
-
-        results = []
-        for rid in sorted_rids:
-            if len(results) >= n:
-                break
-            row = row_map.get(rid)
-            if row is None:
-                continue
-            meta = self._row_to_meta(row)
-            if where is not None and not _matches_where(meta, where):
-                continue
-            dist = 1.0 - scores[rid] / max_score   # normalize top result to dist=0
-            results.append((row["document"], meta, dist))
-        return results
-
-    def get_filtered(self, where: dict | None, limit: int) -> list[tuple]:
-        """Return list of (document, metadata) without semantic scoring."""
-        with self._lock:
-            if where is None:
-                rows = self.db.execute("SELECT * FROM entries LIMIT ?", (limit,)).fetchall()
-            else:
-                clause, params = _where_to_sql(where)
-                rows = self.db.execute(
-                    f"SELECT * FROM entries WHERE {clause} LIMIT ?", params + [limit]
+            dense_ranked: list[int] = []
+            if self._vec_table_exists():
+                q = _to_blob(embedding)
+                matches = self.db.execute(
+                    "SELECT rowid FROM vec_entries WHERE embedding MATCH ? AND k = ? "
+                    "ORDER BY distance",
+                    (q, n_fetch),
                 ).fetchall()
-            return [(r["document"], self._row_to_meta(r)) for r in rows]
+                dense_ranked = [r[0] for r in matches]
+
+            bm25_ranked: list[int] = []
+            match = _fts_match(text)
+            if match is not None:
+                rows = self.db.execute(
+                    "SELECT rowid FROM entries_fts WHERE entries_fts MATCH ? "
+                    "ORDER BY bm25(entries_fts) LIMIT ?",
+                    (match, n_fetch),
+                ).fetchall()
+                bm25_ranked = [r[0] for r in rows]
+
+            scores: dict[int, float] = {}
+            for rank, rid in enumerate(dense_ranked):
+                scores[rid] = scores.get(rid, 0.0) + 1.0 / (_RRF_K + rank + 1)
+            for rank, rid in enumerate(bm25_ranked):
+                scores[rid] = scores.get(rid, 0.0) + 1.0 / (_RRF_K + rank + 1)
+
+            if not scores:
+                return []
+
+            sorted_rids = sorted(scores, key=scores.__getitem__, reverse=True)[:n]
+            max_score = scores[sorted_rids[0]] or 1.0
+            row_map = self._fetch_rows_by_id(sorted_rids)
+
+            results = []
+            for rid in sorted_rids:
+                row = row_map.get(rid)
+                if row is None:
+                    continue
+                dist = 1.0 - scores[rid] / max_score
+                results.append((row["document"], self._row_to_meta(row), dist))
+            return results

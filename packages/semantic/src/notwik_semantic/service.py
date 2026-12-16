@@ -111,11 +111,11 @@ class Service:
         # Hits are merged per note, and tag/folder filters run in Python, so fetch up to KNN_MAX when filtering.
         fetch = min(total, KNN_MAX) if (tags or folder) else min(max(k * 20, 200), total, KNN_MAX)
         if mode == "keyword":
-            rows = self.store.bm25_query(query, fetch, None)
+            rows = self.store.bm25_query(query, fetch)
         elif mode == "dense":
-            rows = self.store.query(self.store.encode(query), fetch, None)
+            rows = self.store.query(self.store.encode(query), fetch)
         else:
-            rows = self.store.hybrid_query(self.store.encode(query), query, fetch, None)
+            rows = self.store.hybrid_query(self.store.encode(query), query, fetch)
         wanted = {_fold(str(t)) for t in (tags or []) if str(t).strip()}
         prefix = (folder.strip("/") + "/") if folder else ""
         hits: dict[str, dict] = {}

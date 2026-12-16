@@ -74,4 +74,8 @@ def create_app(service: Service, token: str, model_name: str, ready: Callable[[]
 def warm_up(service: Service, flag: threading.Event) -> None:
     """Loads the embedding model in the background so that /health can report `ready`."""
     service.store.encode("warm up")
+    try:
+        service.store.cache_prune(90)
+    except Exception:
+        pass
     flag.set()
