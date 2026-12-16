@@ -160,6 +160,8 @@ class VectorStore:
             conn.executescript("""
                 PRAGMA journal_mode=WAL;
                 PRAGMA synchronous=NORMAL;
+                PRAGMA busy_timeout=5000;
+                PRAGMA temp_store=MEMORY;
                 CREATE TABLE IF NOT EXISTS entries (
                     row_id        INTEGER PRIMARY KEY AUTOINCREMENT,
                     str_id        TEXT UNIQUE NOT NULL,
@@ -183,9 +185,14 @@ class VectorStore:
         return self._db
 
     def _vec_table_exists(self) -> bool:
-        return self.db.execute(
+        if self._vec_ready:
+            return True
+        exists = self.db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vec_entries'"
         ).fetchone() is not None
+        if exists:
+            self._vec_ready = True
+        return exists
 
     def _ensure_vec_table(self, dim: int) -> None:
         """Create the vec0 virtual table on first write. Must be called under _lock."""
@@ -198,7 +205,7 @@ class VectorStore:
         self._vec_ready = True
 
     def _vec_insert(self, row_ids: list[int], embeddings: list[list[float]]) -> None:
-        """Insert new rows into the vec0 table. Must be called under _lock."""
+        """Insert new rows into the vec0 table. Caller commits under _lock."""
         if not row_ids:
             return
         self._ensure_vec_table(len(embeddings[0]))
@@ -209,23 +216,21 @@ class VectorStore:
                 [(rid, sqlite_vec.serialize_float32(emb))
                  for rid, emb in zip(row_ids[sl], embeddings[sl])],
             )
-        self.db.commit()
 
     def _vec_delete(self, row_ids: list[int]) -> None:
-        """Delete rows from the vec0 table by rowid. Must be called under _lock."""
+        """Delete rows from the vec0 table by rowid. Caller commits under _lock."""
         if not row_ids or not self._vec_table_exists():
             return
         for part in _batches(row_ids):
             ph = ",".join("?" * len(part))
             self.db.execute(f"DELETE FROM vec_entries WHERE rowid IN ({ph})", part)
-        self.db.commit()
 
     # ------------------------------------------------------------------
     # FTS5 keyword index management
     # ------------------------------------------------------------------
 
     def _fts_insert(self, row_ids: list[int], documents: list[str], metadatas: list[dict]) -> None:
-        """Insert new rows into the FTS5 table. Must be called under _lock."""
+        """Insert new rows into the FTS5 table. Caller commits under _lock."""
         if not row_ids:
             return
         for i in range(0, len(row_ids), _UPSERT_CHUNK):
@@ -235,16 +240,14 @@ class VectorStore:
                 [(rid, doc, meta.get("title", ""))
                  for rid, doc, meta in zip(row_ids[sl], documents[sl], metadatas[sl])],
             )
-        self.db.commit()
 
     def _fts_delete(self, row_ids: list[int]) -> None:
-        """Delete rows from the FTS5 table by rowid. Must be called under _lock."""
+        """Delete rows from the FTS5 table by rowid. Caller commits under _lock."""
         if not row_ids:
             return
         for part in _batches(row_ids):
             ph = ",".join("?" * len(part))
             self.db.execute(f"DELETE FROM entries_fts WHERE rowid IN ({ph})", part)
-        self.db.commit()
 
     # ------------------------------------------------------------------
     # Encoding
@@ -373,22 +376,42 @@ class VectorStore:
         }
 
     def _delete_str_ids(self, ids: list[str]) -> list[int]:
-        """Delete entries by str_id; return their row_ids."""
+        """Delete entries by str_id; return their row_ids. Caller commits under _lock."""
         if not ids:
             return []
         row_ids: list[int] = []
         for part in _batches(ids):
             ph = ",".join("?" * len(part))
             rows = self.db.execute(
-                f"SELECT str_id, row_id FROM entries WHERE str_id IN ({ph})", part
+                f"SELECT row_id FROM entries WHERE str_id IN ({ph})", part
             ).fetchall()
             row_ids.extend(r["row_id"] for r in rows)
             self.db.execute(f"DELETE FROM entries WHERE str_id IN ({ph})", part)
-        self.db.commit()
         return row_ids
 
+    def _delete_file_ids_locked(self, file_ids: list[str]) -> int:
+        """Delete all chunks of the given file_ids across all tables. Caller commits under _lock."""
+        if not file_ids:
+            return 0
+        row_ids: list[int] = []
+        removed_files: set[str] = set()
+        for part in _batches(file_ids):
+            ph = ",".join("?" * len(part))
+            rows = self.db.execute(
+                f"SELECT row_id, file_id FROM entries WHERE file_id IN ({ph})", part
+            ).fetchall()
+            for r in rows:
+                row_ids.append(r["row_id"])
+                removed_files.add(r["file_id"])
+            if rows:
+                self.db.execute(f"DELETE FROM entries WHERE file_id IN ({ph})", part)
+        if row_ids:
+            self._vec_delete(row_ids)
+            self._fts_delete(row_ids)
+        return len(removed_files)
+
     def _insert_entries(self, ids, documents, metadatas) -> list[int]:
-        """Insert entries into SQLite; return their new row_ids in order."""
+        """Insert entries into SQLite; return their new row_ids in order. Caller commits under _lock."""
         for i in range(0, len(ids), _UPSERT_CHUNK):
             sl = slice(i, i + _UPSERT_CHUNK)
             self.db.executemany(
@@ -405,7 +428,6 @@ class VectorStore:
                     for id_, doc, meta in zip(ids[sl], documents[sl], metadatas[sl])
                 ],
             )
-        self.db.commit()
         mapping: dict[str, int] = {}
         for part in _batches(ids):
             ph = ",".join("?" * len(part))
@@ -420,13 +442,7 @@ class VectorStore:
     # ------------------------------------------------------------------
 
     def upsert(self, id: str, embedding: list[float], document: str, metadata: dict) -> None:
-        with self._lock:
-            old_row_ids = self._delete_str_ids([id])
-            self._vec_delete(old_row_ids)
-            self._fts_delete(old_row_ids)
-            new_row_ids = self._insert_entries([id], [document], [metadata])
-            self._vec_insert(new_row_ids, [embedding])
-            self._fts_insert(new_row_ids, [document], [metadata])
+        self.upsert_batch([id], [embedding], [document], [metadata])
 
     def upsert_batch(
         self,
@@ -438,19 +454,68 @@ class VectorStore:
         if not ids:
             return
         with self._lock:
-            old_row_ids = self._delete_str_ids(ids)
-            self._vec_delete(old_row_ids)
-            self._fts_delete(old_row_ids)
-            new_row_ids = self._insert_entries(ids, documents, metadatas)
-            self._vec_insert(new_row_ids, embeddings)
-            self._fts_insert(new_row_ids, documents, metadatas)
+            self._ensure_vec_table(len(embeddings[0]))
+            try:
+                old_row_ids = self._delete_str_ids(ids)
+                self._vec_delete(old_row_ids)
+                self._fts_delete(old_row_ids)
+                new_row_ids = self._insert_entries(ids, documents, metadatas)
+                self._vec_insert(new_row_ids, embeddings)
+                self._fts_insert(new_row_ids, documents, metadatas)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def replace_files(
+        self,
+        file_ids: list[str],
+        ids: list[str],
+        embeddings: list[list[float]],
+        documents: list[str],
+        metadatas: list[dict],
+    ) -> None:
+        """Atomically remove all existing chunks for `file_ids` and insert the replacement chunks in one transaction."""
+        if not file_ids and not ids:
+            return
+        with self._lock:
+            if embeddings:
+                self._ensure_vec_table(len(embeddings[0]))
+            try:
+                self._delete_file_ids_locked(file_ids)
+                if ids:
+                    new_row_ids = self._insert_entries(ids, documents, metadatas)
+                    self._vec_insert(new_row_ids, embeddings)
+                    self._fts_insert(new_row_ids, documents, metadatas)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
 
     def delete(self, id: str) -> None:
         with self._lock:
-            old_row_ids = self._delete_str_ids([id])
-            if old_row_ids:
-                self._vec_delete(old_row_ids)
-                self._fts_delete(old_row_ids)
+            try:
+                old_row_ids = self._delete_str_ids([id])
+                if old_row_ids:
+                    self._vec_delete(old_row_ids)
+                    self._fts_delete(old_row_ids)
+                self.db.commit()
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def delete_by_file_ids(self, file_ids: list[str]) -> int:
+        """Delete all chunks belonging to any of `file_ids` in one transaction. Returns number of files removed."""
+        if not file_ids:
+            return 0
+        with self._lock:
+            try:
+                removed = self._delete_file_ids_locked(file_ids)
+                self.db.commit()
+                return removed
+            except Exception:
+                self.db.rollback()
+                raise
 
     # ------------------------------------------------------------------
     # Read API
@@ -458,24 +523,35 @@ class VectorStore:
 
     def count(self) -> int:
         """Number of indexed chunks (long notes are split into several)."""
-        return self.db.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+        with self._lock:
+            return self.db.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
 
     def count_files(self) -> int:
         """Number of distinct source files (notes), regardless of chunking."""
-        return self.db.execute("SELECT COUNT(DISTINCT file_id) FROM entries").fetchone()[0]
+        with self._lock:
+            return self.db.execute("SELECT COUNT(DISTINCT file_id) FROM entries").fetchone()[0]
+
+    def get_file_stamps(self) -> dict[str, str]:
+        """Map file_id -> mtime without loading document bodies."""
+        with self._lock:
+            rows = self.db.execute("SELECT DISTINCT file_id, mtime FROM entries").fetchall()
+            return {r["file_id"]: r["mtime"] for r in rows}
 
     def get_all(self) -> tuple[list[str], list[dict]]:
-        rows = self.db.execute("SELECT * FROM entries").fetchall()
-        return [r["str_id"] for r in rows], [self._row_to_meta(r) for r in rows]
+        with self._lock:
+            rows = self.db.execute("SELECT * FROM entries").fetchall()
+            return [r["str_id"] for r in rows], [self._row_to_meta(r) for r in rows]
 
     def get_all_metadata(self) -> list[dict]:
-        return [self._row_to_meta(r) for r in self.db.execute("SELECT * FROM entries").fetchall()]
+        with self._lock:
+            return [self._row_to_meta(r) for r in self.db.execute("SELECT * FROM entries").fetchall()]
 
     def get_by_file_id(self, file_id: str) -> list[str]:
-        rows = self.db.execute(
-            "SELECT str_id FROM entries WHERE file_id=?", (file_id,)
-        ).fetchall()
-        return [r["str_id"] for r in rows]
+        with self._lock:
+            rows = self.db.execute(
+                "SELECT str_id FROM entries WHERE file_id=?", (file_id,)
+            ).fetchall()
+            return [r["str_id"] for r in rows]
 
     def query(self, embedding: list[float], n: int, where: dict | None) -> list[tuple]:
         """Dense search. Returns (document, metadata, dist) where dist ∈ [0, 1]."""
@@ -492,12 +568,19 @@ class VectorStore:
             "ORDER BY distance",
             (q, min(n, KNN_MAX)),
         ).fetchall()
+        if not matches:
+            return []
+
+        row_map: dict[int, sqlite3.Row] = {}
+        rids = [row_id for row_id, _ in matches]
+        for part in _batches(rids):
+            ph = ",".join("?" * len(part))
+            for r in self.db.execute(f"SELECT * FROM entries WHERE row_id IN ({ph})", part):
+                row_map[r["row_id"]] = r
 
         results = []
         for row_id, distance in matches:
-            row = self.db.execute(
-                "SELECT * FROM entries WHERE row_id=?", (row_id,)
-            ).fetchone()
+            row = row_map.get(row_id)
             if row is None:
                 continue
             meta = self._row_to_meta(row)
@@ -514,13 +597,21 @@ class VectorStore:
             if match is None:
                 return []
 
-            # bm25() is more negative = better match; fetch all matches, rank ascending.
-            rows = self.db.execute(
-                "SELECT entries.*, bm25(entries_fts) AS score FROM entries_fts "
-                "JOIN entries ON entries.row_id = entries_fts.rowid "
-                "WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts)",
-                (match,),
-            ).fetchall()
+            # bm25() is more negative = better match; push LIMIT into SQL when no post-filter is used.
+            if where is None:
+                rows = self.db.execute(
+                    "SELECT entries.*, bm25(entries_fts) AS score FROM entries_fts "
+                    "JOIN entries ON entries.row_id = entries_fts.rowid "
+                    "WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts) LIMIT ?",
+                    (match, n),
+                ).fetchall()
+            else:
+                rows = self.db.execute(
+                    "SELECT entries.*, bm25(entries_fts) AS score FROM entries_fts "
+                    "JOIN entries ON entries.row_id = entries_fts.rowid "
+                    "WHERE entries_fts MATCH ? ORDER BY bm25(entries_fts)",
+                    (match,),
+                ).fetchall()
             if not rows:
                 return []
 
@@ -628,11 +719,12 @@ class VectorStore:
 
     def get_filtered(self, where: dict | None, limit: int) -> list[tuple]:
         """Return list of (document, metadata) without semantic scoring."""
-        if where is None:
-            rows = self.db.execute("SELECT * FROM entries LIMIT ?", (limit,)).fetchall()
-        else:
-            clause, params = _where_to_sql(where)
-            rows = self.db.execute(
-                f"SELECT * FROM entries WHERE {clause} LIMIT ?", params + [limit]
-            ).fetchall()
-        return [(r["document"], self._row_to_meta(r)) for r in rows]
+        with self._lock:
+            if where is None:
+                rows = self.db.execute("SELECT * FROM entries LIMIT ?", (limit,)).fetchall()
+            else:
+                clause, params = _where_to_sql(where)
+                rows = self.db.execute(
+                    f"SELECT * FROM entries WHERE {clause} LIMIT ?", params + [limit]
+                ).fetchall()
+            return [(r["document"], self._row_to_meta(r)) for r in rows]

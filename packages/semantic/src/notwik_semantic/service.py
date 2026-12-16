@@ -35,7 +35,7 @@ class Service:
         return {"notes": self.store.count_files(), "chunks": self.store.count()}
 
     def _stamps(self) -> dict[str, str]:
-        return {m["file_id"]: m["mtime"] for m in self.store.get_all_metadata()}
+        return self.store.get_file_stamps()
 
     # -- writes --------------------------------------------------------
 
@@ -51,37 +51,40 @@ class Service:
         return {"stale": stale, "removed": len(gone)}
 
     def upsert(self, notes: list[dict]) -> dict:
-        total = 0
+        # Validate every note first; if the same path appears twice in one batch, the last one wins.
+        by_path: dict[str, dict] = {}
         for note in notes:
-            path = self._path(note)
+            by_path[self._path(note)] = note
+        if not by_path:
+            return {"upserted": 0, "chunks": 0}
+
+        ids: list[str] = []
+        texts: list[str] = []
+        embed_inputs: list[str] = []
+        metadatas: list[dict] = []
+        for path, note in by_path.items():
             chunks = note.get("chunks") or []
-            title = str(note.get("title", ""))
-            self._remove_path(path)
             if not chunks:
                 continue
-            heads = [str(c.get("heading", "")) for c in chunks]
-            texts = [str(c.get("text", "")) for c in chunks]
-            vectors = self.store.encode_cached([f"{title}\n{h}\n{t}".strip() for h, t in zip(heads, texts)])
-            meta = {
+            title = str(note.get("title", ""))
+            base_meta = {
                 "file_id": path, "path": path, "title": title, "tags": ",".join(str(t) for t in note.get("tags", [])),
                 "category": _folder(path), "mtime": str(note.get("stamp", "")),
             }
-            self.store.upsert_batch(
-                [_chunk_id(path, i) for i in range(len(chunks))], vectors, texts,
-                [{**meta, "chunk_heading": h, "chunk_idx": i} for i, h in enumerate(heads)],
-            )
-            total += len(chunks)
-        return {"upserted": len(notes), "chunks": total}
+            for i, c in enumerate(chunks):
+                h = str(c.get("heading", ""))
+                t = str(c.get("text", ""))
+                ids.append(_chunk_id(path, i))
+                texts.append(t)
+                embed_inputs.append(f"{title}\n{h}\n{t}".strip())
+                metadatas.append({**base_meta, "chunk_heading": h, "chunk_idx": i})
+
+        vectors = self.store.encode_cached(embed_inputs) if embed_inputs else []
+        self.store.replace_files(list(by_path.keys()), ids, vectors, texts, metadatas)
+        return {"upserted": len(notes), "chunks": len(ids)}
 
     def remove(self, paths: list[str]) -> dict:
-        removed = sum(self._remove_path(p) for p in paths)
-        return {"removed": removed}
-
-    def _remove_path(self, path: str) -> int:
-        ids = self.store.get_by_file_id(path)
-        for i in ids:
-            self.store.delete(i)
-        return 1 if ids else 0
+        return {"removed": self.store.delete_by_file_ids(paths)}
 
     @staticmethod
     def _path(note: dict) -> str:

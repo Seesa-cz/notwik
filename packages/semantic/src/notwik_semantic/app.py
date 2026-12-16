@@ -42,7 +42,8 @@ def create_app(service: Service, token: str, model_name: str, ready: Callable[[]
         return run
 
     async def health(_: Request) -> JSONResponse:
-        return JSONResponse({"ok": True, "version": VERSION, "model": model_name, "ready": ready(), **service.stats()})
+        stats = await run_in_threadpool(service.stats)
+        return JSONResponse({"ok": True, "version": VERSION, "model": model_name, "ready": ready(), **stats})
 
     def list_of(data: dict, key: str) -> list:
         value = data.get(key)
