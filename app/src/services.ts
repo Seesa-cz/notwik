@@ -14,10 +14,16 @@ export class ServiceControl {
 
   /** Reads the saved MCP settings and the state of the services at startup. */
   load = async () => {
-    this.app.mcp = await invoke<McpSettings>('settings_mcp');
-    this.app.usageLogDefault = await invoke<string>('mcp_usage_log_default');
-    this.app.paths = await invoke<AppPaths>('paths_info');
-    await this.refresh();
+    const [mcp, usageLogDefault, paths, services] = await Promise.all([
+      invoke<McpSettings>('settings_mcp'),
+      invoke<string>('mcp_usage_log_default'),
+      invoke<AppPaths>('paths_info'),
+      invoke<ServicesStatus>('services_status'),
+    ]);
+    this.app.mcp = mcp;
+    this.app.usageLogDefault = usageLogDefault;
+    this.app.paths = paths;
+    this.app.services = services;
   };
 
   refresh = async () => {

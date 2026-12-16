@@ -35,20 +35,26 @@ async function names(): Promise<string[]> {
 
 /** Runs at startup and must never fail: a broken theme only yields warnings. */
 export async function startTheme(): Promise<ThemeState> {
-  for (const [name, values] of [[BUILT_IN_THEME, defaultTheme], ['Dark', darkTheme], ['Paper', paperTheme]] as const) {
-    try {
-      await invoke('theme_install', { name, text: themeTemplate(name, values) });
-    } catch {
-      // A read-only config folder only means there is no template to copy.
-    }
+  const [existing, chosen] = await Promise.all([
+    invoke<string[]>('themes_list').catch(() => [] as string[]),
+    invoke<string | null>('settings_theme').catch(() => null),
+  ]);
+  const present = new Set(existing);
+  const missing = ([[BUILT_IN_THEME, defaultTheme], ['Dark', darkTheme], ['Paper', paperTheme]] as const)
+    .filter(([name]) => !present.has(name));
+  if (missing.length) {
+    await Promise.all(missing.map(async ([name, values]) => {
+      try {
+        await invoke('theme_install', { name, text: themeTemplate(name, values) });
+        present.add(name);
+      } catch {
+        // A read-only config folder only means there is no template to copy.
+      }
+    }));
   }
-  let chosen: string | null = null;
-  try {
-    chosen = await invoke<string | null>('settings_theme');
-  } catch {
-    // Nothing remembered.
-  }
-  return { names: await names(), ...(await load(chosen ?? BUILT_IN_THEME)) };
+  const all = [...present].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const list = all.includes(BUILT_IN_THEME) ? all : [BUILT_IN_THEME, ...all];
+  return { names: list, ...(await load(chosen ?? BUILT_IN_THEME)) };
 }
 
 /** Lists the themes again and re-reads the given one (after the user edited the files). */

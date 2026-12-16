@@ -166,16 +166,23 @@
   }
 
   async function start() {
-    app.defaultAuthor = (await invoke<string | null>('settings_author')) ?? '';
-    app.autosave = await invoke<Autosave>('settings_autosave');
-    app.theme = await startTheme();
-    const stored = await invoke<string>('settings_language');
+    const [author, autosave, theme, stored, , , nav, sort, remembered] = await Promise.all([
+      invoke<string | null>('settings_author'),
+      invoke<Autosave>('settings_autosave'),
+      startTheme(),
+      invoke<string>('settings_language'),
+      semantic.load(),
+      services.load(),
+      invoke<NavigationState>('settings_navigation'),
+      invoke<TagSort>('settings_tag_sort'),
+      invoke<string | null>('settings_doc_root'),
+    ]);
+    app.defaultAuthor = author ?? '';
+    app.autosave = autosave;
+    app.theme = theme;
     app.storedLanguage = isLanguage(stored) ? stored : language;
-    await semantic.load();
-    await services.load();
-    navigation = await invoke<NavigationState>('settings_navigation');
-    tagSort = await invoke<TagSort>('settings_tag_sort');
-    const remembered = await invoke<string | null>('settings_doc_root');
+    navigation = nav;
+    tagSort = sort;
     if (remembered) {
       await queue.run(() => docRoot.openDocRoot(remembered));
       if (!app.storage) app.message = `${t.docRootUnavailable(remembered)} (${app.message})`;
