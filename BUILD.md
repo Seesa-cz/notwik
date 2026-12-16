@@ -91,7 +91,7 @@ npm run release
 `scripts/build-release.mjs` runs these steps:
 
 1. Builds `notwik-mcp[.exe]` and copies it to `app/src-tauri/binaries/notwik-mcp-<target triple>[.exe]`, where Tauri expects a bundled executable.
-2. Writes a packaging config for this build only: version, the bundled executable, the install script as a resource, NSIS per-user mode. `tauri.conf.json` keeps bundling off, so an ordinary `cargo build` never needs the MCP executable.
+2. Writes a packaging config for this build only: version (from `app/package.json`), the bundled executable, the install script as a resource, NSIS per-user mode. `tauri.conf.json` keeps bundling off, so an ordinary `cargo build` never needs the MCP executable.
 3. Runs `tauri build --bundles deb` on Linux or `--bundles nsis` on Windows.
 4. On Windows, also packs the portable zip.
 5. Copies the results to `release/`, which git ignores.
@@ -100,12 +100,12 @@ Build times on a current machine: about 6 minutes on Linux and 9 minutes on Wind
 
 ### Version
 
-The version is the newest git tag `vX.Y.Z` without the `v`. The script warns when HEAD is not that tag. Without any tag it falls back to `version` in `app/src-tauri/tauri.conf.json`.
+The version lives in `app/package.json`; `tauri.conf.json` reads it from there (`"version": "../package.json"`), and the app shows it in *About* and compares it with the latest GitHub release. `npm run bump X.Y.Z` rewrites every other copy (the workspace `package.json` files, `package-lock.json`, `Cargo.toml`, `Cargo.lock`), runs `npm run typecheck` and `npm test`, commits `Release vX.Y.Z` and tags `vX.Y.Z`; it does not push. `npm test` starts with `npm run bump -- --check`, which fails when a copy differs. `npm run release` takes the version from `app/package.json` and stops when HEAD carries a different `vX.Y.Z` tag.
 
 ```bash
-git tag v0.2.0
+npm run bump 0.2.0
+git push --follow-tags     # before you hand the build out, see below
 npm run release
-git push origin v0.2.0     # before you hand the build out, see below
 ```
 
 A release build installs the semantic search service from the GitHub archive of **its own tag**. If the tag is not on GitHub, it falls back to `master`. Push the tag so that the installed app and the service match.
@@ -114,7 +114,7 @@ A release build installs the semantic search service from the GitHub archive of 
 
 1. Commit everything, including `uv.lock` and the docs; the working tree must be clean.
 2. `npm run typecheck && npm test`, plus the other checks of the change.
-3. Tag the commit and push the commit and the tag: `git tag -a vX.Y.Z -m "notwik X.Y.Z" && git push && git push origin vX.Y.Z`.
+3. Raise the version, then push the commit and the tag: `npm run bump X.Y.Z && git push --follow-tags`.
 4. Build on each platform from that exact commit: `npm run release` on Linux and in the Windows checkout (`git pull` there first).
 5. Install the files on a clean machine (see below) and try *Settings → Semantic search → Install semantic search…* there.
 6. Hand the files from `release/` out.
