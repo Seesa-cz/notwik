@@ -118,7 +118,7 @@ pub struct Autosave {
 
 impl Default for Autosave {
   fn default() -> Self {
-    Autosave { enabled: true, seconds: 2 }
+    Autosave { enabled: false, seconds: 2 }
   }
 }
 
@@ -261,9 +261,9 @@ mod tests {
   }
 
   #[test]
-  fn autosave_is_on_by_default_and_stays_in_range() {
+  fn autosave_is_off_by_default_and_stays_in_range() {
     let s: super::Settings = serde_json::from_str("{}").unwrap();
-    assert_eq!((s.autosave.enabled, s.autosave.seconds), (true, 2));
+    assert_eq!((s.autosave.enabled, s.autosave.seconds), (false, 2));
     assert_eq!(super::Autosave::new(false, 0).seconds, 1);
     assert_eq!(super::Autosave::new(true, 9999).seconds, 600);
   }

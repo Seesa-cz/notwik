@@ -80,7 +80,7 @@ export const commands: Record<string, Command> = {
     const optional = (v: unknown) => (typeof v === 'string' ? v : null);
     s.tabs = { tabs, active: optional(a.active), side: optional(a.side) };
   }),
-  settings_autosave: async (_a, c) => (await c.settings.get(c.user)).autosave ?? { enabled: true, seconds: 2 },
+  settings_autosave: async (_a, c) => (await c.settings.get(c.user)).autosave ?? { enabled: false, seconds: 2 },
   settings_set_autosave: (a, c) => c.settings.update(c.user, (s) => { s.autosave = { enabled: a.enabled === true, seconds: clamp(a.seconds, 1, 600, 2) }; }),
   settings_navigation: async (_a, c) => (await c.settings.get(c.user)).navigation ?? { width: 280, collapsed: false },
   settings_set_navigation: (a, c) => c.settings.update(c.user, (s) => { s.navigation = { width: clamp(a.width, 200, 600, 280), collapsed: a.collapsed === true }; }),

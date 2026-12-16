@@ -70,6 +70,7 @@ describe('web server', () => {
     await invoke('anna', 'settings_set_language', { language: 'en' });
     expect(await (await invoke('anna', 'settings_language')).json()).toBe('en');
     expect(await (await invoke('petr', 'settings_language')).json()).toBe('cs');
+    expect(await (await invoke('petr', 'settings_autosave')).json()).toEqual({ enabled: false, seconds: 2 });
     expect(await (await invoke('petr', 'settings_author')).json()).toBe('petr');
     expect(JSON.parse(await readFile(join(dir, 'data', 'users', userFileName('anna')), 'utf8'))).toEqual({ language: 'en' });
   });

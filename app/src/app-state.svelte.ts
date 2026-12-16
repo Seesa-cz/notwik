@@ -87,7 +87,7 @@ export class AppState {
   brokenLinks = $derived.by<string[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.broken(this.openPath) : []; });
   orphans = $derived.by<string[]>(() => { void this.indexVersion; return this.openPath ? this.noteIndex.orphans(this.openPath) : []; });
   /** Saving on its own after `seconds` without a change (D12); off = only Save and the dialogs write. */
-  autosave = $state.raw<Autosave>({ enabled: true, seconds: 2 });
+  autosave = $state.raw<Autosave>({ enabled: false, seconds: 2 });
   /** Chosen UI theme, the themes available and the problems found in the theme file. */
   theme = $state.raw<ThemeState>({ name: BUILT_IN_THEME, names: [BUILT_IN_THEME], warnings: [] });
 
