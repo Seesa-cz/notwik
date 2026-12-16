@@ -1,6 +1,7 @@
 // The DocRoot trash `.notwik-trash/` (D54, T149, T150): MCP and the web version move deleted entries to `<stamp>/<original path>` there.
 // One stamp folder = one deletion (a note together with its assets folder). It is hidden from the tree, the index and the search;
 // the settings list, restore and purge it.
+import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { isoTimestamp } from './meta';
 import { assetsDirFor, basename, childNames, dirname, isDocumentPath, uniqueName } from './paths';
 import type { Storage, StorageEntry } from './storage';
@@ -74,18 +75,31 @@ function guessPath(inside: StorageEntry[]): string {
 
 /** The deletions in the trash, newest first. `entries` is the full DocRoot listing (with the trash). */
 export async function listTrash(storage: Storage, entries: StorageEntry[]): Promise<TrashItem[]> {
-  const stamps = entries.filter((e) => e.kind === 'dir' && dirname(e.path) === TRASH_DIR).map((e) => basename(e.path));
+  const prefix = `${TRASH_DIR}/`;
+  const byStamp = new Map<string, StorageEntry[]>();
+  for (const e of entries) {
+    if (!e.path.startsWith(prefix)) continue;
+    const rest = e.path.slice(prefix.length);
+    const slash = rest.indexOf('/');
+    if (slash < 0) {
+      if (e.kind === 'dir' && !byStamp.has(rest)) byStamp.set(rest, []);
+      continue;
+    }
+    const id = rest.slice(0, slash);
+    let list = byStamp.get(id);
+    if (!list) { list = []; byStamp.set(id, list); }
+    list.push({ ...e, path: rest.slice(slash + 1) });
+  }
+  const stamps = [...byStamp.entries()];
   const items: TrashItem[] = [];
-  for (const id of stamps) {
-    const base = `${TRASH_DIR}/${id}/`;
-    const inside = entries.filter((e) => e.path.startsWith(base)).map((e) => ({ ...e, path: e.path.slice(base.length) }));
+  await forEachLimit(stamps, IO_CONCURRENCY, async ([id, inside]) => {
     const content = inside.filter((e) => e.path !== MANIFEST);
-    if (!content.length) continue;
+    if (!content.length) return;
     let manifest: { path?: unknown; deleted?: unknown; by?: unknown; restored?: unknown } = {};
     if (inside.some((e) => e.path === MANIFEST)) {
-      try { manifest = JSON.parse(await storage.readText(base + MANIFEST)) as typeof manifest; } catch { /* guessed below */ }
+      try { manifest = JSON.parse(await storage.readText(`${prefix}${id}/${MANIFEST}`)) as typeof manifest; } catch { /* guessed below */ }
     }
-    if (manifest.restored) continue;
+    if (manifest.restored) return;
     const path = typeof manifest.path === 'string' && content.some((e) => e.path === manifest.path) ? manifest.path : guessPath(content);
     const files = content.filter((e) => e.kind === 'file');
     items.push({
@@ -96,7 +110,7 @@ export async function listTrash(storage: Storage, entries: StorageEntry[]): Prom
       files: files.length,
       ...(typeof manifest.by === 'string' ? { by: manifest.by } : {}),
     });
-  }
+  });
   return items.sort((a, b) => b.id.localeCompare(a.id));
 }
 

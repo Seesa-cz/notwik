@@ -1,6 +1,7 @@
 // Category settings (T143, T173): YAML in a hidden file inside the category directory. `description` tells people and LLMs what belongs in the category;
 // `semantic_search: false` leaves the category and everything below it out of the semantic index. Other keys are kept as they are.
 import { Document, isMap, parseDocument } from 'yaml';
+import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { joinDocRootPath } from './paths';
 import type { Storage, StorageEntry } from './storage';
 
@@ -66,16 +67,16 @@ export async function writeFolderMeta(storage: Storage, dir: string, change: Par
 export async function semanticExcludedFolders(storage: Storage, entries: StorageEntry[]): Promise<string[]> {
   const files = entries.filter((e) => e.kind === 'file' && (e.path === FOLDER_META_FILE || e.path.endsWith(`/${FOLDER_META_FILE}`)));
   const out: string[] = [];
-  for (const file of files) {
+  await forEachLimit(files, IO_CONCURRENCY, async (file) => {
     const dir = file.path.slice(0, Math.max(0, file.path.length - FOLDER_META_FILE.length - 1));
-    if (!dir) continue;
+    if (!dir) return;
     let text: string;
     try {
       text = await storage.readText(file.path);
     } catch {
-      continue; // Removed meanwhile.
+      return; // Removed meanwhile.
     }
     if (!parseFolderMeta(text).semanticSearch) out.push(dir);
-  }
+  });
   return out.sort();
 }

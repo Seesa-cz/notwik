@@ -1,6 +1,6 @@
 // The "note format" interface (D44): everything that depends on how a note is stored — properties, searchable text, links, a new document.
 // HTML is the first implementation; the index, the MCP server and note creation go through this interface, so another format can be added without touching them.
-import { findAnchors, findImages, resolveHref } from './links';
+import { findLinksAndImages, resolveHref } from './links';
 import { isoTimestamp, newNoteDocument, readProperties, readTags, readTitle, type NoteProperties } from './meta';
 import { splitNote } from './note';
 import { isNotePath, noteStem } from './paths';
@@ -40,6 +40,8 @@ export interface NoteFormat {
   read(path: string, content: string): NoteInfo;
   /** Text chunks for semantic search. */
   chunks(content: string): Chunk[];
+  /** Metadata + chunks for semantic indexing in a single parse (avoids bodyText/link extraction). */
+  readSemantic?(path: string, content: string): { title: string; tags: string[]; chunks: Chunk[] };
   /** The content of a new note file. */
   newDocument(title: string, options?: NewNoteOptions): string;
 }
@@ -51,7 +53,8 @@ export const htmlFormat: NoteFormat = {
   html: (content) => splitNote(content).body,
   read(path, content) {
     const parts = splitNote(content);
-    const links = findAnchors(parts.body).flatMap((a) => {
+    const { anchors, images } = findLinksAndImages(parts.body);
+    const links = anchors.flatMap((a) => {
       const target = resolveHref(path, a.href);
       return target ? [{ href: a.href, target: target.path }] : [];
     });
@@ -61,10 +64,18 @@ export const htmlFormat: NoteFormat = {
       properties: readProperties(parts.prefix),
       text: bodyText(parts.body),
       links,
-      images: findImages(parts.body).flatMap((i) => resolveHref(path, i.href)?.path ?? []),
+      images: images.flatMap((i) => resolveHref(path, i.href)?.path ?? []),
     };
   },
   chunks: (content) => chunkBody(splitNote(content).body),
+  readSemantic(path, content) {
+    const parts = splitNote(content);
+    return {
+      title: readTitle(parts.prefix) || noteStem(path),
+      tags: readTags(parts.prefix),
+      chunks: chunkBody(parts.body),
+    };
+  },
   newDocument(title, { tags = [], lang = 'cs', author = '', now = new Date() } = {}) {
     return newNoteDocument(title, tags, lang, { author, created: isoTimestamp(now) });
   },

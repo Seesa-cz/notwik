@@ -1,4 +1,5 @@
 // Keeps a SemanticIndex in step with the notes: full sync at startup, then single notes as they change (spec T88, "Client behaviour").
+import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { formatFor } from './note-format';
 import type { SemanticIndex, SemanticNote } from './semantic';
 import type { Storage, StorageEntry } from './storage';
@@ -30,12 +31,19 @@ export class SemanticSync {
       chars = 0;
       progress?.(done, stale.length);
     };
-    for (const path of stale) {
-      const note = await this.read(path, stamps.get(path)!);
-      if (!note) continue;
-      batch.push(note);
-      chars += note.chunks.reduce((n, c) => n + c.text.length, 0);
-      if (batch.length >= BATCH_NOTES || chars >= BATCH_CHARS) await send();
+    // Read and parse stale notes in bounded parallel windows so I/O pipelines without holding all files in RAM.
+    for (let offset = 0; offset < stale.length; offset += BATCH_NOTES) {
+      const slice = stale.slice(offset, offset + BATCH_NOTES);
+      const readNotes = new Array<SemanticNote | null>(slice.length).fill(null);
+      await forEachLimit(slice, IO_CONCURRENCY, async (path, idx) => {
+        readNotes[idx] = await this.read(path, stamps.get(path)!);
+      });
+      for (const note of readNotes) {
+        if (!note) continue;
+        batch.push(note);
+        chars += note.chunks.reduce((n, c) => n + c.text.length, 0);
+        if (batch.length >= BATCH_NOTES || chars >= BATCH_CHARS) await send();
+      }
     }
     await send();
     return done;
@@ -60,6 +68,10 @@ export class SemanticSync {
       content = await this.storage.readText(path);
     } catch {
       return null; // Removed meanwhile or not UTF-8: the next sync decides.
+    }
+    if (format.readSemantic) {
+      const { title, tags, chunks } = format.readSemantic(path, content);
+      return { path, stamp, title, tags, chunks };
     }
     const info = format.read(path, content);
     return { path, stamp, title: info.title, tags: info.tags, chunks: format.chunks(content) };

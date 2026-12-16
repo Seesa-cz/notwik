@@ -1,4 +1,5 @@
 // Links between notes (D3, spec T2 §4): find and rewrite <a href> in raw note text, resolve relative paths.
+import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { decodeEntities, escapeAttr, parseAttrs } from './meta';
 import { assetsDirFor, dirname, isNotePath, remapPath } from './paths';
 import type { Storage } from './storage';
@@ -23,17 +24,43 @@ export interface LinkTarget {
 const TOKEN_RE =
   /<!--[\s\S]*?-->|<(style|script|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 
+const ANCHOR_START = /^<a[\s/]/i;
+const IMG_START = /^<img[\s/]/i;
+
+/** Single-pass scan collecting both `<a href>` and `<img src>` references in document order. */
+export function findLinksAndImages(source: string): { anchors: AnchorHref[]; images: AnchorHref[]; all: AnchorHref[] } {
+  const anchors: AnchorHref[] = [];
+  const images: AnchorHref[] = [];
+  const all: AnchorHref[] = [];
+  for (const m of source.matchAll(TOKEN_RE)) {
+    const tag = m[0];
+    const isAnchor = ANCHOR_START.test(tag);
+    if (!isAnchor && !IMG_START.test(tag)) continue;
+    const attrName = isAnchor ? 'href' : 'src';
+    const attr = parseAttrs(tag).find((a) => a.name === attrName);
+    if (!attr) continue;
+    const ref: AnchorHref = {
+      href: decodeEntities(attr.value),
+      start: m.index! + attr.valueStart,
+      end: m.index! + attr.valueEnd,
+      quoted: attr.quote !== '',
+    };
+    (isAnchor ? anchors : images).push(ref);
+    all.push(ref);
+  }
+  return { anchors, images, all };
+}
+
 export function findAnchors(source: string): AnchorHref[] {
-  return findRefs(source, 'a', 'href');
+  return findRefs(source, ANCHOR_START, 'href');
 }
 
 export function findImages(source: string): AnchorHref[] {
-  return findRefs(source, 'img', 'src');
+  return findRefs(source, IMG_START, 'src');
 }
 
-function findRefs(source: string, tag: 'a' | 'img', name: 'href' | 'src'): AnchorHref[] {
+function findRefs(source: string, start: RegExp, name: 'href' | 'src'): AnchorHref[] {
   const out: AnchorHref[] = [];
-  const start = new RegExp(`^<${tag}[\\s/]`, 'i');
   for (const m of source.matchAll(TOKEN_RE)) {
     if (!start.test(m[0])) continue;
     const attr = parseAttrs(m[0]).find((a) => a.name === name);
@@ -98,7 +125,7 @@ const remapAll = (path: string, moves: Moves): string => moves.reduce((p, [from,
 export function rewriteLinks(content: string, oldPath: string, newPath: string, moves: Moves): string {
   let out = '';
   let done = 0;
-  for (const a of [...findAnchors(content), ...findImages(content)].sort((x, y) => x.start - y.start)) {
+  for (const a of findLinksAndImages(content).all) {
     const target = resolveHref(oldPath, a.href);
     if (!target) continue;
     const wanted = remapAll(target.path, moves);
@@ -113,31 +140,32 @@ export function rewriteLinks(content: string, oldPath: string, newPath: string, 
 
 /** Call after `from` was renamed to `to`: updates every affected note. Returns the paths written. */
 export async function updateLinksAfterMove(storage: Storage, from: string, to: string): Promise<string[]> {
-  const written: string[] = [];
-  const failed: string[] = [];
   const entries = await storage.list();
   const moves: Moves = [[from, to]];
-  const has = (path: string) => entries.some((e) => e.path === path);
+  const entryPaths = new Set(entries.map((e) => e.path));
   // The assets folder of a renamed note moves with it (see doc-root-ops).
-  if (isNotePath(from) && !has(assetsDirFor(from)) && has(assetsDirFor(to))) moves.push([assetsDirFor(from), assetsDirFor(to)]);
+  if (isNotePath(from) && !entryPaths.has(assetsDirFor(from)) && entryPaths.has(assetsDirFor(to))) moves.push([assetsDirFor(from), assetsDirFor(to)]);
   const back: Moves = moves.map(([a, b]) => [b, a]);
-  for (const entry of entries) {
-    if (entry.kind !== 'file' || !isNotePath(entry.path)) continue;
+  const noteEntries = entries.filter((e) => e.kind === 'file' && isNotePath(e.path));
+  const writtenFlags = new Array<boolean>(noteEntries.length).fill(false);
+  const failedFlags = new Array<boolean>(noteEntries.length).fill(false);
+  await forEachLimit(noteEntries, IO_CONCURRENCY, async (entry, idx) => {
     try {
       const oldPath = remapAll(entry.path, back);
       const content = await storage.readText(entry.path);
       const next = rewriteLinks(content, oldPath, entry.path, moves);
       if (next !== content) {
         await storage.writeText(entry.path, next);
-        written.push(entry.path);
+        writtenFlags[idx] = true;
       }
     } catch {
       // One unreadable note must not leave the others with stale links.
-      failed.push(entry.path);
+      failedFlags[idx] = true;
     }
-  }
+  });
+  const failed = noteEntries.filter((_, i) => failedFlags[i]).map((e) => e.path);
   if (failed.length) throw new LinkUpdateError(failed);
-  return written;
+  return noteEntries.filter((_, i) => writtenFlags[i]).map((e) => e.path);
 }
 
 export class LinkUpdateError extends Error {

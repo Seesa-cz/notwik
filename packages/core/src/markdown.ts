@@ -3,7 +3,7 @@
 import { Marked } from 'marked';
 import { isMap, parseDocument } from 'yaml';
 import { chunkBody } from './chunks';
-import { findAnchors, findImages, resolveHref } from './links';
+import { findLinksAndImages, resolveHref } from './links';
 import { parseTags, type NoteProperties } from './meta';
 import type { NoteFormat } from './note-format';
 import { isMarkdownPath, noteStem } from './paths';
@@ -58,19 +58,24 @@ export const markdownFormat: NoteFormat = {
   read(path, content) {
     const { title, tags, properties, body } = markdownMeta(path, content);
     const html = marked.parse(body) as string;
+    const { anchors, images } = findLinksAndImages(html);
     return {
       title,
       tags,
       properties,
       text: bodyText(html),
-      links: findAnchors(html).flatMap((a) => {
+      links: anchors.flatMap((a) => {
         const target = resolveHref(path, a.href);
         return target ? [{ href: a.href, target: target.path }] : [];
       }),
-      images: findImages(html).flatMap((i) => resolveHref(path, i.href)?.path ?? []),
+      images: images.flatMap((i) => resolveHref(path, i.href)?.path ?? []),
     };
   },
   chunks: (content) => chunkBody(markdownHtml(content)),
+  readSemantic(path, content) {
+    const { title, tags, body } = markdownMeta(path, content);
+    return { title, tags, chunks: chunkBody(marked.parse(body) as string) };
+  },
   newDocument() {
     throw new Error('Markdown notes are read only');
   },

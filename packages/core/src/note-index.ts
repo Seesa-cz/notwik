@@ -1,4 +1,5 @@
 // In-memory index of all notes: links, backlinks, assets, search data; can be saved to and restored from a cache.
+import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { formatFor } from './note-format';
 import { assetsDirFor, isDocumentPath } from './paths';
 import { fold, search, type IndexedNote, type SearchDocument, type SearchHit, type TagMode } from './search';
@@ -20,6 +21,14 @@ interface Indexed extends SearchDocument {
 export class NoteIndex {
   private index = new Map<string, Indexed>();
   private files = new Set<string>();
+  /** Reverse link index (target -> linking notes) and set of all referenced paths; built lazily and invalidated on updates. */
+  private backlinksCache: Map<string, IndexedNote[]> | null = null;
+  private usedRefsCache: Set<string> | null = null;
+
+  private invalidateDerived(): void {
+    this.backlinksCache = null;
+    this.usedRefsCache = null;
+  }
 
   /**
    * Re-reads only notes whose size or time changed. Returns true when the indexed content changed.
@@ -38,17 +47,19 @@ export class NoteIndex {
       else toRead.push({ path: e.path, stamp });
     }
     progress?.(0, toRead.length);
-    for (const [i, { path, stamp }] of toRead.entries()) {
+    let done = 0;
+    await forEachLimit(toRead, IO_CONCURRENCY, async ({ path, stamp }) => {
       try {
         next.set(path, this.parse(path, stamp, await storage.readText(path)));
         changed = true;
       } catch {
         // Unreadable (e.g. not UTF-8) or removed meanwhile: leave it out and retry next time.
       }
-      progress?.(i + 1, toRead.length);
-    }
+      progress?.(++done, toRead.length);
+    });
     changed ||= [...this.index.keys()].some((path) => !next.has(path));
     this.index = next;
+    if (changed) this.invalidateDerived();
     return changed;
   }
 
@@ -63,7 +74,10 @@ export class NoteIndex {
       if (data.version !== CACHE_VERSION) return;
       const valid = data.notes.every((n) => typeof n.path === 'string' && typeof n.text === 'string' && Array.isArray(n.links)
         && Array.isArray(n.images) && Array.isArray(n.tags) && typeof n.status === 'string');
-      if (valid) this.index = new Map(data.notes.map((n) => [n.path, n]));
+      if (valid) {
+        this.index = new Map(data.notes.map((n) => [n.path, n]));
+        this.invalidateDerived();
+      }
     } catch {
       // A damaged cache is rebuilt from the notes.
     }
@@ -119,10 +133,22 @@ export class NoteIndex {
 
   /** Notes linking to `path`, sorted by path. */
   backlinks(path: string): IndexedNote[] {
-    return [...this.index.values()]
-      .filter((n) => n.path !== path && n.links.some((l) => l.target === path))
-      .map((n) => ({ path: n.path, title: n.title }))
-      .sort((a, b) => PATH_COLLATOR.compare(a.path, b.path));
+    if (!this.backlinksCache) {
+      const map = new Map<string, IndexedNote[]>();
+      for (const note of this.index.values()) {
+        const seen = new Set<string>();
+        for (const link of note.links) {
+          if (link.target === note.path || seen.has(link.target)) continue;
+          seen.add(link.target);
+          let list = map.get(link.target);
+          if (!list) { list = []; map.set(link.target, list); }
+          list.push({ path: note.path, title: note.title });
+        }
+      }
+      for (const list of map.values()) list.sort((a, b) => PATH_COLLATOR.compare(a.path, b.path));
+      this.backlinksCache = map;
+    }
+    return this.backlinksCache.get(path) ?? [];
   }
 
   /** Hrefs in `path` pointing to files that do not exist. */
@@ -134,8 +160,19 @@ export class NoteIndex {
   /** Files in the note's assets folder that no note references. */
   orphans(path: string): string[] {
     const dir = `${assetsDirFor(path)}/`;
-    const used = new Set([...this.index.values()].flatMap((n) => [...n.images, ...n.links.map((l) => l.target)]));
-    return [...this.files].filter((f) => f.startsWith(dir) && !used.has(f)).sort();
+    if (!this.usedRefsCache) {
+      const used = new Set<string>();
+      for (const note of this.index.values()) {
+        for (const img of note.images) used.add(img);
+        for (const link of note.links) used.add(link.target);
+      }
+      this.usedRefsCache = used;
+    }
+    const out: string[] = [];
+    for (const f of this.files) {
+      if (f.startsWith(dir) && !this.usedRefsCache.has(f)) out.push(f);
+    }
+    return out.sort();
   }
 
   private parse(path: string, stamp: string, content: string): Indexed {
