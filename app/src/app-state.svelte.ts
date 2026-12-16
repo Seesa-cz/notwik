@@ -35,8 +35,8 @@ export class AppState {
   private unlockScroll: (() => void) | null = null;
   /** The two notes the scroll lock was set for. */
   private lockedPair = '';
-  /** Editors stay in the order of creation: reordering tabs must not move (and so reload) their frames. */
-  mounted = $derived([...this.tabs].sort((a, b) => a.id - b.id));
+  /** Mounted editors stay in the order of creation: reordering tabs must not move (and so reload) their frames. */
+  mounted = $derived(this.tabs.filter((t) => t.mounted).sort((a, b) => a.id - b.id));
   tabViews = $state.raw<TabView[]>([]);
   openPath = $state<string | null>(null);
   dirty = $state(false);
@@ -94,7 +94,7 @@ export class AppState {
   tabById = (id: number | null) => this.tabs.find((tab) => tab.id === id) ?? null;
   leftTab = () => this.tabById(this.activeId);
   currentTab = () => this.tabById(this.currentId);
-  private pair = () => `${this.activeId}:${this.leftTab()?.session.path}|${this.sideId}:${this.tabById(this.sideId)?.session.path}`;
+  private pair = () => `${this.activeId}:${this.leftTab()?.path}|${this.sideId}:${this.tabById(this.sideId)?.path}`;
 
   /** Shows an error in the message banner. */
   report = (e: unknown) => { this.message = errorText(e); };
@@ -106,13 +106,13 @@ export class AppState {
   sync = (dirtyTabs?: Iterable<Tab>) => {
     if (this.locked && this.pair() !== this.lockedPair) this.unlock();
     const toCheck = dirtyTabs === undefined ? this.tabs : dirtyTabs;
-    for (const tab of toCheck) tab.dirty = tab.session.dirty;
+    for (const tab of toCheck) tab.dirty = tab.mounted ? tab.session.dirty : false;
     const current = this.currentTab();
     const session = current?.session;
     this.tabViews = this.tabs.map((tab) => ({
-      id: tab.id, path: tab.session.path ?? '', title: noteStem(tab.session.path ?? ''), dirty: tab.dirty, conflict: tab.session.conflict,
+      id: tab.id, path: tab.path ?? '', title: noteStem(tab.path ?? ''), dirty: tab.dirty, conflict: tab.session.conflict,
     }));
-    this.openPath = session?.path ?? null;
+    this.openPath = current?.path ?? null;
     this.dirty = current?.dirty ?? false;
     this.conflict = session?.conflict ?? null;
     this.blocked = current?.noteEditor.blocked ?? false;

@@ -15,7 +15,7 @@
     menu(node: TreeNode, x: number, y: number): void;
   }
 
-  let { nodes, depth = 0, lines = [], selected, openPath, expanded, dropTarget, excluded, actions }: {
+  let { nodes, depth = 0, lines = [], selected, openPath, expanded, dropTarget, excluded, parentExcluded = false, actions }: {
     nodes: TreeNode[];
     depth?: number;
     /** Guide columns of the ancestors below the top level (T148): true = that ancestor has a sibling below, so its line goes on. */
@@ -27,6 +27,7 @@
     dropTarget: string | null;
     /** Folders left out of the semantic search (T141): they and everything in them are shown in the theme's `tree-excluded` color. */
     excluded: readonly string[];
+    parentExcluded?: boolean;
     actions: TreeActions;
   } = $props();
 
@@ -40,13 +41,14 @@
   {#each nodes as node, i (node.path)}
     {@const last = i === nodes.length - 1}
     {@const target = node.kind === 'dir' ? node.path : dirname(node.path)}
+    {@const nodeExcluded = parentExcluded || (excluded.length > 0 && containingFolder(node.path, excluded) !== null)}
     <li role="treeitem" aria-selected={selected === node.path} aria-expanded={node.kind === 'dir' ? expanded.has(node.path) : undefined}>
       <button
         type="button"
         class:selected={selected === node.path}
         class:open={openPath === node.path}
         class:over={node.kind === 'dir' && dropTarget === node.path}
-        class:excluded={containingFolder(node.path, excluded) !== null}
+        class:excluded={nodeExcluded}
         style:padding-left="{8 + depth * INDENT}px"
         data-path={node.path}
         draggable={!node.readOnly}
@@ -68,7 +70,7 @@
         <span class="icon">{node.kind === 'dir' ? (expanded.has(node.path) ? '▾' : '▸') : ''}</span>{label(node)}{#if node.readOnly}<span class="badge" title={t.markdownBadge} aria-hidden="true">MD</span>{/if}
       </button>
       {#if node.kind === 'dir' && expanded.has(node.path)}
-        <Tree nodes={node.children} depth={depth + 1} lines={depth === 0 ? [] : [...lines, !last]} {selected} {openPath} {expanded} {dropTarget} {excluded} {actions} />
+        <Tree nodes={node.children} depth={depth + 1} lines={depth === 0 ? [] : [...lines, !last]} {selected} {openPath} {expanded} {dropTarget} {excluded} parentExcluded={nodeExcluded} {actions} />
       {/if}
     </li>
   {/each}

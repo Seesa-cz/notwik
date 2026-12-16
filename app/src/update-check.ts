@@ -22,7 +22,9 @@ export function isNewer(candidate: string, current: string): boolean {
 /** The latest release when it is newer than `current`; null when it is not, when there is none, or when GitHub cannot be reached. */
 export async function newerRelease(current: string, fetchImpl: typeof fetch = fetch): Promise<Release | null> {
   try {
-    const r = await fetchImpl(RELEASES_API, { headers: { accept: 'application/vnd.github+json' } });
+    const init: RequestInit = { headers: { accept: 'application/vnd.github+json' } };
+    if (fetchImpl === fetch && typeof AbortSignal?.timeout === 'function') init.signal = AbortSignal.timeout(5000);
+    const r = await fetchImpl(RELEASES_API, init);
     if (!r.ok) return null;
     const body = (await r.json()) as { tag_name?: unknown; html_url?: unknown };
     const tag = typeof body.tag_name === 'string' ? body.tag_name : '';

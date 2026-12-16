@@ -15,8 +15,8 @@ export function lockScroll(left: Window, right: Window): () => void {
   };
   const onLeft = follow(left, right, offset);
   const onRight = follow(right, left, -offset);
-  left.addEventListener('scroll', onLeft);
-  right.addEventListener('scroll', onRight);
+  left.addEventListener('scroll', onLeft, { passive: true });
+  right.addEventListener('scroll', onRight, { passive: true });
   return () => {
     left.removeEventListener('scroll', onLeft);
     right.removeEventListener('scroll', onRight);

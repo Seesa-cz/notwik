@@ -37,12 +37,15 @@
     failed = bad;
   }
 
+  const intFormat = $derived(new Intl.NumberFormat(dateLocale(), { maximumFractionDigits: 0 }));
+  const decFormat = $derived(new Intl.NumberFormat(dateLocale(), { maximumFractionDigits: 1 }));
+
   function size(bytes: number): string {
     const units = ['B', 'kB', 'MB', 'GB'];
     let n = bytes;
     let u = 0;
     while (n >= 1024 && u < units.length - 1) { n /= 1024; u++; }
-    return `${new Intl.NumberFormat(dateLocale(), { maximumFractionDigits: u ? 1 : 0 }).format(n)} ${units[u]}`;
+    return `${(u ? decFormat : intFormat).format(n)} ${units[u]}`;
   }
 
   const when = (iso: string) => (iso ? new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '');

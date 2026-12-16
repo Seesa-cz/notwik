@@ -66,7 +66,14 @@ export class DocRoot {
     clearTimeout(this.changeTimer);
     this.changeTimer = setTimeout(() => void this.queue.run(async () => {
       await this.refresh();
-      for (const tab of this.app.tabs) await tab.session.checkExternal();
+      const present = new Set(this.app.entries.map((e) => e.path));
+      for (const tab of this.app.tabs) {
+        if (tab.lazyPath !== null) {
+          if (!present.has(tab.lazyPath)) tab.lazyPath = null;
+        } else {
+          await tab.session.checkExternal();
+        }
+      }
     }), 200);
   };
 

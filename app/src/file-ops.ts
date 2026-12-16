@@ -89,6 +89,10 @@ export class FileOps {
       linkError = e;
     }
     for (const tab of app.tabs) {
+      if (tab.lazyPath !== null) {
+        tab.remapLazy(node.path, to);
+        continue;
+      }
       await tab.session.renamed(node.path, to);
       // An open note may link to the moved one.
       await tab.session.checkExternal();
@@ -136,12 +140,12 @@ export class FileOps {
     if (!node || node.readOnly) return;
     const inside = app.entries.filter((e) => e.kind === 'file' && e.path.startsWith(`${node.path}/`)).length;
     const hasAssets = node.kind === 'note' && app.entries.some((e) => e.path === assetsDirFor(node.path));
-    const lost = !app.autosave.enabled && app.tabs.some((tab) => tab.session.dirty && remapPath(tab.session.path!, node.path, '') !== tab.session.path);
+    const lost = !app.autosave.enabled && app.tabs.some((tab) => tab.mounted && tab.session.dirty && remapPath(tab.path!, node.path, '') !== tab.path);
     const text = (node.kind === 'dir' ? t.confirmDeleteFolder(node.name, inside) : t.confirmDeleteNote(node.name, hasAssets))
       + (lost ? ` ${t.unsavedWillBeLost}` : '');
     if ((await this.dialogs.ask({ message: text, confirmLabel: t.delete })) === null) return;
     await this.queue.run(async () => {
-      const affected = app.tabs.filter((tab) => remapPath(tab.session.path!, node.path, '') !== tab.session.path);
+      const affected = app.tabs.filter((tab) => tab.path && remapPath(tab.path, node.path, '') !== tab.path);
       // Saving first puts the latest content into the trash; without autosave the last saved one goes there.
       if (app.autosave.enabled && !(await this.saving.saveTabs(affected))) return;
       await removeEntry(app.storage!, node.path, node.kind);

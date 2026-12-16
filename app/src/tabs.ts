@@ -30,13 +30,34 @@ export class Tabs {
   storeTabs = () => {
     const app = this.app;
     if (!app.storage || this.keepStoredTabs) return;
-    const paths = app.tabs.flatMap((tab) => tab.session.path ?? []);
-    const state = { docRoot: app.storage.root, tabs: paths, active: app.leftTab()?.session.path ?? null, side: app.tabById(app.sideId)?.session.path ?? null };
+    const paths = app.tabs.flatMap((tab) => tab.path ?? []);
+    const state = { docRoot: app.storage.root, tabs: paths, active: app.leftTab()?.path ?? null, side: app.tabById(app.sideId)?.path ?? null };
     const next = JSON.stringify(state);
     if (next === this.storedTabs) return;
     this.storedTabs = next;
     void invoke('settings_set_tabs', state).catch(app.report);
   };
+
+  /** Mounts HugeRTE and loads the note for a lazy restored tab on its first activation. */
+  private materialize(tab: Tab): Promise<void> {
+    if (tab.mounted && tab.lazyPath === null) return Promise.resolve();
+    if (tab.materializing) return tab.materializing;
+    tab.materializing = (async () => {
+      if (!tab.mounted) {
+        tab.mounted = true;
+        this.app.tabs = [...this.app.tabs];
+      }
+      await tab.ready;
+      const pending = tab.lazyPath;
+      if (pending !== null && this.app.tabs.includes(tab)) {
+        tab.lazyPath = null;
+        await tab.session.open(pending);
+      }
+    })().finally(() => {
+      tab.materializing = null;
+    });
+    return tab.materializing;
+  }
 
   /** Shows the tab where it belongs: the right one on the right, any other on the left. */
   activate = async (tab: Tab, focus = false) => {
@@ -47,9 +68,21 @@ export class Tabs {
       app.activeId = tab.id;
       app.focusRight = false;
     }
-    if (tab.session.path) app.selectNote(tab.session.path);
+    if (tab.path) app.selectNote(tab.path);
     app.sync([]);
     this.storeTabs();
+    if (!tab.mounted || tab.lazyPath !== null) {
+      try {
+        await this.materialize(tab);
+      } catch (e) {
+        app.report(e);
+        this.dropTab(tab);
+        app.sync([]);
+        this.storeTabs();
+        return;
+      }
+      app.sync([tab]);
+    }
     if (!focus) return;
     // A hidden editor cannot take the focus.
     await tick();
@@ -62,7 +95,7 @@ export class Tabs {
     const right = tab.id === app.sideId;
     if (right === app.focusRight || (!right && tab.id !== app.activeId)) return;
     app.focusRight = right;
-    if (tab.session.path) app.selectNote(tab.session.path);
+    if (tab.path) app.selectNote(tab.path);
     app.sync([]);
   };
 
@@ -80,6 +113,10 @@ export class Tabs {
     if (left === null) return;
     app.sideId = tab.id;
     app.activeId = left;
+    const leftTab = app.tabById(left);
+    if (leftTab && (!leftTab.mounted || leftTab.lazyPath !== null)) {
+      await this.materialize(leftTab).catch(app.report);
+    }
     await this.activate(tab, true);
   };
 
@@ -116,15 +153,15 @@ export class Tabs {
 
   /** A session closes itself when its clean note disappears. */
   dropClosed = () => {
-    for (const tab of this.app.tabs) {
-      if (!tab.session.path) this.dropTab(tab);
+    for (const tab of [...this.app.tabs]) {
+      if (!tab.path) this.dropTab(tab);
     }
   };
 
   /** Opens a note: an already open one is only activated; otherwise in the active or in a new tab. */
   openNote = async (path: string, newTab = false) => {
     const app = this.app;
-    const open = app.tabs.find((tab) => tab.session.path === path);
+    const open = app.tabs.find((tab) => tab.path === path);
     if (open) {
       await this.activate(open);
       return;
@@ -132,6 +169,7 @@ export class Tabs {
     const current = app.leftTab();
     if (current && !newTab) {
       if (!(await this.guard.releaseCurrent())) return;
+      await this.materialize(current);
       if (!(await current.session.open(path))) {
         app.message = t.resolveFirst;
         return;
@@ -189,22 +227,23 @@ export class Tabs {
     void this.activate(tabs[(at + step + tabs.length) % tabs.length], true);
   };
 
-  /** Opens the tabs remembered for the current DocRoot whose notes still exist. */
+  /** Restores remembered tabs lazily: only the visible active (and optional split) tab mounts HugeRTE at startup. */
   restoreTabs = async () => {
     const app = this.app;
     const stored = await invoke<{ tabs: string[]; active: string | null; side: string | null }>('settings_tabs', { docRoot: app.storage!.root });
     const present = new Set(app.entries.map((e) => e.path));
-    for (const path of stored.tabs.filter((p) => present.has(p))) {
-      try {
-        await this.openNote(path, true);
-      } catch (e) {
-        app.report(e);
-      }
+    const seen = new Set<string>();
+    const restored: Tab[] = [];
+    for (const path of stored.tabs) {
+      if (!present.has(path) || seen.has(path)) continue;
+      seen.add(path);
+      restored.push(new Tab(++this.lastTabId, app.storage!, this.docRootUrl, () => app.sync([]), { mounted: false, lazyPath: path }));
     }
-    const active = app.tabs.find((tab) => tab.session.path === stored.active) ?? app.tabs[0];
-    if (!active) return;
+    if (!restored.length) return;
+    app.tabs = restored;
+    const active = restored.find((tab) => tab.path === stored.active) ?? restored[0];
     await this.activate(active);
-    const side = app.tabs.find((tab) => tab !== active && tab.session.path === stored.side);
+    const side = restored.find((tab) => tab !== active && tab.path === stored.side);
     if (side) {
       await this.openRight(side);
       await this.activate(active, true);

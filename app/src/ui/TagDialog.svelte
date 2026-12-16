@@ -16,21 +16,23 @@
     cancel: () => void;
   } = $props();
 
+  const CS_COLLATOR = new Intl.Collator('cs');
   let query = $state('');
   // The dialog is recreated on every opening, so the initial value is enough. Tags are kept folded.
   // svelte-ignore state_referenced_locally
   let checked = $state.raw(new Set(selected.map((tag) => fold(tag))));
   // svelte-ignore state_referenced_locally
   let currentMode = $state<TagMode>(mode);
-  let chosen = $derived(tags.filter(({ tag }) => checked.has(fold(tag))).map(({ tag }) => tag));
-  const byName = (a: { tag: string }, b: { tag: string }) => a.tag.localeCompare(b.tag, 'cs');
-  let shown = $derived(tags
-    .filter(({ tag }) => fold(tag).includes(fold(query.trim())))
-    .sort((a, b) => (sort === 'count' ? b.count - a.count : 0) || byName(a, b)));
+  let foldedTags = $derived(tags.map((item) => ({ ...item, folded: fold(item.tag) })));
+  let chosen = $derived(foldedTags.filter(({ folded }) => checked.has(folded)).map(({ tag }) => tag));
+  let foldedQuery = $derived(fold(query.trim()));
+  let shown = $derived(foldedTags
+    .filter(({ folded }) => !foldedQuery || folded.includes(foldedQuery))
+    .sort((a, b) => (sort === 'count' ? b.count - a.count : 0) || CS_COLLATOR.compare(a.tag, b.tag)));
 
-  function toggle(tag: string) {
+  function toggle(folded: string) {
     const next = new Set(checked);
-    if (!next.delete(fold(tag))) next.add(fold(tag));
+    if (!next.delete(folded)) next.add(folded);
     checked = next;
   }
 
@@ -63,9 +65,9 @@
   </div>
   <div class="list">
     <div class="columns">
-      {#each shown as { tag, count } (tag)}
+      {#each shown as { tag, count, folded } (tag)}
         <label title={tag}>
-          <input type="checkbox" checked={checked.has(fold(tag))} onchange={() => toggle(tag)} />
+          <input type="checkbox" checked={checked.has(folded)} onchange={() => toggle(folded)} />
           <span>{tag}</span> <small>({count})</small>
         </label>
       {:else}
