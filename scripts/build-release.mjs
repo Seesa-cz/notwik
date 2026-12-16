@@ -1,7 +1,7 @@
 // Release build (D62, T131): Linux → .deb, Windows → per-user NSIS installer and a portable zip, all in release/.
 // The MCP single executable and the semantic install script are put next to the app; the packaging config is added
 // only here (a generated --config for tauri build), so a plain cargo build never needs the built executable.
-// Usage: npm run release   Version: the newest git tag vX.Y.Z (a warning when HEAD is not that tag), else tauri.conf.json.
+// Usage: npm run release   Version: app/package.json (T172, npm run bump); an error when HEAD carries another vX.Y.Z tag.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -24,14 +24,11 @@ const read = (cmd, args) => {
 };
 
 function version() {
-  const tag = read('git', ['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*']);
-  if (!tag) {
-    const fallback = JSON.parse(readFileSync(join(tauriDir, 'tauri.conf.json'), 'utf8')).version;
-    console.warn(`warning: no vX.Y.Z tag, using ${fallback} from tauri.conf.json`);
-    return fallback;
-  }
-  if (read('git', ['describe', '--tags', '--exact-match', 'HEAD']) !== tag) console.warn(`warning: HEAD is not ${tag}; the build is labelled ${tag} anyway`);
-  return tag.replace(/^v/, '');
+  const ver = JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).version;
+  const tags = read('git', ['tag', '--points-at', 'HEAD', '--list', 'v[0-9]*']).split(/\s+/).filter(Boolean);
+  if (tags.length && !tags.includes(`v${ver}`)) throw new Error(`HEAD is tagged ${tags.join(', ')} but app/package.json has ${ver}`);
+  if (!tags.length) console.warn(`warning: HEAD has no tag v${ver}; the build is labelled ${ver} anyway`);
+  return ver;
 }
 
 const ver = version();

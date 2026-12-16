@@ -10,12 +10,13 @@
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspaces --if-present",
+    "test": "node scripts/bump-version.mjs --check && npm run test --workspaces --if-present",
     "build": "npm run build -w @notwik/app",
     "tauri": "npm run tauri -w @notwik/app --",
     "test:e2e": "npm run test:e2e -w @notwik/app --",
     "import:obsidian": "node scripts/obsidian-to-notwik.mjs",
-    "release": "node scripts/build-release.mjs"
+    "release": "node scripts/build-release.mjs",
+    "bump": "node scripts/bump-version.mjs"
   },
   "engines": {
     "node": ">=26"
