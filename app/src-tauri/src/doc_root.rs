@@ -108,10 +108,17 @@ pub fn read_text(root: &Path, rel: &str) -> Result<String, String> {
   fs::read_to_string(resolve(root, rel)?).map_err(|e| format!("{rel}: {e}"))
 }
 
-/// Writes through a temporary file next to the target and renames it, so a crash never leaves a half-written file.
-pub fn write_atomic(target: &Path, data: &[u8]) -> io::Result<()> {
+fn unique_tmp_path(target: &Path) -> PathBuf {
+  let mut bytes = [0u8; 4];
+  let _ = getrandom::fill(&mut bytes);
   let mut tmp = target.as_os_str().to_owned();
-  tmp.push(TMP_SUFFIX);
+  tmp.push(format!(".{:02x}{:02x}{:02x}{:02x}{TMP_SUFFIX}", bytes[0], bytes[1], bytes[2], bytes[3]));
+  PathBuf::from(tmp)
+}
+
+/// Writes through a uniquely named temporary file next to the target and renames it, so a crash or concurrent write never corrupts the file.
+pub fn write_atomic(target: &Path, data: &[u8]) -> io::Result<()> {
+  let tmp = unique_tmp_path(target);
   fs::write(&tmp, data)?;
   fs::rename(&tmp, target).inspect_err(|_| {
     let _ = fs::remove_file(&tmp);
@@ -141,10 +148,21 @@ pub fn write_new(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
   write_atomic(&target, data).map_err(|e| format!("{rel}: {e}"))
 }
 
-/// Copies a file; an existing target is never overwritten.
+/// Copies a file atomically via fs::copy without buffering it into RAM; an existing target is never overwritten.
 pub fn copy_file(root: &Path, from: &str, to: &str) -> Result<(), String> {
   let source = resolve(root, from)?;
-  write_new(root, to, &fs::read(source).map_err(|e| format!("{from}: {e}"))?)
+  let target = resolve(root, to)?;
+  if target == root || target.exists() {
+    return Err(format!("{to}: already exists"));
+  }
+  if let Some(parent) = target.parent() {
+    fs::create_dir_all(parent).map_err(err)?;
+  }
+  let tmp = unique_tmp_path(&target);
+  fs::copy(&source, &tmp).map_err(|e| format!("{from}: {e}"))?;
+  fs::rename(&tmp, &target).inspect_err(|_| {
+    let _ = fs::remove_file(&tmp);
+  }).map_err(|e| format!("{to}: {e}"))
 }
 
 /// MIME type of an image extension the app accepts (any case), or None.
@@ -248,39 +266,50 @@ pub fn doc_root_open(state: State<DocRootState>, root: String, create: bool) -> 
   Ok(canon.to_string_lossy().into_owned())
 }
 
-#[tauri::command]
-pub fn doc_root_list(state: State<DocRootState>) -> Result<Vec<Entry>, String> {
-  list_all(&current_root(&state)?)
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+  tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
 }
 
 #[tauri::command]
-pub fn doc_root_read(state: State<DocRootState>, path: String) -> Result<String, String> {
-  read_text(&current_root(&state)?, &path)
+pub async fn doc_root_list(state: State<'_, DocRootState>) -> Result<Vec<Entry>, String> {
+  let root = current_root(&state)?;
+  blocking(move || list_all(&root)).await
 }
 
 #[tauri::command]
-pub fn doc_root_write(state: State<DocRootState>, path: String, content: String) -> Result<(), String> {
-  write_text(&current_root(&state)?, &path, &content)
+pub async fn doc_root_read(state: State<'_, DocRootState>, path: String) -> Result<String, String> {
+  let root = current_root(&state)?;
+  blocking(move || read_text(&root, &path)).await
 }
 
 #[tauri::command]
-pub fn doc_root_mkdir(state: State<DocRootState>, path: String) -> Result<(), String> {
-  mkdir(&current_root(&state)?, &path)
+pub async fn doc_root_write(state: State<'_, DocRootState>, path: String, content: String) -> Result<(), String> {
+  let root = current_root(&state)?;
+  blocking(move || write_text(&root, &path, &content)).await
 }
 
 #[tauri::command]
-pub fn doc_root_copy(state: State<DocRootState>, from: String, to: String) -> Result<(), String> {
-  copy_file(&current_root(&state)?, &from, &to)
+pub async fn doc_root_mkdir(state: State<'_, DocRootState>, path: String) -> Result<(), String> {
+  let root = current_root(&state)?;
+  blocking(move || mkdir(&root, &path)).await
 }
 
 #[tauri::command]
-pub fn doc_root_rename(state: State<DocRootState>, from: String, to: String) -> Result<(), String> {
-  rename(&current_root(&state)?, &from, &to)
+pub async fn doc_root_copy(state: State<'_, DocRootState>, from: String, to: String) -> Result<(), String> {
+  let root = current_root(&state)?;
+  blocking(move || copy_file(&root, &from, &to)).await
 }
 
 #[tauri::command]
-pub fn doc_root_remove(state: State<DocRootState>, path: String) -> Result<(), String> {
-  remove(&current_root(&state)?, &path)
+pub async fn doc_root_rename(state: State<'_, DocRootState>, from: String, to: String) -> Result<(), String> {
+  let root = current_root(&state)?;
+  blocking(move || rename(&root, &from, &to)).await
+}
+
+#[tauri::command]
+pub async fn doc_root_remove(state: State<'_, DocRootState>, path: String) -> Result<(), String> {
+  let root = current_root(&state)?;
+  blocking(move || remove(&root, &path)).await
 }
 
 /// Starts watching the open DocRoot; changes are emitted as "doc-root-change" events.

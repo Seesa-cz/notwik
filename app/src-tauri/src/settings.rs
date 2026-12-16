@@ -1,9 +1,13 @@
 // App settings kept in the OS app config folder: last opened DocRoot, default note author, open tabs, autosave, navigation panel, tag order,
 // theme and the update check at startup.
-use std::{collections::BTreeMap, fs, path::PathBuf};
-use tauri::AppHandle;
+use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
+use tauri::{AppHandle, Manager};
 
-#[derive(serde::Serialize, serde::Deserialize, Default)]
+/// In-memory cache + lock for settings.json so startup does not re-read the file 11 times and concurrent updates cannot race.
+#[derive(Default)]
+pub struct SettingsState(Mutex<Option<Settings>>);
+
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
 struct Settings {
   // The alias reads settings written before the rename.
   #[serde(alias = "vault")]
@@ -140,22 +144,40 @@ fn file(_app: &AppHandle) -> Result<PathBuf, String> {
   Ok(crate::paths::paths()?.config.join("settings.json"))
 }
 
-fn load(app: &AppHandle) -> Result<Settings, String> {
+fn read_from_disk(app: &AppHandle) -> Result<Settings, String> {
   // A missing or damaged file just means nothing is remembered.
   let text = fs::read_to_string(file(app)?).unwrap_or_default();
   Ok(serde_json::from_str(&text).unwrap_or_default())
 }
 
-/// Changes one setting and keeps the others.
+fn load(app: &AppHandle) -> Result<Settings, String> {
+  let state = app.state::<SettingsState>();
+  let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+  if let Some(cached) = guard.as_ref() {
+    return Ok(cached.clone());
+  }
+  let loaded = read_from_disk(app)?;
+  *guard = Some(loaded.clone());
+  Ok(loaded)
+}
+
+/// Changes one setting and keeps the others, serialized via SettingsState.
 fn update(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
-  let mut settings = load(app)?;
+  let state = app.state::<SettingsState>();
+  let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+  let mut settings = match guard.as_ref() {
+    Some(cached) => cached.clone(),
+    None => read_from_disk(app)?,
+  };
   change(&mut settings);
   let target = file(app)?;
   if let Some(dir) = target.parent() {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
   }
   let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-  crate::doc_root::write_atomic(&target, text.as_bytes()).map_err(|e| format!("{}: {e}", target.display()))
+  crate::doc_root::write_atomic(&target, text.as_bytes()).map_err(|e| format!("{}: {e}", target.display()))?;
+  *guard = Some(settings);
+  Ok(())
 }
 
 #[tauri::command]

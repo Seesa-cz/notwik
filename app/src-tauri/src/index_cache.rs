@@ -13,19 +13,21 @@ fn file(_app: &AppHandle, doc_root: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn index_load(app: AppHandle, doc_root: String) -> Result<Option<String>, String> {
+pub async fn index_load(app: AppHandle, doc_root: String) -> Result<Option<String>, String> {
+  let target = file(&app, &doc_root)?;
   // No cache yet (or an unreadable one) only means the index is built from scratch.
-  Ok(fs::read_to_string(file(&app, &doc_root)?).ok())
+  tauri::async_runtime::spawn_blocking(move || fs::read_to_string(target).ok()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn index_save(app: AppHandle, doc_root: String, data: String) -> Result<(), String> {
+pub async fn index_save(app: AppHandle, doc_root: String, data: String) -> Result<(), String> {
   let target = file(&app, &doc_root)?;
-  if let Some(dir) = target.parent() {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-  }
-  let tmp = target.with_extension("tmp");
-  fs::write(&tmp, data).and_then(|()| fs::rename(&tmp, &target)).map_err(|e| format!("{}: {e}", target.display()))
+  tauri::async_runtime::spawn_blocking(move || {
+    if let Some(dir) = target.parent() {
+      fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    crate::doc_root::write_atomic(&target, data.as_bytes()).map_err(|e| format!("{}: {e}", target.display()))
+  }).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

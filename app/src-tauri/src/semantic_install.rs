@@ -3,6 +3,7 @@
 // in the settings and applies the services again.
 use std::{
   fs::{self, File},
+  io::{Read, Seek, SeekFrom},
   path::{Path, PathBuf},
   process::{Command, Stdio},
   sync::Mutex,
@@ -119,13 +120,22 @@ pub fn semantic_install(app: AppHandle) -> Result<(), String> {
   Ok(())
 }
 
+fn read_log_tail(path: &Path) -> String {
+  let Ok(mut file) = File::open(path) else { return String::new() };
+  let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+  let _ = file.seek(SeekFrom::Start(len.saturating_sub(4096)));
+  let mut buf = Vec::new();
+  let _ = file.read_to_end(&mut buf);
+  String::from_utf8_lossy(&buf).into_owned()
+}
+
 #[tauri::command]
 pub fn semantic_install_status(app: AppHandle) -> InstallStatus {
   let mut status = app.state::<SemanticInstall>().0.lock().unwrap().clone();
-  // While running, the last line of the log shows the progress.
+  // While running, the last line of the log shows the progress (read only the tail, not the whole file).
   if status.state == InstallState::Running {
     if let Ok(log) = crate::services::log_file(&app, LOG) {
-      status.detail = last_line(&fs::read_to_string(log).unwrap_or_default());
+      status.detail = last_line(&read_log_tail(&log));
     }
   }
   status

@@ -78,6 +78,7 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_opener::init())
     .manage(doc_root::DocRootState::default())
+    .manage(settings::SettingsState::default())
     .manage(services::Services::default())
     .manage(semantic_install::SemanticInstall::default())
     .setup(|app| {

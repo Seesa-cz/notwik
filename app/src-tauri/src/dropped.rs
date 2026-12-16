@@ -43,8 +43,10 @@ fn read_image(uri: &str) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-pub fn read_dropped_image(uri: String) -> Result<tauri::ipc::Response, String> {
-  read_image(&uri).map(tauri::ipc::Response::new)
+pub async fn read_dropped_image(uri: String) -> Result<tauri::ipc::Response, String> {
+  tauri::async_runtime::spawn_blocking(move || read_image(&uri).map(tauri::ipc::Response::new))
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
