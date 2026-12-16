@@ -1,4 +1,5 @@
-// Splits a note body into chunks for semantic search (spec T88): sections at h1–h3, long sections at paragraph and sentence boundaries. Needs a DOM.
+// Splits a note body into chunks for semantic search (spec T88): sections at h1–h3, long sections at paragraph and sentence boundaries. DOM-free.
+import { BLOCK_TAGS, scanHtml } from './html-text';
 
 export interface Chunk {
   /** Text of the heading the chunk belongs to; '' before the first heading. */
@@ -8,8 +9,6 @@ export interface Chunk {
 
 export const CHUNK_SIZE = 1200;
 
-const BLOCKS = new Set(['address', 'article', 'blockquote', 'br', 'caption', 'dd', 'details', 'div', 'dt', 'figure', 'h4', 'h5', 'h6', 'hr', 'li',
-  'ol', 'p', 'pre', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul']);
 const HEADINGS = new Set(['h1', 'h2', 'h3']);
 
 const clean = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -31,37 +30,50 @@ function cut(text: string, size: number): string[] {
 }
 
 export function chunkBody(body: string, size = CHUNK_SIZE): Chunk[] {
-  const template = document.createElement('template');
-  template.innerHTML = body;
   const sections: { heading: string; paragraphs: string[] }[] = [{ heading: '', paragraphs: [] }];
   let buffer = '';
-  const flush = () => {
+  let headingTag: string | null = null;
+  let headingBuf = '';
+
+  const flushParagraph = () => {
     const text = clean(buffer);
     buffer = '';
     if (text) sections[sections.length - 1].paragraphs.push(text);
   };
-  const walk = (node: Node) => {
-    for (const child of node.childNodes) {
-      if (child.nodeType === 3) {
-        buffer += child.textContent;
-      } else if (child.nodeType === 1) {
-        const name = (child as Element).localName;
-        if (name === 'style' || name === 'script') continue;
-        if (HEADINGS.has(name)) {
-          flush();
-          sections.push({ heading: clean(child.textContent ?? ''), paragraphs: [] });
-        } else if (BLOCKS.has(name)) {
-          flush();
-          walk(child);
-          flush();
+  const finishHeading = () => {
+    if (headingTag === null) return;
+    sections.push({ heading: clean(headingBuf), paragraphs: [] });
+    headingTag = null;
+    headingBuf = '';
+  };
+
+  scanHtml(
+    body,
+    (text) => {
+      if (headingTag !== null) headingBuf += text;
+      else buffer += text;
+    },
+    (name, closing) => {
+      if (HEADINGS.has(name)) {
+        if (!closing) {
+          finishHeading();
+          flushParagraph();
+          headingTag = name;
+          headingBuf = '';
+        } else if (headingTag === name) {
+          finishHeading();
+        }
+      } else if (BLOCK_TAGS.has(name) && name !== 'text') {
+        if (headingTag !== null) {
+          if (!closing) { finishHeading(); }
         } else {
-          walk(child);
+          flushParagraph();
         }
       }
-    }
-  };
-  walk(template.content);
-  flush();
+    },
+  );
+  finishHeading();
+  flushParagraph();
 
   const chunks: Chunk[] = [];
   for (const { heading, paragraphs } of sections) {

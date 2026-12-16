@@ -19,6 +19,7 @@ async function indexed(s = storage()) {
 describe('bodyText', () => {
   it('separates blocks but not inline formatting and skips styles', () => {
     expect(bodyText('<ul><li>jedna</li><li>dva</li></ul><p><b>raj</b>čata&nbsp;&amp; </p><style>p{}</style>')).toBe('jedna dva rajčata &');
+    expect(bodyText('<!-- hidden --><script>x()</script><p>a &lt; b &mdash; c</p><a title="x > y">link</a>')).toBe('a < b — c link');
   });
 });
 

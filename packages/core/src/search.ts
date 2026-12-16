@@ -1,4 +1,5 @@
 // Fulltext and tag search over indexed notes (D6): every word must match; title and tags outrank the body.
+import { BLOCK_TAGS, scanHtml } from './html-text';
 
 export type TagMode = 'or' | 'and';
 
@@ -50,29 +51,14 @@ export function fold(s: string): string {
   return out;
 }
 
-const BLOCKS = new Set(['address', 'article', 'blockquote', 'br', 'caption', 'dd', 'details', 'div', 'dt', 'figure', 'h1', 'h2', 'h3',
-  'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'pre', 'section', 'summary', 'table', 'td', 'th', 'tr', 'ul', 'text']);
-
-/** Readable text of a note body; block boundaries separate words, inline formatting does not. */
+/** Readable text of a note body; block boundaries separate words, inline formatting does not. DOM-free. */
 export function bodyText(body: string): string {
-  const template = document.createElement('template');
-  template.innerHTML = body;
   let out = '';
-  const walk = (node: Node) => {
-    for (const child of node.childNodes) {
-      if (child.nodeType === 3) {
-        out += child.textContent;
-      } else if (child.nodeType === 1) {
-        const name = (child as Element).localName;
-        if (name === 'style' || name === 'script') continue;
-        const block = BLOCKS.has(name);
-        if (block) out += ' ';
-        walk(child);
-        if (block) out += ' ';
-      }
-    }
-  };
-  walk(template.content);
+  scanHtml(
+    body,
+    (text) => { out += text; },
+    (name) => { if (BLOCK_TAGS.has(name)) out += ' '; },
+  );
   return out.normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
