@@ -39,6 +39,7 @@ export function loggedArgs(args: Record<string, unknown>): Record<string, unknow
 
 export class UsageLog {
   private readonly machine = hostname();
+  private dirReady = false;
 
   constructor(readonly path: string, private readonly maxBytes = 5 * 1024 * 1024, private readonly backups = 5, private now: () => Date = () => new Date()) {}
 
@@ -59,7 +60,10 @@ export class UsageLog {
       ...(hits ? { results_n: hits.length, top: hits.slice(0, TOP_HITS).map((h) => ({ path: h.path, score: h.score })) } : {}),
     };
     try {
-      mkdirSync(dirname(this.path), { recursive: true });
+      if (!this.dirReady) {
+        mkdirSync(dirname(this.path), { recursive: true });
+        this.dirReady = true;
+      }
       this.rotate();
       appendFileSync(this.path, `${JSON.stringify(line)}\n`, 'utf8');
     } catch (e) {

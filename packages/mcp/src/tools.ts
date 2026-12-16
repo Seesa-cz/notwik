@@ -369,6 +369,7 @@ export class NotwikTools {
   // ── Project dev history (D55): projects/<slug>/dev/{STATUS,TASK,PROGRESS,DECISIONS}.html ──
 
   private devQueue: Promise<unknown> = Promise.resolve();
+  private scaffolded = new Set<string>();
 
   /** The dev notes of a project live below the write folder, like Mimir's write_dir (D56). */
   private devPath(project: string): string {
@@ -389,16 +390,30 @@ export class NotwikTools {
       parts.body = `\n${devSkeleton(kind, project, today)}`;
       await this.storage.writeText(path, joinNote(parts));
     }
+    this.scaffolded.add(dir);
   }
 
   /** Applies `change(body)` to one dev note, one at a time; `result` goes back to the caller. Without a `body` in the answer nothing is written. */
   private devUpdate<T>(project: string, kind: DevKind, change: (body: string) => { body?: string; result: T }): Promise<{ path: string; result: T }> {
     const run = async () => {
       checkSlug(project);
-      const path = `${this.devPath(project)}/${kind}.html`;
+      const dir = this.devPath(project);
+      const path = `${dir}/${kind}.html`;
       this.assertWritable(path);
-      await this.devScaffold(project);
-      const parts = splitNote(await this.storage.readText(path));
+      let raw: string;
+      if (this.scaffolded.has(dir)) {
+        try {
+          raw = await this.storage.readText(path);
+        } catch {
+          this.scaffolded.delete(dir);
+          await this.devScaffold(project);
+          raw = await this.storage.readText(path);
+        }
+      } else {
+        await this.devScaffold(project);
+        raw = await this.storage.readText(path);
+      }
+      const parts = splitNote(raw);
       const { body, result } = change(parts.body);
       if (body !== undefined) {
         parts.body = `\n${body}`;

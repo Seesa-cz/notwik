@@ -2,7 +2,8 @@
 // access tokens, the semantic proxy and MCP. Identity comes from netdock-portal's Remote-User header on every path except /mcp,
 // which takes a Bearer token instead; the server must only be reachable through the portal.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { normalizeDocRootPath, type Storage, type StorageChange } from '@notwik/core';
@@ -85,10 +86,20 @@ export function createWebServer(o: WebOptions): Server {
   const docRootDir = resolve(o.docRootDir);
   const appDir = resolve(o.appDir);
 
-  // One watcher for all browsers; a lost event only delays a refresh, the app re-lists on every change.
+  // One shared watcher for all browsers; debounce coalesces atomic write bursts (.tmp + rename).
+  let sseTimer: ReturnType<typeof setTimeout> | undefined;
+  const pendingPaths = new Set<string>();
   void o.storage.watch((change: StorageChange) => {
-    const data = `event: doc-root-change\ndata: ${JSON.stringify(change)}\n\n`;
-    for (const res of clients) res.write(data);
+    for (const p of change.paths) pendingPaths.add(p);
+    if (!clients.size) { pendingPaths.clear(); return; }
+    clearTimeout(sseTimer);
+    sseTimer = setTimeout(() => {
+      const data = `event: doc-root-change\ndata: ${JSON.stringify({ kind: 'other', paths: [...pendingPaths] })}\n\n`;
+      pendingPaths.clear();
+      for (const res of clients) {
+        try { res.write(data); } catch { clients.delete(res); }
+      }
+    }, 60);
   });
 
   const semanticReady = async () => {
@@ -152,14 +163,33 @@ export function createWebServer(o: WebOptions): Server {
     send(res, r.status, await r.text(), 'application/json');
   }
 
-  async function serveFile(res: ServerResponse, file: string | null, fallback?: string) {
+  async function serveFile(req: IncomingMessage, res: ServerResponse, file: string | null, fallback?: string) {
     let target = file;
-    if (!target || !(await stat(target).then((s) => s.isFile(), () => false))) target = fallback ?? null;
-    if (!target) return send(res, 404, 'Not found');
+    let info = target ? await stat(target).catch(() => null) : null;
+    if (!info?.isFile()) {
+      target = fallback ?? null;
+      info = target ? await stat(target).catch(() => null) : null;
+    }
+    if (!target || !info?.isFile()) return send(res, 404, 'Not found');
     const type = TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream';
-    // Built assets have hashed names; the page must always be fresh.
-    const cache = target.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache';
-    res.writeHead(200, { 'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff' }).end(await readFile(target));
+    // Built assets have hashed names; DocRoot images and web.html revalidate cheaply via ETag.
+    const immutable = target.includes(`${sep}assets${sep}`);
+    const cache = immutable ? 'public, max-age=31536000, immutable' : 'no-cache';
+    const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { etag, 'cache-control': cache }).end();
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': type,
+      'content-length': info.size,
+      etag,
+      'cache-control': cache,
+      'x-content-type-options': 'nosniff',
+    });
+    const stream = createReadStream(target);
+    stream.on('error', () => { if (!res.writableEnded) res.end(); });
+    stream.pipe(res);
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -227,13 +257,13 @@ export function createWebServer(o: WebOptions): Server {
       const rel = decodeURIComponent(path.slice('/docroot/'.length));
       let clean: string;
       try { clean = normalizeDocRootPath(rel); } catch { return send(res, 404, 'Not found'); }
-      return serveFile(res, inside(docRootDir, clean));
+      return serveFile(req, res, inside(docRootDir, clean));
     }
 
     if (path.startsWith('/api/')) return send(res, 404, 'Not found');
     // The app: its files, and its page for everything else.
     const file = path === '/' ? null : inside(appDir, decodeURIComponent(path.slice(1)));
-    return serveFile(res, file, join(appDir, 'web.html'));
+    return serveFile(req, res, file, join(appDir, 'web.html'));
   }
 
   return createServer((req, res) => {

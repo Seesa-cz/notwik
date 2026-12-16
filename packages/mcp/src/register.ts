@@ -27,7 +27,7 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
       usage.log?.record({ tool, args, ms: performance.now() - started, answer, value, error, client: usage.client ?? server.server.getClientVersion()?.name });
     try {
       const value = await run();
-      const text = JSON.stringify(value, null, 2);
+      const text = JSON.stringify(value);
       logCall(text, value);
       return { content: [{ type: 'text' as const, text }] };
     } catch (e) {

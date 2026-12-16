@@ -1,13 +1,18 @@
 // Storage over a folder on the local disk for the headless server; the same contract as the app's LocalFsStorage (D13).
+// Must run before @notwik/core is loaded so DOMPurify sees globalThis.window at module init time.
 import './dom';
-import { watch } from 'node:fs';
+import { watch, type FSWatcher } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { normalizeDocRootPath, type Storage, type StorageChange, type StorageEntry } from '@notwik/core';
 
+const STAT_CONCURRENCY = 24;
+
 export class NodeStorage implements Storage {
   readonly root: string;
+  private watcher: FSWatcher | null = null;
+  private watchListeners = new Set<(change: StorageChange) => void>();
 
   constructor(root: string) {
     this.root = resolve(root);
@@ -22,16 +27,43 @@ export class NodeStorage implements Storage {
 
   async list(): Promise<StorageEntry[]> {
     const out: StorageEntry[] = [];
-    const walk = async (dir: string, prefix: string): Promise<void> => {
-      for (const e of await readdir(dir, { withFileTypes: true })) {
-        const path = prefix ? `${prefix}/${e.name}` : e.name;
-        if (e.isSymbolicLink() || !(e.isDirectory() || e.isFile())) continue;
-        const s = await stat(join(dir, e.name));
-        out.push({ path, kind: e.isDirectory() ? 'dir' : 'file', size: e.isDirectory() ? 0 : s.size, modified: Math.trunc(s.mtimeMs) });
-        if (e.isDirectory()) await walk(join(dir, e.name), path);
+    const dirs: { abs: string; prefix: string }[] = [{ abs: this.root, prefix: '' }];
+    const files: { abs: string; path: string }[] = [];
+    while (dirs.length) {
+      const batch = dirs.splice(0, STAT_CONCURRENCY);
+      await Promise.all(batch.map(async ({ abs, prefix }) => {
+        let entries;
+        try {
+          entries = await readdir(abs, { withFileTypes: true });
+        } catch {
+          return; // Removed meanwhile.
+        }
+        for (const e of entries) {
+          if (e.isSymbolicLink()) continue;
+          const path = prefix ? `${prefix}/${e.name}` : e.name;
+          const full = join(abs, e.name);
+          if (e.isDirectory()) {
+            out.push({ path, kind: 'dir', size: 0, modified: 0 });
+            dirs.push({ abs: full, prefix: path });
+          } else if (e.isFile()) {
+            files.push({ abs: full, path });
+          }
+        }
+      }));
+    }
+    let next = 0;
+    const workers = Array.from({ length: Math.min(STAT_CONCURRENCY, files.length) }, async () => {
+      while (next < files.length) {
+        const { abs, path } = files[next++];
+        try {
+          const s = await stat(abs);
+          out.push({ path, kind: 'file', size: s.size, modified: Math.trunc(s.mtimeMs) });
+        } catch {
+          // Removed meanwhile.
+        }
       }
-    };
-    await walk(this.root, '');
+    });
+    await Promise.all(workers);
     return out;
   }
 
@@ -74,10 +106,23 @@ export class NodeStorage implements Storage {
     await rm(this.abs(path), { recursive: true });
   }
 
-  /** Recursive watcher on the folder; paths are only a hint (the server re-lists), rename and create events look the same. */
+  /** Shared recursive watcher per NodeStorage instance (avoids duplicate OS/inotify watchers when MCP and web SSE both subscribe). */
   async watch(onChange: (change: StorageChange) => void): Promise<() => void> {
-    const watcher = watch(this.root, { recursive: true }, (_event, name) => onChange({ kind: 'other', paths: name ? [String(name).split(sep).join('/')] : [] }));
-    watcher.on('error', () => {});
-    return () => watcher.close();
+    this.watchListeners.add(onChange);
+    if (!this.watcher) {
+      const watcher = watch(this.root, { recursive: true }, (_event, name) => {
+        const change: StorageChange = { kind: 'other', paths: name ? [String(name).split(sep).join('/')] : [] };
+        for (const cb of this.watchListeners) cb(change);
+      });
+      watcher.on('error', () => {});
+      this.watcher = watcher;
+    }
+    return () => {
+      this.watchListeners.delete(onChange);
+      if (this.watchListeners.size === 0 && this.watcher) {
+        this.watcher.close();
+        this.watcher = null;
+      }
+    };
   }
 }

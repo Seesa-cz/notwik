@@ -14,9 +14,16 @@ export function hostAllowed(host: string | undefined): boolean {
   return host !== undefined && HOSTS.has(host.replace(/:\d+$/, '').toLowerCase());
 }
 
+const MAX_BODY = 32 * 1024 * 1024;
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY) throw new Error('request too large');
+    chunks.push(chunk as Buffer);
+  }
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
 }
 

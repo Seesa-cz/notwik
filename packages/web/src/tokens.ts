@@ -44,7 +44,7 @@ export class TokenStore {
 
   private save(): Promise<void> {
     const text = JSON.stringify(this.tokens, null, 2);
-    this.writing = this.writing.then(async () => {
+    this.writing = this.writing.catch(() => {}).then(async () => {
       await mkdir(dirname(this.file), { recursive: true });
       const temp = `${this.file}.tmp`;
       await writeFile(temp, text, { encoding: 'utf8', mode: 0o600 });

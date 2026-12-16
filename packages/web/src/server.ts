@@ -31,11 +31,14 @@ if (!HEADER_THEMES.includes(headerTheme)) {
 }
 const appDir = resolve(env.NOTWIK_APP_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'app', 'dist-web'));
 
-/** The sidecar writes its token file on its first start, which may come after ours: read it when it is needed. */
+/** The sidecar writes its token file on its first start, which may come after ours: read it until present, then cache it. */
+let cachedSemanticToken = '';
 function semanticToken(): string {
   if (env.NOTWIK_SEMANTIC_TOKEN) return env.NOTWIK_SEMANTIC_TOKEN;
+  if (cachedSemanticToken) return cachedSemanticToken;
   const file = env.NOTWIK_SEMANTIC_TOKEN_FILE;
-  return file && existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+  if (file && existsSync(file)) cachedSemanticToken = readFileSync(file, 'utf8').trim();
+  return cachedSemanticToken;
 }
 
 async function main() {

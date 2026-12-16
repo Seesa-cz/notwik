@@ -1,8 +1,9 @@
 // The app's backend commands (the Tauri `invoke` names, D70) implemented for the web server. Arguments and results have the shapes
 // of the Rust commands in app/src-tauri/src; commands of desktop-only features answer with an error the app shows as a message.
 import { assetsDirFor, basename, isDocumentPath, isHiddenName, isTrashPath, moveToTrash, normalizeDocRootPath, type Storage } from '@notwik/core';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { UserSettingsStore } from './user-settings';
 
 /** The name the app shows for the one shared DocRoot; it is also what `doc_root_open` and `settings_doc_root` answer. */
@@ -39,6 +40,20 @@ const desktopOnly = (what: string) => () => { throw new CommandError(`${what} is
 function themeFile(dir: string, name: unknown): string {
   if (typeof name !== 'string' || !/^[^/\\.][^/\\]{0,99}$/.test(name)) throw new CommandError(`not a theme name: ${String(name)}`);
   return join(dir, `${name}.txt`);
+}
+
+const indexWrites = new Map<string, Promise<void>>();
+
+function writeIndexAtomic(file: string, data: string): Promise<void> {
+  const prev = indexWrites.get(file) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(async () => {
+    await mkdir(dirname(file), { recursive: true });
+    const temp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+    await writeFile(temp, data, 'utf8');
+    await rename(temp, file);
+  });
+  indexWrites.set(file, next);
+  return next;
 }
 
 export const commands: Record<string, Command> = {
@@ -125,10 +140,7 @@ export const commands: Record<string, Command> = {
   paths_open: desktopOnly('App folders'),
 
   index_load: (_a, c) => readFile(c.indexFile, 'utf8').catch(() => null),
-  index_save: async (a, c) => {
-    await mkdir(join(c.indexFile, '..'), { recursive: true });
-    await writeFile(c.indexFile, str(a, 'data'), 'utf8');
-  },
+  index_save: (a, c) => writeIndexAtomic(c.indexFile, str(a, 'data')),
 
   // Self-test and dropped OS files are desktop features.
   load_note: () => null,

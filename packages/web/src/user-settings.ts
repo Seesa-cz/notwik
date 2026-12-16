@@ -41,7 +41,7 @@ export class UserSettingsStore {
     change(settings);
     const text = JSON.stringify(settings, null, 2);
     const target = join(this.dir, userFileName(user));
-    const next = (this.writing.get(user) ?? Promise.resolve()).then(async () => {
+    const next = (this.writing.get(user) ?? Promise.resolve()).catch(() => {}).then(async () => {
       await mkdir(this.dir, { recursive: true });
       await writeFile(`${target}.tmp`, text, 'utf8');
       await rename(`${target}.tmp`, target);
