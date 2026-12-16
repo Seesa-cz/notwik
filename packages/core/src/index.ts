@@ -20,7 +20,7 @@ export {
 } from './links';
 export { addAsset, imageTypeOfName, isRasterType, localizeImages, unlocalizeImages } from './assets';
 export { htmlFormat, noteFormats, formatFor, type NoteFormat, type NoteInfo, type NewNoteOptions } from './note-format';
-export { markdownFormat, markdownHtml, splitFrontmatter } from './markdown';
+export { markdownFormat, markdownHtml, markdownMeta, splitFrontmatter } from './markdown';
 export { chunkBody, CHUNK_SIZE, type Chunk } from './chunks';
 export {
   NullSemanticIndex, HttpSemanticIndex, SemanticUnavailableError,

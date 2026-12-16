@@ -34,23 +34,33 @@ function frontmatterTags(value: unknown): string[] {
   return parseTags(list.map((t) => t.trim().replace(/^#/, '')).join(','));
 }
 
+/** Metadata and raw body of a Markdown note without rendering HTML or touching the DOM. */
+export function markdownMeta(path: string, content: string): { title: string; tags: string[]; properties: NoteProperties; body: string } {
+  const { data, body } = splitFrontmatter(content);
+  return {
+    title: text(data.title) || noteStem(path),
+    tags: frontmatterTags(data.tags),
+    properties: {
+      author: text(data.author),
+      status: text(data.status),
+      created: text(data.created ?? data.date),
+      modified: text(data.modified ?? data.updated),
+    },
+    body,
+  };
+}
+
 export const markdownFormat: NoteFormat = {
   id: 'markdown',
   readOnly: true,
   handles: isMarkdownPath,
   html: markdownHtml,
   read(path, content) {
-    const { data, body } = splitFrontmatter(content);
+    const { title, tags, properties, body } = markdownMeta(path, content);
     const html = marked.parse(body) as string;
-    const properties: NoteProperties = {
-      author: text(data.author),
-      status: text(data.status),
-      created: text(data.created ?? data.date),
-      modified: text(data.modified ?? data.updated),
-    };
     return {
-      title: text(data.title) || noteStem(path),
-      tags: frontmatterTags(data.tags),
+      title,
+      tags,
       properties,
       text: bodyText(html),
       links: findAnchors(html).flatMap((a) => {

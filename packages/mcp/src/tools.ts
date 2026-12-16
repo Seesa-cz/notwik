@@ -1,11 +1,12 @@
 import './dom';
 // The notwik_* tools as plain functions over a Storage, so they can be tested without the MCP transport (D44).
 import {
-  addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, DEV_KINDS, devDir, devSkeleton, dirname, invalidNameReason,
-  newNoteDocument, parseDecisions, parseTasks, readFolderMeta, setDecisionStatus, setTaskState, splitFrontmatter, type DevKind, type NewDecision, createNote,
-  formatFor, isHiddenName, moveToTrash, isNotePath, isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE,
-  parseFolderMeta, semanticExcludedFolders, writeFolderMeta, setMeta, setTags, setTitle, splitNote, updateLinksAfterMove, NullSemanticIndex, SemanticSync,
-  type ProfileIssue, type SemanticIndex, type Storage, type TagMode,
+  addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, childNames, DEV_KINDS, devDir, devSkeleton, dirname,
+  fileStemFromTitle, invalidNameReason, joinDocRootPath, markdownMeta, newNoteDocument, noteFileName, noteStem, parseDecisions, parseTasks, readFolderMeta,
+  readProperties, readTags, readTitle, setDecisionStatus, setTaskState, type DevKind, type NewDecision, formatFor, isHiddenName, moveToTrash, isNotePath,
+  isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders,
+  writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync,
+  type ProfileIssue, type SemanticIndex, type Storage, type StorageEntry, type TagMode,
 } from '@notwik/core';
 
 interface SemanticState { pending: number; syncing: boolean; error: string }
@@ -71,11 +72,11 @@ export class NotwikTools {
     }
     this.running = true;
     try {
-      await this.refresh();
+      const entries = await this.storage.list();
+      await this.refresh(entries);
       if (await this.semantic.available()) {
         this.semanticState.syncing = true;
-        const entries = await this.storage.list();
-        // Folders with `semantic_search: false` in their .notwik-folder.yaml (T143) stay out of the semantic index.
+        // Folders with `semantic_search: false` in their .notwik.yaml (T143, T173) stay out of the semantic index.
         const excluded = await semanticExcludedFolders(this.storage, entries);
         await new SemanticSync(this.storage, this.semantic, excluded).syncAll(entries, (done, total) => {
           this.semanticState.pending = total - done;
@@ -107,8 +108,8 @@ export class NotwikTools {
   }
 
   /** Brings the index up to date; only notes whose size or time changed are read again. */
-  private async refresh(): Promise<void> {
-    const entries = (await this.storage.list()).filter((e) => !e.path.split('/').some((part, i, all) => isHiddenName(part, i < all.length - 1 ? 'dir' : e.kind)));
+  private async refresh(rawEntries?: StorageEntry[]): Promise<void> {
+    const entries = (rawEntries ?? await this.storage.list()).filter((e) => !e.path.split('/').some((part, i, all) => isHiddenName(part, i < all.length - 1 ? 'dir' : e.kind)));
     await this.index.update(this.storage, entries);
   }
 
@@ -134,16 +135,29 @@ export class NotwikTools {
     const dirs = entries.filter((e) => e.kind === 'dir' && below(e.path) && !hidden(e.path)).map((e) => e.path);
     if (base && !dirs.includes(base)) throw new Error(`no such category: ${category}`);
     if (!base) dirs.push('');
-    await this.refresh();
+    await this.refresh(entries);
     const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
     const counts = new Map<string, number>();
     for (const n of this.index.notes) counts.set(parentOf(n.path), (counts.get(parentOf(n.path)) ?? 0) + 1);
-    const metas = new Set(entries.filter((e) => e.kind === 'file' && (e.path === FOLDER_META_FILE || e.path.endsWith(`/${FOLDER_META_FILE}`))).map((e) => e.path));
-    const excluded = await semanticExcludedFolders(this.storage, entries);
+    const metaFiles = entries.filter((e) => e.kind === 'file' && (e.path === FOLDER_META_FILE || e.path.endsWith(`/${FOLDER_META_FILE}`)));
+    const parsedMeta = new Map<string, ReturnType<typeof parseFolderMeta>>();
+    const excluded: string[] = [];
+    for (const file of metaFiles) {
+      let text: string;
+      try {
+        text = await this.storage.readText(file.path);
+      } catch {
+        continue;
+      }
+      const meta = parseFolderMeta(text);
+      parsedMeta.set(file.path, meta);
+      const dir = file.path.slice(0, Math.max(0, file.path.length - FOLDER_META_FILE.length - 1));
+      if (dir && !meta.semanticSearch) excluded.push(dir);
+    }
     const result = [];
     for (const path of dirs.sort((a, b) => a.localeCompare(b))) {
       const file = path ? `${path}/${FOLDER_META_FILE}` : FOLDER_META_FILE;
-      const { description } = metas.has(file) ? parseFolderMeta(await this.storage.readText(file)) : { description: '' };
+      const description = parsedMeta.get(file)?.description ?? '';
       result.push({ category: path, description, notes: counts.get(path) ?? 0, ...(path && containingFolder(path, excluded) ? { semanticExcluded: true as const } : {}) });
     }
     return result;
@@ -181,14 +195,30 @@ export class NotwikTools {
     const format = formatFor(clean);
     if (!format) throw new Error(`not a note: ${path}`);
     const whole = await this.storage.readText(clean);
-    const info = format.read(clean, whole);
-    const body = (format.id === 'markdown' ? splitFrontmatter(whole).body : splitNote(whole).body).replace(/^\r?\n/, '');
+    let title: string;
+    let tags: string[];
+    let properties: Record<string, string>;
+    let rawBody: string;
+    if (format.id === 'markdown') {
+      const md = markdownMeta(clean, whole);
+      title = md.title;
+      tags = md.tags;
+      properties = md.properties;
+      rawBody = md.body;
+    } else {
+      const parts = splitNote(whole);
+      title = readTitle(parts.prefix) || noteStem(clean);
+      tags = readTags(parts.prefix);
+      properties = readProperties(parts.prefix);
+      rawBody = parts.body;
+    }
+    const body = rawBody.replace(/^\r?\n/, '');
     const lines = body.split('\n');
     const total = body === '' ? 0 : body.endsWith('\n') ? lines.length - 1 : lines.length;
     const start = offset === undefined || offset === 0 ? 0 : offset < 0 ? Math.max(0, total + offset) : Math.min(total, offset - 1);
     const end = limit === undefined ? total : Math.min(total, start + Math.max(0, limit));
     const part = offset === undefined && limit === undefined ? body : lines.slice(start, end).map((l) => `${l}\n`).join('');
-    return { path: clean, content: part, title: info.title, tags: info.tags, properties: info.properties, total_lines: total, from_line: end > start ? start + 1 : 0, to_line: end };
+    return { path: clean, content: part, title, tags, properties, total_lines: total, from_line: end > start ? start + 1 : 0, to_line: end };
   }
 
   /**
@@ -240,31 +270,32 @@ export class NotwikTools {
     const folder = category ? normalizeDocRootPath(category) : '';
     this.assertWritable(folder);
     await this.assertCategoryDescribed(folder);
-    const path = await createNote(this.storage, folder, title, author);
-    const parts = splitNote(await this.storage.readText(path));
+    const cleanTitle = title.trim();
+    const name = uniqueName(noteFileName(cleanTitle.replace(/^\.+/, '')), childNames(await this.storage.list(), folder));
+    const path = joinDocRootPath(folder, name);
+    assertPathLength(this.storage.root, path);
     const checked = body === undefined ? null : checkHtmlProfile(body);
-    if (checked) parts.body = `\n${checked.html}\n`;
-    if (tags.length) parts.prefix = setTags(parts.prefix, tags);
-    if (status) parts.prefix = setMeta(parts.prefix, 'status', status);
-    await this.storage.writeText(path, joinNote(parts));
+    const doc = newNoteDocument(cleanTitle || fileStemFromTitle(cleanTitle), tags, 'cs', { author, status, created: isoTimestamp(new Date()) });
+    const content = checked ? joinNote({ ...splitNote(doc), body: `\n${checked.html}\n` }) : doc;
+    await this.storage.writeText(path, content);
     return { path, issues: checked?.issues ?? [] };
   }
 
   /** Replaces the body of a note; the head (title, tags, properties) stays, `modified` is updated. */
   async write(path: string, body: string): Promise<{ path: string; issues: ProfileIssue[] }> {
-    const clean = this.writableNote(path);
-    const parts = splitNote(await this.storage.readText(await clean));
+    const { path: clean, content } = await this.readWritableNote(path);
+    const parts = splitNote(content);
     const checked = checkHtmlProfile(body);
     parts.body = `\n${checked.html}\n`;
     parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
-    await this.storage.writeText(await clean, joinNote(parts));
-    return { path: await clean, issues: checked.issues };
+    await this.storage.writeText(clean, joinNote(parts));
+    return { path: clean, issues: checked.issues };
   }
 
   /** Changes title, tags, status or author; omitted values stay, an empty string clears status or author. */
   async setProperties(path: string, changes: { title?: string; tags?: string[]; status?: string; author?: string }): Promise<{ path: string }> {
-    const clean = await this.writableNote(path);
-    const parts = splitNote(await this.storage.readText(clean));
+    const { path: clean, content } = await this.readWritableNote(path);
+    const parts = splitNote(content);
     if (changes.title !== undefined) parts.prefix = setTitle(parts.prefix, changes.title);
     if (changes.tags !== undefined) parts.prefix = setTags(parts.prefix, changes.tags);
     if (changes.status !== undefined) parts.prefix = setMeta(parts.prefix, 'status', changes.status);
@@ -279,9 +310,9 @@ export class NotwikTools {
    * the result is checked against the HTML profile like a write.
    */
   async patch(path: string, oldText: string, newText: string, replaceAll = false): Promise<{ path: string; replaced: number; issues: ProfileIssue[] }> {
-    const clean = await this.writableNote(path);
+    const { path: clean, content } = await this.readWritableNote(path);
     if (oldText === '') throw new Error('old must not be empty');
-    const parts = splitNote(await this.storage.readText(clean));
+    const parts = splitNote(content);
     const found = parts.body.split(oldText).length - 1;
     if (found === 0) throw new Error(`the text was not found in the body of ${clean}`);
     if (found > 1 && !replaceAll) throw new Error(`the text occurs ${found} times in ${clean}: add surrounding text to make it unique, or set replace_all`);
@@ -427,17 +458,17 @@ export class NotwikTools {
     return { path, id: result };
   }
 
-  private async writableNote(path: string): Promise<string> {
+  private async readWritableNote(path: string): Promise<{ path: string; content: string }> {
     const clean = normalizeDocRootPath(path);
     this.assertWritable(clean);
-    if (formatFor(clean)?.readOnly) throw new Error(`Markdown notes are read only: ${path}`);
-    return this.existingNote(path);
+    const format = formatFor(clean);
+    if (!format) throw new Error(`not a note: ${path}`);
+    if (format.readOnly) throw new Error(`Markdown notes are read only: ${path}`);
+    const content = await this.storage.readText(clean);
+    return { path: clean, content };
   }
 
-  private async existingNote(path: string): Promise<string> {
-    const clean = normalizeDocRootPath(path);
-    if (!formatFor(clean)) throw new Error(`not a note: ${path}`);
-    await this.storage.readText(clean);
-    return clean;
+  private async writableNote(path: string): Promise<string> {
+    return (await this.readWritableNote(path)).path;
   }
 }
