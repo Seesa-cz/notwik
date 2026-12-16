@@ -69,27 +69,43 @@ export function canonical(html: string): string[] {
 
 /** Line diff (LCS); returns only changed lines prefixed with '-' (only in a) or '+' (only in b). */
 export function diffLines(a: string[], b: string[]): string[] {
-  const n = a.length;
-  const m = b.length;
+  let start = 0;
+  let endA = a.length;
+  let endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start++;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  const n = endA - start;
+  const m = endB - start;
+  if (n === 0 && m === 0) return [];
   const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+      lcs[i][j] = a[start + i] === b[start + j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
     }
   }
   const out: string[] = [];
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
-    if (a[i] === b[j]) { i++; j++; }
-    else if (lcs[i + 1][j] >= lcs[i][j + 1]) out.push(`- ${a[i++]}`);
-    else out.push(`+ ${b[j++]}`);
+    if (a[start + i] === b[start + j]) { i++; j++; }
+    else if (lcs[i + 1][j] >= lcs[i][j + 1]) out.push(`- ${a[start + i++]}`);
+    else out.push(`+ ${b[start + j++]}`);
   }
-  while (i < n) out.push(`- ${a[i++]}`);
-  while (j < m) out.push(`+ ${b[j++]}`);
+  while (i < n) out.push(`- ${a[start + i++]}`);
+  while (j < m) out.push(`+ ${b[start + j++]}`);
   return out;
 }
 
 export function diffHtml(a: string, b: string): string[] {
   return diffLines(canonical(a), canonical(b));
+}
+
+/** True when two HTML fragments have identical canonical DOM form, in O(N) time without building an LCS matrix. */
+export function sameCanonicalHtml(a: string, b: string): boolean {
+  if (a === b) return true;
+  const ca = canonical(a);
+  const cb = canonical(b);
+  if (ca.length !== cb.length) return false;
+  for (let i = 0; i < ca.length; i++) if (ca[i] !== cb[i]) return false;
+  return true;
 }

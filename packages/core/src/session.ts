@@ -1,5 +1,5 @@
 // State of the open note: dirty tracking, save, and reaction to changes made outside the app (D16).
-import { isoTimestamp, readProperties, readTags, setMeta, setTags, type NoteProperties } from './meta';
+import { isoTimestamp, readMeta, readProperties, readTags, setMeta, setTags, type NoteProperties } from './meta';
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
 import { remapPath } from './paths';
@@ -39,8 +39,8 @@ function carryMeta(from: string, onto: string): string {
   const tags = readTags(from);
   if (tags.join() !== readTags(out).join()) out = setTags(out, tags);
   for (const name of ['author', 'status'] as const) {
-    const value = readProperties(from)[name];
-    if (value !== readProperties(out)[name]) out = setMeta(out, name, value);
+    const value = readMeta(from, name);
+    if (value !== readMeta(out, name)) out = setMeta(out, name, value);
   }
   return out;
 }
@@ -221,7 +221,8 @@ export class NoteSession {
   private async write(path: string): Promise<void> {
     const body = this.editor.getBody();
     const before = this.note!.parts.prefix;
-    const stamped = this.dirty && hasHead(before) ? setMeta(before, 'modified', isoTimestamp(this.now())) : before;
+    const dirty = !this.note!.readOnly && (before !== this.note!.savedPrefix || body !== this.note!.baseline);
+    const stamped = dirty && hasHead(before) ? setMeta(before, 'modified', isoTimestamp(this.now())) : before;
     const parts = { ...this.note!.parts, prefix: stamped, body };
     const content = joinNote(parts);
     await this.storage.writeText(path, content);

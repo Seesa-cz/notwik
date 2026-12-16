@@ -6,6 +6,8 @@ import type { Storage, StorageEntry } from './storage';
 
 /** Raise when the shape of Indexed or the way it is computed changes, so that old caches are dropped. */
 const CACHE_VERSION = 2;
+const CS_COLLATOR = new Intl.Collator('cs');
+const PATH_COLLATOR = new Intl.Collator();
 
 interface Indexed extends SearchDocument {
   stamp: string;
@@ -95,14 +97,14 @@ export class NoteIndex {
     const start = fold(options.prefix ?? '');
     let result = [...all.entries()].filter(([key]) => key.startsWith(start)).map(([, value]) => value);
     if (options.limit !== undefined && options.limit < result.length) {
-      result = result.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'cs')).slice(0, Math.max(0, options.limit));
+      result = result.sort((a, b) => b.count - a.count || CS_COLLATOR.compare(a.tag, b.tag)).slice(0, Math.max(0, options.limit));
     }
-    return result.sort((a, b) => a.tag.localeCompare(b.tag, 'cs'));
+    return result.sort((a, b) => CS_COLLATOR.compare(a.tag, b.tag));
   }
 
   /** Status values used by any note, sorted. */
   statuses(): string[] {
-    return [...new Set([...this.index.values()].map((n) => n.status).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'cs'));
+    return [...new Set([...this.index.values()].map((n) => n.status).filter(Boolean))].sort(CS_COLLATOR.compare);
   }
 
   /** Tags of one note. */
@@ -120,7 +122,7 @@ export class NoteIndex {
     return [...this.index.values()]
       .filter((n) => n.path !== path && n.links.some((l) => l.target === path))
       .map((n) => ({ path: n.path, title: n.title }))
-      .sort((a, b) => a.path.localeCompare(b.path));
+      .sort((a, b) => PATH_COLLATOR.compare(a.path, b.path));
   }
 
   /** Hrefs in `path` pointing to files that do not exist. */

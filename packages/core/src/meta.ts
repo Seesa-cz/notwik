@@ -127,12 +127,27 @@ export function setTags(prefix: string, tags: string[]): string {
   return setMeta(prefix, 'keywords', parseTags(tags.join(',')).join(', '));
 }
 
+function readAllMeta(prefix: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of prefix.matchAll(META_RE)) {
+    const attrs = parseAttrs(m[0]);
+    const nameAttr = attrs.find((a) => a.name === 'name');
+    if (!nameAttr) continue;
+    const key = nameAttr.value.trim().toLowerCase();
+    if (out.has(key)) continue;
+    const content = attrs.find((a) => a.name === 'content');
+    out.set(key, content ? decodeEntities(content.value) : '');
+  }
+  return out;
+}
+
 export function readProperties(prefix: string): NoteProperties {
+  const all = readAllMeta(prefix);
   return {
-    author: readMeta(prefix, 'author'),
-    status: readMeta(prefix, 'status'),
-    created: readMeta(prefix, 'created'),
-    modified: readMeta(prefix, 'modified'),
+    author: all.get('author') ?? '',
+    status: all.get('status') ?? '',
+    created: all.get('created') ?? '',
+    modified: all.get('modified') ?? '',
   };
 }
 

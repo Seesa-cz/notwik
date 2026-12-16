@@ -1,5 +1,5 @@
 // Converts inline colors of pasted or imported HTML into palette classes (spec T79, "Normalization"); a DOM is needed (browser or jsdom).
-import { blockAliases, paletteNames, type PaletteName } from './palette';
+import { blockAliases, paletteNames, paletteNameSet, type PaletteName } from './palette';
 
 /** The palette as `#rrggbb` values (the Light theme): text colors, highlight backgrounds and the text on them, per name. */
 export interface PaletteColors {
@@ -40,19 +40,31 @@ export function parseCssColor(value: string): [number, number, number] | null {
   return alpha === 0 ? null : [+m[1], +m[2], +m[3]];
 }
 
-const NEUTRAL: PaletteName[] = ['black', 'gray', 'white'];
+const NEUTRAL = new Set<PaletteName>(['black', 'gray', 'white']);
 const LOW_CHROMA = 0.035;
+const oklchCache = new WeakMap<Readonly<Record<PaletteName, string>>, Map<PaletteName, Oklch>>();
+
+function paletteOklch(values: Readonly<Record<PaletteName, string>>): Map<PaletteName, Oklch> {
+  let map = oklchCache.get(values);
+  if (!map) {
+    map = new Map();
+    for (const name of paletteNames) map.set(name, toOklch(...(parseCssColor(values[name]) ?? [128, 128, 128])));
+    oklchCache.set(values, map);
+  }
+  return map;
+}
 
 /** Nearest palette name to a color: very low chroma → black / gray / white by lightness, otherwise hue first, then lightness and chroma. */
 export function nearestPaletteName(rgb: [number, number, number], values: Readonly<Record<PaletteName, string>>): PaletteName {
   const c = toOklch(...rgb);
-  const lch = (name: PaletteName) => toOklch(...(parseCssColor(values[name]) ?? [128, 128, 128]));
+  const targetNeutral = c.C < LOW_CHROMA;
+  const cached = paletteOklch(values);
   let best: PaletteName = 'gray';
   let bestCost = Infinity;
   for (const name of paletteNames) {
-    const p = lch(name);
-    const neutral = NEUTRAL.includes(name);
-    if (neutral !== (c.C < LOW_CHROMA)) continue;
+    const neutral = NEUTRAL.has(name);
+    if (neutral !== targetNeutral) continue;
+    const p = cached.get(name)!;
     const dh = Math.min(Math.abs(c.h - p.h), 360 - Math.abs(c.h - p.h));
     const cost = neutral ? Math.abs(c.L - p.L) : 6 * (dh / 180) + Math.abs(c.L - p.L) + 0.5 * (Math.abs(c.C - p.C) / 0.3);
     if (cost < bestCost) { bestCost = cost; best = name; }
@@ -64,14 +76,15 @@ const sameColor = (rgb: [number, number, number], hex: string) => parseCssColor(
 
 const INLINE = new Set(['span', 'font', 'a', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'mark', 'code', 'sub', 'sup', 'small', 'big', 'label', 'abbr', 'cite', 'q', 'kbd', 'samp', 'var', 'tt']);
 
-const hasClass = (el: Element, prefix: string) => Array.from(el.classList).some((c) => c.startsWith(prefix) && paletteNames.includes(c.slice(prefix.length) as PaletteName));
+const hasClass = (el: Element, prefix: string) => {
+  for (const c of el.classList) {
+    if (c.startsWith(prefix) && paletteNameSet.has(c.slice(prefix.length))) return true;
+  }
+  return false;
+};
 
-/**
- * Inline `color` / `background-color` → classes `nw-<name>` / `nw-bg-<name>` (the nearest palette color). Colors on body/html and a text color
- * on a block element without a background are dropped; colors that cannot be read (named, hsl) stay as they are. Each change is reported.
- */
-export function normalizeColors(html: string, palette: PaletteColors): ColorNormalization {
-  const doc = new DOMParser().parseFromString(`<body>${html}`, 'text/html');
+/** Normalizes inline colors in an already-parsed document in place; returns the changes made. */
+export function normalizeColorsInDocument(doc: Document, palette: PaletteColors): ColorChange[] {
   const changes: ColorChange[] = [];
   const drop = (el: Element, ...props: string[]) => {
     const style = (el as HTMLElement).style;
@@ -79,7 +92,7 @@ export function normalizeColors(html: string, palette: PaletteColors): ColorNorm
     if (!el.getAttribute('style')?.trim()) el.removeAttribute('style');
   };
   for (const el of [doc.documentElement, doc.body]) drop(el, 'color', 'background-color', 'background');
-  for (const el of Array.from(doc.body.querySelectorAll<HTMLElement>('[style]'))) {
+  for (const el of doc.body.querySelectorAll<HTMLElement>('[style]')) {
     const color = el.style.getPropertyValue('color');
     const background = el.style.getPropertyValue('background-color');
     const block = !INLINE.has(el.localName);
@@ -108,6 +121,16 @@ export function normalizeColors(html: string, palette: PaletteColors): ColorNorm
       drop(el, 'background-color');
     }
   }
+  return changes;
+}
+
+/**
+ * Inline `color` / `background-color` → classes `nw-<name>` / `nw-bg-<name>` (the nearest palette color). Colors on body/html and a text color
+ * on a block element without a background are dropped; colors that cannot be read (named, hsl) stay as they are. Each change is reported.
+ */
+export function normalizeColors(html: string, palette: PaletteColors): ColorNormalization {
+  const doc = new DOMParser().parseFromString(`<body>${html}`, 'text/html');
+  const changes = normalizeColorsInDocument(doc, palette);
   return { html: doc.body.innerHTML, changes };
 }
 
@@ -118,7 +141,7 @@ export function normalizeColors(html: string, palette: PaletteColors): ColorNorm
  */
 export function inlinePaletteColors(html: string, palette: PaletteColors): string {
   const doc = new DOMParser().parseFromString(`<body>${html}`, 'text/html');
-  const known = (value: string): value is PaletteName => paletteNames.includes(value as PaletteName);
+  const known = (value: string): value is PaletteName => paletteNameSet.has(value);
   for (const el of Array.from(doc.body.querySelectorAll<HTMLElement>('[class]'))) {
     const set: [string, string][] = [];
     const remaining: string[] = [];

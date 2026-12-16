@@ -36,6 +36,7 @@ function noteBase(notePath: string, root: string): string {
 
 /** Makes relative image sources loadable in the editor by prefixing the note's folder URL. */
 export function localizeImages(html: string, notePath: string, root: string): string {
+  if (!/<img\b/i.test(html)) return html;
   const template = document.createElement('template');
   template.innerHTML = html;
   const base = noteBase(notePath, root);

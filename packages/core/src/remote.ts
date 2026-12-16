@@ -39,8 +39,11 @@ function blockSrcset(value: string, count: () => void): string {
   }).join(',');
 }
 
+const MAY_LOAD_REMOTE_RE = /\b(?:src|srcset|poster|background|style)\b|url\(|<(?:image|use|feimage)\b/i;
+
 /** Returns the input unchanged (same string) when there is nothing to block. */
 export function blockRemote(html: string): { html: string; blocked: number } {
+  if (!MAY_LOAD_REMOTE_RE.test(html)) return { html, blocked: 0 };
   const template = document.createElement('template');
   template.innerHTML = html;
   let blocked = 0;

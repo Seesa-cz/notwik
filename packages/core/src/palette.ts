@@ -4,6 +4,7 @@ import type { PaletteColors } from './color-classes';
 
 export const paletteNames = ['black', 'white', 'gray', 'brown', 'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'purple', 'magenta', 'pink'] as const;
 export type PaletteName = (typeof paletteNames)[number];
+export const paletteNameSet: ReadonlySet<string> = new Set(paletteNames);
 
 /** Block classes: an alias for a palette name (highlight with a left border). */
 export const blockAliases: Readonly<Record<string, PaletteName>> = { 'nw-note': 'blue', 'nw-warn': 'amber', 'nw-ok': 'green', 'nw-bad': 'red' };

@@ -32,8 +32,9 @@ export function buildTree(entries: StorageEntry[], locale = 'cs'): TreeNode[] {
     siblings.push(node);
     if (node.kind === 'dir') dirs.set(e.path, node);
   }
+  const collator = new Intl.Collator(locale, { numeric: true });
   const sort = (nodes: TreeNode[]) => {
-    nodes.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, locale, { numeric: true }) : a.kind === 'dir' ? -1 : 1));
+    nodes.sort((a, b) => (a.kind === b.kind ? collator.compare(a.name, b.name) : a.kind === 'dir' ? -1 : 1));
     nodes.forEach((n) => sort(n.children));
   };
   sort(roots);
