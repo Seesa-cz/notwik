@@ -193,6 +193,49 @@ fn end_stale(name: &str, pid: u32) {
 #[cfg(not(any(unix, windows)))]
 fn end_stale(_name: &str, _pid: u32) {}
 
+/// Windows: the services run in one job object that Windows ends together with the app, however the app ends (a closed
+/// console of `tauri dev`, a crash, Task Manager), with their own children (the sidecar launcher runs Python). The job
+/// handle is never closed by hand; the system closes it when the app's process goes. end_leftovers stays as the fallback (D79).
+#[cfg(windows)]
+fn bind_to_app(child: &Child) {
+  use std::os::windows::io::AsRawHandle;
+  use windows_sys::Win32::System::JobObjects::AssignProcessToJobObject;
+  let job = app_job();
+  if job != 0 {
+    unsafe {
+      AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
+    }
+  }
+}
+
+/// The app's job object, made on first use. The handle as usize: raw pointers are not Sync. 0 = no job could be made; the
+/// services then run unbound.
+#[cfg(windows)]
+fn app_job() -> usize {
+  use std::sync::OnceLock;
+  use windows_sys::Win32::System::JobObjects::{
+    CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+  };
+  static JOB: OnceLock<usize> = OnceLock::new();
+  *JOB.get_or_init(|| unsafe {
+    let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+    if job.is_null() {
+      return 0;
+    }
+    let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+    if SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits as *const _ as *const _, size) == 0 {
+      return 0;
+    }
+    job as usize
+  })
+}
+
+#[cfg(not(windows))]
+fn bind_to_app(_child: &Child) {}
+
 /// At startup: ends services a previous run left behind.
 pub fn end_leftovers(app: &AppHandle) {
   let Ok(path) = pid_file(app) else { return };
@@ -312,6 +355,7 @@ fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>, record: &dyn F
       };
       match no_window(&mut spec.command).stdin(Stdio::null()).stdout(out).stderr(err).spawn() {
         Ok(child) => {
+          bind_to_app(&child);
           record(Some(child.id()));
           slot.child = Some(child);
           slot.key = Some(spec.key);
@@ -436,6 +480,22 @@ mod tests {
     assert_eq!(shown.state, "failed");
     assert!(shown.detail.contains("port 7732 is taken"), "{}", shown.detail);
     assert_eq!(info(&mut slot, false).state, "off", "a disabled service shows no old problem");
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn a_service_process_is_put_into_the_app_job() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+    let mut child = no_window(Command::new("cmd").args(["/c", "ping -n 30 127.0.0.1 >nul"])).spawn().unwrap();
+    bind_to_app(&child);
+    let mut inside = 0;
+    let ok = unsafe { IsProcessInJob(child.as_raw_handle() as _, app_job() as _, &mut inside) };
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_ne!(app_job(), 0);
+    assert_ne!(ok, 0);
+    assert_ne!(inside, 0);
   }
 
   #[test]
