@@ -47,7 +47,8 @@
   const app = new AppState();
   const dialogs = new Dialogs();
   const queue = new Queue(app.report, () => { tabs.dropClosed(); app.sync(); tabs.storeTabs(); });
-  const tabs: Tabs = new Tabs(app, queue, { releaseCurrent: () => saving.releaseCurrent(), leave: (which) => saving.leave(which) }, convertFileSrc('', 'docroot'));
+  const docRootUrl = convertFileSrc('', 'docroot');
+  const tabs: Tabs = new Tabs(app, queue, { releaseCurrent: () => saving.releaseCurrent(), leave: (which) => saving.leave(which) }, docRootUrl);
   const saving: Saving = new Saving(app, dialogs, queue, tabs, () => docRoot.refresh());
   const docRoot = new DocRoot(app, queue, tabs, saving);
   const semantic = new Semantic(app);
@@ -288,6 +289,9 @@
       <div class="banner conflict" role="alert">
         <span>{app.conflict === 'deleted' ? t.conflictDeleted : t.conflictModified}</span>
         <div class="banner-actions">
+          {#if app.conflict === 'modified'}
+            <button type="button" class="nw-btn" onclick={saving.compare}>{t.compareChanges}</button>
+          {/if}
           <button type="button" class="nw-btn nw-btn-primary" onclick={saving.saveCopy}>{t.saveCopy}</button>
           <button type="button" class="nw-btn" onclick={() => saving.resolve('overwrite')}>{app.conflict === 'deleted' ? t.restore : t.overwrite}</button>
           <button type="button" class="nw-btn" onclick={() => saving.resolve('discard')}>{t.discard}</button>
@@ -362,6 +366,15 @@
 {#if dialogs.unsaved}
   {#await import('./ui/UnsavedDialog.svelte') then { default: UnsavedDialog }}
     <UnsavedDialog {...dialogs.unsaved} />
+  {/await}
+{/if}
+{#if dialogs.conflictDiff}
+  {#await import('./ui/ConflictDiffDialog.svelte') then { default: ConflictDiffDialog }}
+    <ConflictDiffDialog versions={dialogs.conflictDiff} {docRootUrl}
+      onSaveCopy={() => void saving.saveCopy()}
+      onOverwrite={() => saving.resolve('overwrite')}
+      onDiscard={() => saving.resolve('discard')}
+      onClose={() => (dialogs.conflictDiff = null)} />
   {/await}
 {/if}
 {#if dialogs.menu}

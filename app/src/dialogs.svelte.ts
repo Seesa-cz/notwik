@@ -1,5 +1,5 @@
 // Dialogs and the context menu of the main window: what is open, and promises that resolve with the user's answer.
-import type { IndexedNote } from '@notwik/core';
+import type { ConflictVersions, IndexedNote } from '@notwik/core';
 import type { MenuItem, UnsavedChoice, UnsavedQuestion } from './ui/types';
 
 export interface Question {
@@ -24,10 +24,11 @@ export class Dialogs {
   trashOpen = $state(false);
   aboutOpen = $state(false);
   quickOpen = $state(false);
+  conflictDiff = $state.raw<ConflictVersions | null>(null);
 
   /** While any of them is open, the window shortcuts do nothing. */
   get anyOpen(): boolean {
-    return !!(this.question || this.linkChoice || this.folderChoice || this.menu || this.settingsOpen || this.tagDialogOpen || this.trashOpen || this.aboutOpen || this.quickOpen || this.unsaved);
+    return !!(this.question || this.linkChoice || this.folderChoice || this.menu || this.settingsOpen || this.tagDialogOpen || this.trashOpen || this.aboutOpen || this.quickOpen || this.unsaved || this.conflictDiff);
   }
 
   ask(q: Omit<Question, 'done' | 'detailLabel' | 'detailValue'>): Promise<string | null> {

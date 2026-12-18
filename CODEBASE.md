@@ -38,7 +38,8 @@ notwik/
 │       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch)
 │       │   ├── tree.ts               # Folder/note tree from a flat listing (.html notes, read-only .md notes)
 │       │   ├── doc-root-ops.ts       # Create/rename/move notes and folders with validation
-│       │   ├── session.ts            # Open note state: dirty, tags, save, external changes and conflicts
+│       │   ├── session.ts            # Open note state: dirty, tags, save, external changes, conflicts and conflict snapshots
+│       │   ├── content-diff.ts       # Side-by-side rendered content, formatting and property diff for external-edit conflicts (T127)
 │       │   ├── remote.ts             # Block / restore remote resource URLs
 │       │   ├── assets.ts             # '<note>.assets' images and their editor URLs
 │       │   ├── note-index.ts         # Index of all notes: links, backlinks, orphans, search data, cache
@@ -73,6 +74,7 @@ notwik/
 │           ├── folder-meta.test.ts   # folder settings read/write, kept keys, damaged files, excluded folders
 │           ├── trash.test.ts         # trash: one item per deletion, manifest or guessed path, free name on restore, purge
 │           ├── session.test.ts       # save, tags, external change, conflict resolution
+│           ├── content-diff.test.ts  # rendered text, inline/block formatting, table, code and property diffs (T127)
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           ├── links.test.ts         # href resolving, rewriting, index
 │           ├── search.test.ts        # body text, ranking, tag filter, index cache
@@ -181,6 +183,7 @@ notwik/
     │   │   ├── AboutDialog.svelte    # About window from the App menu (T168): icon, version, repository link
     │   │   ├── TrashSection.svelte   # Content of the Trash dialog: size, items (path, time, size), checkboxes with Shift range, restore, delete selected, empty (inline confirm)
     │   │   ├── UnsavedDialog.svelte  # Save / don't save / cancel
+│   │   ├── ConflictDiffDialog.svelte # Side-by-side rendered content & formatting diff on external-edit conflicts (T127)
     │   │   ├── SearchPanel.svelte    # Search box, tag filter or indexing progress, results
     │   │   ├── LinksPanel.svelte     # Backlinks, broken links, unused attachments
     │   │   ├── Dialog.svelte         # Prompt / confirmation modal

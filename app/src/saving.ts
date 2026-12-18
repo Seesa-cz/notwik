@@ -144,6 +144,7 @@ export class Saving implements TabGuard {
   saveCopy = async () => {
     const app = this.app;
     await this.queue.run(async () => {
+      this.dialogs.conflictDiff = null;
       const session = app.currentTab()!.session;
       const path = session.path!;
       const dir = dirname(path);
@@ -163,9 +164,21 @@ export class Saving implements TabGuard {
   /** Conflict: throw the editor text away or write it over the file. */
   resolve = (how: 'discard' | 'overwrite') => {
     void this.queue.run(async () => {
+      this.dialogs.conflictDiff = null;
       await this.app.currentTab()?.session[how]();
       await this.refresh();
       this.app.message = null;
+    });
+  };
+
+  /** Conflict: compare the rendered content and formatting of the file version and the editor version (T127). */
+  compare = () => {
+    void this.queue.run(async () => {
+      const tab = this.app.currentTab();
+      if (!tab) return;
+      const versions = await tab.session.conflictVersions();
+      this.app.sync([tab]);
+      this.dialogs.conflictDiff = versions;
     });
   };
 }

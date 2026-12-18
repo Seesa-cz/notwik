@@ -90,7 +90,7 @@ export function createWebServer(o: WebOptions): Server {
   // One shared watcher for all browsers; debounce coalesces atomic write bursts (.tmp + rename).
   let sseTimer: ReturnType<typeof setTimeout> | undefined;
   const pendingPaths = new Set<string>();
-  void o.storage.watch((change: StorageChange) => {
+  const unwatch = o.storage.watch((change: StorageChange) => {
     for (const p of change.paths) pendingPaths.add(p);
     if (!clients.size) { pendingPaths.clear(); return; }
     clearTimeout(sseTimer);
@@ -267,7 +267,7 @@ export function createWebServer(o: WebOptions): Server {
     return serveFile(req, res, file, join(appDir, 'web.html'));
   }
 
-  return createServer((req, res) => {
+  const server = createServer((req, res) => {
     handle(req, res).catch((e: unknown) => {
       if (res.headersSent) { res.end(); return; }
       if (e instanceof HttpError) return send(res, e.status, e.message);
@@ -275,4 +275,10 @@ export function createWebServer(o: WebOptions): Server {
       send(res, 500, 'internal error');
     });
   });
+  server.on('close', () => {
+    clearTimeout(sseTimer);
+    void unwatch.then((off) => off());
+    o.tools.stop();
+  });
+  return server;
 }

@@ -1,8 +1,9 @@
 // State of the open note: dirty tracking, save, and reaction to changes made outside the app (D16).
-import { isoTimestamp, readMeta, readProperties, readTags, setMeta, setTags, type NoteProperties } from './meta';
+import type { NoteSnapshot } from './content-diff';
+import { isoTimestamp, readMeta, readProperties, readTags, readTitle, setMeta, setTags, type NoteProperties } from './meta';
 import { joinNote, splitNote, type NoteParts } from './note';
 import { sanitizeBody } from './sanitize';
-import { remapPath } from './paths';
+import { noteStem, remapPath } from './paths';
 import { formatFor, type NoteInfo } from './note-format';
 import type { Storage } from './storage';
 
@@ -16,6 +17,12 @@ export interface EditorPort {
 
 /** Set when the file changed or disappeared while the editor holds unsaved changes. */
 export type Conflict = 'modified' | 'deleted' | null;
+
+export interface ConflictVersions {
+  path: string;
+  disk: NoteSnapshot;
+  local: NoteSnapshot;
+}
 
 interface OpenNote {
   path: string;
@@ -171,6 +178,41 @@ export class NoteSession {
   /** Conflict resolution: write the editor content to `path` (a free name) and continue there. */
   async saveAs(path: string): Promise<void> {
     if (this.note) await this.write(path);
+  }
+
+  /**
+   * Returns the file version on disk and the unsaved editor version for comparing a `'modified'` conflict (T127);
+   * returns null and updates `conflict` if the file was deleted or reverted meanwhile.
+   */
+  async conflictVersions(): Promise<ConflictVersions | null> {
+    const note = this.note;
+    if (!note || note.readOnly) return null;
+    const current = await this.readCurrent(note.path);
+    if (current === null) {
+      this.conflict = 'deleted';
+      return null;
+    }
+    if (current === note.disk) {
+      this.conflict = null;
+      return null;
+    }
+    const diskParts = splitNote(current);
+    const fallbackTitle = noteStem(note.path);
+    return {
+      path: note.path,
+      disk: {
+        title: readTitle(diskParts.prefix) || fallbackTitle,
+        tags: readTags(diskParts.prefix),
+        properties: readProperties(diskParts.prefix),
+        body: sanitizeBody(diskParts.body),
+      },
+      local: {
+        title: readTitle(note.parts.prefix) || fallbackTitle,
+        tags: readTags(note.parts.prefix),
+        properties: readProperties(note.parts.prefix),
+        body: sanitizeBody(this.editor.getBody()),
+      },
+    };
   }
 
   /**

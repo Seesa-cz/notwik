@@ -940,3 +940,38 @@ test('update check: the settings switch is on by default in the app and is saved
   await dialog(page).getByRole('button', { name: 'Použít' }).click();
   await expect.poll(() => page.evaluate(() => window.fake!.settings.checkUpdates)).toBe(false);
 });
+
+test('conflict compare: shows rendered text and formatting changes without HTML tags and resolves from the dialog', async ({ page }) => {
+  await start(page);
+  await openNote(page, 'Alpha');
+  await editorBody(page).getByText('apples').dblclick();
+  await page.keyboard.press('ControlOrMeta+b');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Extra local sentence.');
+
+  await page.evaluate(() => window.fake!.externalWrite('Alpha.html',
+    (window.fake!.files.get('Alpha.html') ?? '').replace('apples.', 'pears.')));
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Soubor byl změněn mimo aplikaci');
+  await alert.getByRole('button', { name: 'Porovnat změny…' }).click();
+
+  const cmp = page.getByRole('dialog', { name: 'Porovnání verzí — Alpha' });
+  await expect(cmp).toBeVisible();
+  await expect(cmp.getByTestId('diff-disk').first()).toContainText('pears.');
+  await expect(cmp.getByTestId('diff-local').first()).toContainText('Extra local sentence.');
+  await expect(cmp).toContainText('Změna formátování: tučné');
+  // Rendered content, never raw HTML source tags.
+  await expect(cmp).not.toContainText('<strong>');
+  await expect(cmp).not.toContainText('<p>');
+  // Unchanged second paragraph is collapsed until expanded.
+  const collapsed = cmp.getByRole('button', { name: /1 shodná část skryta/ });
+  await expect(collapsed).toBeVisible();
+  await collapsed.click();
+  await expect(cmp.getByTestId('diff-row')).toHaveCount(2);
+
+  await cmp.getByRole('button', { name: 'Přepsat soubor mou verzí' }).click();
+  await expect(cmp).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
+  expect(await page.evaluate(() => window.fake!.files.get('Alpha.html'))).toContain('Extra local sentence.');
+});

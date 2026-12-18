@@ -35,7 +35,13 @@ export { checkHtmlProfile, type ProfileIssue, type ProfileResult } from './html-
 export { paletteNames, blockAliases, lightPaletteColors, paletteThemeEntries, type PaletteName, type PaletteThemeKey } from './palette';
 export { parseThemeFile, themeFileText, colorIsDark, type ParsedTheme, type ThemeFileWarning, type ThemeWarningKind } from './theme-file';
 export { search, searchNotes, bodyText, fold, type IndexedNote, type SearchHit, type SearchDocument, type TagMode } from './search';
-export { NoteSession, type EditorPort, type Conflict } from './session';
+export { NoteSession, type EditorPort, type Conflict, type ConflictVersions } from './session';
+export {
+  diffNoteContent, diffNoteProperties,
+  type NoteSnapshot, type PropertyDiffField, type PropertyDiff, type CalloutKind, type BlockKind, type FormatChangeKind,
+  type InlineMarks, type InlineToken, type DiffSpan, type CodeLineDiff, type TableCellView, type TableRowDiff,
+  type BlockView, type BlockDiff, type NoteContentDiff,
+} from './content-diff';
 export {
   DevlogError, DEV_KINDS, TASK_STATES, devDir, checkSlug, skeleton as devSkeleton, parseTasks, addTask, setTaskState, appendLog, parseDecisions, addDecision,
   setDecisionStatus, type DevKind, type TaskState, type NewDecision,
