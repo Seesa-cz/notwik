@@ -52,6 +52,7 @@ notwik/
 │       │   ├── semantic-sync.ts      # SemanticSync: full sync with stale-only upload, single note upsert/remove
 │       │   ├── html-profile.ts       # checkHtmlProfile: sanitize + colors to classes + warnings against the HTML profile
 │       │   ├── color-classes.ts      # Inline colors of HTML → palette classes (OKLCH nearest name), drops body colors
+│       │   ├── code-highlight.ts     # Syntax tokenizer and language registry for code blocks (Cisco IOS, PowerShell, CMD, Bash, Python, Perl, …)
 │       │   ├── search.ts             # Fulltext and tag search, note picker search
 │       │   └── links.ts              # Anchors and image refs in raw HTML, relative hrefs, rewrite on move
 │       └── test/
@@ -67,6 +68,7 @@ notwik/
 │           ├── note-format.test.ts   # htmlFormat read/new document, formatFor
 │           ├── markdown.test.ts      # Markdown format: frontmatter, links, chunks, tree/index/sync, read-only session
 │           ├── color-classes.test.ts # color parsing, nearest palette name, normalization rules
+│           ├── code-highlight.test.ts# language aliases and syntax tokenization across all grammars
 │           ├── doc-root-ops.test.ts  # tree and create/rename/move
 │           ├── folder-meta.test.ts   # folder settings read/write, kept keys, damaged files, excluded folders
 │           ├── trash.test.ts         # trash: one item per deletion, manifest or guessed path, free name on restore, purge
@@ -152,6 +154,7 @@ notwik/
     │   │   ├── palette-colors.ts     # Toolbar text/highlight colors limited to the palette, stored as nw-* classes
     │   │   ├── clipboard-colors.ts   # Copy/cut: palette classes → inline hex (Light variant) in the text/html flavour
     │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
+    │   │   ├── code-blocks.ts        # Inline code & code block buttons, in-place Enter/Tab/paste editing, CSS.highlights, floating language/copy bar
     │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
     │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
     │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
@@ -266,6 +269,7 @@ notwik/
 | `app/src/update-check.ts` | `newerRelease(current, fetch?)` → `{version, url}` or null (GET `api.github.com/repos/Seesa-cz/notwik/releases/latest`, errors = null), `isNewer(a, b)`; called once in `App.start()` on desktop when `settings_check_updates` is on; banner in `App.svelte` |
 | `packages/core/src/html-profile.ts` | `checkHtmlProfile(body, palette?)` → `{ html, issues }`; warns about unknown/doubled classes, invisible white text, `<style>`, foreign inline styles |
 | `packages/core/src/color-classes.ts` | `normalizeColors(html, palette)` → html + reported changes; `inlinePaletteColors(html, palette)` (classes → inline styles); `nearestPaletteName`, `parseCssColor`; palette = Light values passed by the caller |
+| `packages/core/src/code-highlight.ts` | `CODE_LANGUAGES`, `TOKEN_KINDS`, `normalizeCodeLanguage`, `languageTagFromClass`, `codeLanguageLabel`, `tokenizeCode(lang, code)` → `{kind, start, end}[]` |
 | `app/src/editor/skin.ts` | HugeRTE UI skin (oxide / oxide-dark) as one `<style>`; `setEditorSkin(dark)` switches it live |
 | `app/src/editor/content-theme.ts` | `contentThemeCss(values)`, `paletteSwatches(kind)`, `setContentTheme(values)` (called by `applyTheme`), `followContentTheme(editor)` keep a `<style>` in every editor iframe current |
 | `app/src/editor/lang-cs.ts` | `czech` — key = English text HugeRTE asks for, value = Czech; registered with `hugerte.addI18n('cs', …)`, used when the UI language is Czech |
@@ -277,6 +281,7 @@ notwik/
 | `app/src/editor/images.ts` | `setupImages`, `claimImageContent` (WebKitGTK blob/file URI): rasters become assets, SVG is inlined |
 | `app/src/editor/placeholder.ts` | `placeholderCss`, `setupPlaceholder` |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
+| `app/src/editor/code-blocks.ts` | `setupCodeBlocks`, `toggleInlineCode`, `applyCodeBlock`, `setBlockLanguage`, `getBlockLanguageTag`: toolbar buttons, in-place Enter/Tab/paste inside `<pre>`, `CSS.highlights`, floating corner language selector + Copy |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body (read-only mode without toolbar for Markdown), paste filter, `allowRemote` |
 | `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
 | `app/src/app-state.svelte.ts` | `AppState` — reactive window state (`$state`/`$derived`), `sync()`, `report(e)`, tree selection (`reveal`, `selectNote`, `targetDir`, `expandAll`), scroll lock (`toggleLock`, `unlock`); `noteNode(path)` |

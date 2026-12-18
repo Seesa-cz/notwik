@@ -40,3 +40,7 @@ export {
   DevlogError, DEV_KINDS, TASK_STATES, devDir, checkSlug, skeleton as devSkeleton, parseTasks, addTask, setTaskState, appendLog, parseDecisions, addDecision,
   setDecisionStatus, type DevKind, type TaskState, type NewDecision,
 } from './devlog';
+export {
+  CODE_LANGUAGES, TOKEN_KINDS, MAX_HIGHLIGHT_CHARS, normalizeCodeLanguage, languageTagFromClass, codeLanguageLabel, tokenizeCode,
+  type CodeLanguageId, type CodeLanguage, type TokenKind, type CodeToken,
+} from './code-highlight';

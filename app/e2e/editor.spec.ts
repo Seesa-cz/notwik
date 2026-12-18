@@ -370,3 +370,157 @@ test('dev history notes (D55) survive the editor and stay editable by the tools'
   expect(result.decisions).toEqual([['D1', 'superseded by D2'], ['D2', 'rejected']]);
   expect(result.more).toBe('T3trueD3');
 });
+
+test('inline code button toggles <code> without automatic backtick triggers', async ({ page }) => {
+  await load(page, '<p>run ipconfig now</p>');
+  await page.evaluate(() => window.harness!.select('ipconfig'));
+  const inlineBtn = page.getByRole('button', { name: 'Inline code' });
+  await inlineBtn.click();
+  expect(await body(page)).toBe('<p>run <code>ipconfig</code> now</p>');
+
+  await inlineBtn.click();
+  expect(await body(page)).toBe('<p>run ipconfig now</p>');
+
+  // Backticks typed in text stay literal characters (no auto-markdown trigger).
+  await page.evaluate(() => window.harness!.select('now'));
+  await page.keyboard.type('`literal` ');
+  expect(await body(page)).toContain('`literal`');
+  expect(await body(page)).not.toContain('<code>literal</code>');
+});
+
+test('code block split button, in-place Enter/Tab/Shift+Tab/Ctrl+Enter and plain-text paste', async ({ page }) => {
+  await load(page, '<p>interface Gi0/1</p><p>no shutdown</p>');
+  await page.evaluate(() => {
+    const doc = window.harness!.editor.getDoc();
+    const rng = doc.createRange();
+    rng.setStart(doc.body.firstChild!.firstChild!, 0);
+    rng.setEnd(doc.body.lastChild!.firstChild!, 11);
+    window.harness!.editor.focus();
+    window.harness!.editor.selection.setRng(rng);
+  });
+
+  // Open the Code block split-button menu and pick Cisco IOS.
+  await page.locator('[aria-label="Code block"] .tox-tbtn.tox-split-button__chevron').click();
+  await page.getByRole('menuitemradio', { name: 'Cisco IOS' }).click();
+  expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\nno shutdown</code></pre>');
+
+  // Inline code button is disabled while inside a code block.
+  await expect(page.getByRole('button', { name: 'Inline code' })).toHaveAttribute('aria-disabled', 'true');
+
+  // Place caret at start of line 2, press Tab to indent 4 spaces, then Enter to add an indented line.
+  await page.evaluate(() => {
+    const doc = window.harness!.editor.getDoc();
+    const text = doc.querySelector('pre code')!.firstChild as Text;
+    const idx = text.data.indexOf('no shutdown');
+    const rng = doc.createRange();
+    rng.setStart(text, idx);
+    rng.collapse(true);
+    window.harness!.editor.focus();
+    window.harness!.editor.selection.setRng(rng);
+  });
+  await page.keyboard.press('Tab');
+  expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\n    no shutdown</code></pre>');
+
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('description Uplink');
+  expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\n    no shutdown\n    description Uplink</code></pre>');
+
+  // Shift+Tab unindents the current line cleanly.
+  await page.keyboard.press('Shift+Tab');
+  expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\n    no shutdown\ndescription Uplink</code></pre>');
+
+  // Pasting rich HTML inside `<pre>` inserts plain text only (no spans or styles).
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => {
+    const doc = window.harness!.editor.getDoc();
+    const data = new DataTransfer();
+    data.setData('text/plain', ' exit');
+    data.setData('text/html', '<span style="color:#ff0000"><b> exit</b></span>');
+    doc.querySelector('pre code')!.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+  });
+  expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\n    no shutdown\ndescription Uplink\n exit</code></pre>');
+
+  // Ctrl+Enter steps out below the trailing code block into a new paragraph.
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.keyboard.type('After block');
+  expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\n    no shutdown\ndescription Uplink\n exit</code></pre>\n<p>After block</p>');
+
+  // Converting a `<p>` whose lines are separated by `<br>` (and `&nbsp;` indentation) keeps every line break.
+  await load(page, '<h1>Title</h1><p>sh run<br>!<br>interface gi1/0/15<br>\u00a0switch acc vlan 16<br>\u00a0span portf</p>');
+  await page.evaluate(() => window.harness!.select('interface gi1/0/15'));
+  await page.locator('[aria-label="Code block"] .tox-tbtn').first().click();
+  expect(await body(page)).toBe(
+    '<h1>Title</h1>\n<pre><code class="language-cisco">sh run\n!\ninterface gi1/0/15\n switch acc vlan 16\n span portf</code></pre>',
+  );
+});
+
+test('corner language picker, copy button, CSS highlights and dark/light code theme leave HTML clean', async ({ page, browserName }) => {
+  if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+
+  const initial = '<p>Lead 1</p>\n<p>Lead 2</p>\n<p>Lead 3</p>\n<p>Lead 4</p>\n'
+    + '<pre><code class="language-cisco">! uplink\ninterface Gi0/1\n ip address 10.0.0.1 255.255.255.0\n no shutdown</code></pre>';
+  await load(page, initial);
+
+  // CSS Custom Highlight API registers syntax token highlights without touching note HTML.
+  const highlightCount = await page.evaluate(() => {
+    const win = window.harness!.editor.getDoc().defaultView as unknown as { CSS?: { highlights?: Map<string, { size: number }> } };
+    const reg = win?.CSS?.highlights;
+    if (!reg) return -1;
+    let total = 0;
+    for (const [k, v] of reg.entries()) if (k.startsWith('nw-tok-')) total += v.size;
+    return total;
+  });
+  expect(highlightCount).toBeGreaterThanOrEqual(6);
+  expect(await body(page)).toBe(initial);
+
+  // Focusing the code block places the floating bar right over the top-right corner of `<pre>` (covering the static badge).
+  const preLocator = page.frameLocator('iframe').locator('pre');
+  await preLocator.click();
+  const bar = page.locator('.nw-code-bar');
+  await expect(bar).toBeVisible();
+  const [preBox, barBox] = await Promise.all([preLocator.boundingBox(), bar.boundingBox()]);
+  expect(preBox && barBox).toBeTruthy();
+  expect(Math.abs(barBox!.y - preBox!.y)).toBeLessThanOrEqual(10);
+  expect(Math.abs((barBox!.x + barBox!.width) - (preBox!.x + preBox!.width))).toBeLessThanOrEqual(12);
+
+  const langSelect = bar.getByLabel('Code language');
+  await expect(langSelect).toHaveValue('cisco');
+
+  // Icon-only copy button copies plain code text and switches aria-label / icon without text clutter or HTML pollution.
+  await bar.getByRole('button', { name: 'Copy' }).click();
+  const copiedBtn = bar.getByRole('button', { name: 'Copied' });
+  await expect(copiedBtn).toBeVisible();
+  expect((await copiedBtn.textContent())?.trim()).toBe('');
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('! uplink\ninterface Gi0/1\n ip address 10.0.0.1 255.255.255.0\n no shutdown');
+  }
+  expect(await body(page)).toBe(initial);
+
+  // Switching language via the corner dropdown updates only the `language-*` class on `<code>`.
+  await langSelect.selectOption('powershell');
+  expect(await body(page)).toContain('<pre><code class="language-powershell">');
+  await langSelect.selectOption('plaintext');
+  expect(await body(page)).toContain('<pre><code>! uplink\ninterface Gi0/1\n ip address 10.0.0.1 255.255.255.0\n no shutdown</code></pre>');
+
+  // Code backgrounds adapt to Dark theme instead of HugeRTE's fixed light grey.
+  await load(page, '<p>plain <code>inline</code></p><pre><code class="language-bash">echo 1</code></pre>');
+  await page.evaluate(() => window.harness!.applyTheme(window.harness!.darkTheme));
+  const darkCodeStyles = await page.evaluate(() => {
+    const doc = window.harness!.editor.getDoc();
+    const inlineBg = getComputedStyle(doc.querySelector('p > code')!).backgroundColor;
+    const preStyle = getComputedStyle(doc.querySelector('pre')!);
+    return { inlineBg, preBg: preStyle.backgroundColor, preColor: preStyle.color };
+  });
+  expect(darkCodeStyles.inlineBg).toBe('rgb(48, 53, 61)');
+  expect(darkCodeStyles.preBg).toBe('rgb(26, 29, 33)');
+  expect(darkCodeStyles.preColor).toBe('rgb(215, 218, 224)');
+
+  // Read-only Markdown view hides the language <select> and shows a static badge + icon Copy button.
+  await page.evaluate(() => window.harness!.note.load('<pre><code class="language-ios-xe">show ip int brief</code></pre>', 'n.md', true));
+  await page.frameLocator('iframe').locator('pre').hover();
+  await expect(bar).toBeVisible();
+  await expect(langSelect).toBeHidden();
+  await expect(bar.locator('.nw-code-lang-badge')).toHaveText('Cisco IOS');
+  await expect(bar.locator('.nw-code-copy')).toBeVisible();
+});

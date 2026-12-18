@@ -20,6 +20,7 @@ import { sanitizeBody } from '@notwik/core';
 import { language } from '../i18n';
 import { czech } from './lang-cs';
 import { setupChecklist } from './checklist';
+import { DEFAULT_CODE_LABELS, setupCodeBlocks, type CodeBlockLabels } from './code-blocks';
 import { claimImageContent, setupImages, type ImageOptions } from './images';
 import { setupLinks, type LinkOptions } from './links';
 import { placeholderCss, setupPlaceholder, type PlaceholderOptions } from './placeholder';
@@ -31,6 +32,7 @@ export interface EditorOptions {
   /** Replaces the default paste filter (plain sanitizing). */
   paste?: (html: string) => string;
   checklistLabel?: string;
+  code?: Partial<CodeBlockLabels>;
   links?: LinkOptions;
   images?: ImageOptions;
   placeholder?: PlaceholderOptions;
@@ -55,7 +57,9 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     // Keep every button visible; the default hides the overflow behind a '…' button.
     toolbar_mode: 'wrap',
     plugins: 'table lists link image code',
-    toolbar: 'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | bullist numlist checklist | table link notelink image | code',
+    toolbar: 'undo redo | blocks | bold italic underline strikethrough codeinline | forecolor backcolor | bullist numlist checklist | table link notelink image codeblock | code',
+    // Keep boundary navigation on inline `<code>` without injecting ZWSP caret markers around `<pre><code>` blocks.
+    inline_boundaries_selector: 'a[href],code:not(pre code),sub,sup,span.mce-annotation',
     ...paletteColorOptions(),
     skin: false,
     content_css: false,
@@ -78,6 +82,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
       setupPaletteColors(e);
       setupClipboardColors(e);
       setupChecklist(e, checklistLabel);
+      setupCodeBlocks(e, { ...DEFAULT_CODE_LABELS, ...options.code });
       setupLinks(e, links);
       if (options.images) setupImages(e, options.images);
       setupPlaceholder(e, placeholder);
