@@ -6,7 +6,6 @@ import { addAsset, imageTypeOfName, isDocumentPath, relativeHref, resolveHref } 
 import type { AppState } from './app-state.svelte';
 import type { Dialogs } from './dialogs.svelte';
 import type { DocRoot } from './doc-root';
-import { createHugeRte } from './editor/hugerte-setup';
 import { insertLink } from './editor/links';
 import { t } from './i18n';
 import type { Queue } from './queue';
@@ -101,6 +100,7 @@ export class Editors {
   /** Svelte action: creates the HugeRTE editor of `tab` inside `target`. */
   mountEditor = (target: HTMLElement, tab: Tab) => {
     void (async () => {
+      const { createHugeRte } = await import('./editor/hugerte-setup');
       const editor = await createHugeRte(target.appendChild(document.createElement('div')), {
         height: '100%',
         paste: (html) => tab.noteEditor.paste(html),

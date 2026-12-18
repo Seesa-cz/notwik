@@ -293,7 +293,7 @@ function fallback(key: ThemeKey, values: Partial<Record<ThemeKey, string>>): str
 }
 
 /** Set the given colors on :root and in the note content of every editor; keys not given keep the default theme value. A dark background also switches form controls and the editor toolbar to dark. */
-export function applyTheme(values: Partial<Record<ThemeKey, string>> = {}): void {
+export function applyTheme(values: Partial<Record<ThemeKey, string>> = {}, loadSkin = true): Promise<void> {
   const root = document.documentElement.style;
   const merged: Record<string, string> = {};
   for (const key of themeKeys) {
@@ -303,7 +303,7 @@ export function applyTheme(values: Partial<Record<ThemeKey, string>> = {}): void
   setContentTheme(merged);
   const dark = colorIsDark(values.background ?? defaultTheme.background);
   root.colorScheme = dark ? 'dark' : 'light';
-  setEditorSkin(dark);
+  return setEditorSkin(dark, loadSkin);
 }
 
-applyTheme();
+void applyTheme({}, false);

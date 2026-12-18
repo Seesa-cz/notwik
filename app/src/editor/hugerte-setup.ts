@@ -9,8 +9,8 @@ import 'hugerte/plugins/lists';
 import 'hugerte/plugins/link';
 import 'hugerte/plugins/image';
 import 'hugerte/plugins/code';
-import './skin';
 import '../theme';
+import { ensureEditorSkin } from './skin';
 import { setupClipboardColors } from './clipboard-colors';
 import { followContentTheme } from './content-theme';
 import { paletteColorOptions, setupPaletteColors } from './palette-colors';
@@ -18,7 +18,6 @@ import contentUiCss from 'hugerte/skins/ui/oxide/content.min.css?inline';
 import contentCss from 'hugerte/skins/content/default/content.min.css?inline';
 import { sanitizeBody } from '@notwik/core';
 import { language } from '../i18n';
-import { czech } from './lang-cs';
 import { setupChecklist } from './checklist';
 import { DEFAULT_CODE_LABELS, setupCodeBlocks, type CodeBlockLabels } from './code-blocks';
 import { claimImageContent, setupImages, type ImageOptions } from './images';
@@ -38,10 +37,16 @@ export interface EditorOptions {
   placeholder?: PlaceholderOptions;
 }
 
-// The interface language of the editor follows the UI language chosen at startup; English is HugeRTE's own.
-hugerte.addI18n('cs', czech);
+let csLoaded = false;
 
 export async function createHugeRte(target: HTMLElement, options: EditorOptions = {}): Promise<Editor> {
+  // The interface language of the editor follows the UI language chosen at startup; English is HugeRTE's own.
+  if (language === 'cs' && !csLoaded) {
+    const { czech } = await import('./lang-cs');
+    hugerte.addI18n('cs', czech);
+    csLoaded = true;
+  }
+  await ensureEditorSkin();
   const {
     height = 700, paste = sanitizeBody, checklistLabel = 'Checklist',
     links = { insertLabel: 'Link to note', insert: () => {}, follow: () => {} },

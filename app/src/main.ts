@@ -2,13 +2,17 @@
 import { invoke } from '@tauri-apps/api/core';
 import { mount } from 'svelte';
 import App from './App.svelte';
-import { isLanguage, setLanguage } from './i18n';
-import { runSelfTest, type LoadedNote } from './selftest';
+import { isLanguage, loadLanguage } from './i18n';
+import type { LoadedNote } from './selftest';
 
 const target = document.querySelector<HTMLElement>('#app')!;
 // The language is read once; changing it in the settings applies after a restart.
 const language = await invoke<string>('settings_language').catch(() => 'cs');
-setLanguage(isLanguage(language) ? language : 'cs');
+await loadLanguage(isLanguage(language) ? language : 'cs');
 const note = await invoke<LoadedNote | null>('load_note');
-if (note) await runSelfTest(target, note);
-else mount(App, { target });
+if (note) {
+  const { runSelfTest } = await import('./selftest');
+  await runSelfTest(target, note);
+} else {
+  mount(App, { target });
+}

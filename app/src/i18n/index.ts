@@ -1,12 +1,12 @@
 // The UI language (D41): chosen before the app is mounted and applied after a restart, so `t` is set once at startup.
+// Czech is the default fallback; the English dictionary is loaded on demand when selected (T184).
 import { DocRootOpError, LinkUpdateError, MAX_ONEDRIVE_PATH } from '@notwik/core';
 import { cs, type Strings } from './cs';
-import { en } from './en';
 
 export type Language = 'cs' | 'en';
 export const LANGUAGES: Language[] = ['cs', 'en'];
-const STRINGS: Record<Language, Strings> = { cs, en };
 const DATE_LOCALES: Record<Language, string> = { cs: 'cs-CZ', en: 'en-GB' };
+let enStrings: Strings | null = null;
 
 /** All user-visible texts in the current language; a live binding, so modules importing it see the language set at startup. */
 export let t: Strings = cs;
@@ -14,10 +14,20 @@ export let language: Language = 'cs';
 
 export const isLanguage = (value: unknown): value is Language => LANGUAGES.includes(value as Language);
 
-export function setLanguage(next: Language): void {
+export function setLanguage(next: Language, loaded?: Strings): void {
   language = next;
-  t = STRINGS[next];
+  if (next === 'cs') t = cs;
+  else if (loaded) { enStrings = loaded; t = loaded; }
+  else if (enStrings) t = enStrings;
   document.documentElement.lang = next;
+}
+
+/** Loads the dictionary of `next` when needed and activates it before mounting the UI. */
+export async function loadLanguage(next: Language): Promise<void> {
+  if (next === 'en' && !enStrings) {
+    enStrings = (await import('./en')).en;
+  }
+  setLanguage(next);
 }
 
 /** Locale for formatting dates in the current language. */

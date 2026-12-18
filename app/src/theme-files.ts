@@ -15,12 +15,12 @@ async function load(name: string): Promise<{ name: string; warnings: ThemeWarnin
   try {
     text = await invoke<string>('theme_read', { name });
   } catch {
-    applyTheme();
+    await applyTheme();
     // Light always exists as built-in values; any other missing file falls back to it.
     return { name: BUILT_IN_THEME, warnings: name === BUILT_IN_THEME ? [] : [{ line: null, kind: 'missing-file', key: name }] };
   }
   const { values, warnings } = parseThemeFile(text, themeKeys);
-  applyTheme(values as Partial<Record<ThemeKey, string>>);
+  await applyTheme(values as Partial<Record<ThemeKey, string>>);
   return { name, warnings };
 }
 

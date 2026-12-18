@@ -33,23 +33,16 @@
   import EditorArea from './ui/EditorArea.svelte';
   import InspectorPanel from './ui/InspectorPanel.svelte';
   import LinksPanel from './ui/LinksPanel.svelte';
-  import PickerDialog from './ui/PickerDialog.svelte';
   import PropertiesPanel from './ui/PropertiesPanel.svelte';
   import SearchPanel from './ui/SearchPanel.svelte';
   import Navigation from './ui/Navigation.svelte';
-  import SettingsDialog from './ui/SettingsDialog.svelte';
-  import TagDialog from './ui/TagDialog.svelte';
-  import TrashDialog from './ui/TrashDialog.svelte';
-  import AboutDialog from './ui/AboutDialog.svelte';
   import TabBar from './ui/TabBar.svelte';
-  import UnsavedDialog from './ui/UnsavedDialog.svelte';
   import type { Autosave, McpSettings, NavigationState, SemanticSettings, TagSort } from './ui/types';
   import TreePanel from './ui/TreePanel.svelte';
   import { WEB } from './platform';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { version as appVersion } from '../package.json';
   import { newerRelease } from './update-check';
-  import WebHeader from './web/WebHeader.svelte';
 
   const app = new AppState();
   const dialogs = new Dialogs();
@@ -225,7 +218,7 @@
 {/snippet}
 
 <div class="root">
-{#if WEB}<WebHeader />{/if}
+{#if WEB}{#await import('./web/WebHeader.svelte') then { default: WebHeader }}<WebHeader />{/await}{/if}
 <div class="app">
   <Navigation bind:this={navigationPanel} state={navigation} change={changeNavigation} menu={menus.openAppMenu}
     menuDisabled={!ready} menuTitle={app.docRoot ?? ''} {docRootName} hasDocRoot={!!app.docRoot}
@@ -341,41 +334,57 @@
   <Dialog {...dialogs.question} />
 {/if}
 {#if dialogs.tagDialogOpen}
-  <TagDialog tags={app.allTags} selected={app.tagFilter} mode={app.tagMode} sort={tagSort} changeSort={changeTagSort}
-    apply={(next, nextMode) => { app.tagFilter = next; app.tagMode = nextMode; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
+  {#await import('./ui/TagDialog.svelte') then { default: TagDialog }}
+    <TagDialog tags={app.allTags} selected={app.tagFilter} mode={app.tagMode} sort={tagSort} changeSort={changeTagSort}
+      apply={(next, nextMode) => { app.tagFilter = next; app.tagMode = nextMode; dialogs.tagDialogOpen = false; }} cancel={() => (dialogs.tagDialogOpen = false)} />
+  {/await}
 {/if}
 {#if dialogs.trashOpen}
-  <TrashDialog trash={trashActions(app, queue, docRoot)} close={() => (dialogs.trashOpen = false)} />
+  {#await import('./ui/TrashDialog.svelte') then { default: TrashDialog }}
+    <TrashDialog trash={trashActions(app, queue, docRoot)} close={() => (dialogs.trashOpen = false)} />
+  {/await}
 {/if}
 {#if dialogs.aboutOpen}
-  <AboutDialog close={() => (dialogs.aboutOpen = false)} report={app.report} />
+  {#await import('./ui/AboutDialog.svelte') then { default: AboutDialog }}
+    <AboutDialog close={() => (dialogs.aboutOpen = false)} report={app.report} />
+  {/await}
 {/if}
 {#if dialogs.settingsOpen}
-  <SettingsDialog autosave={app.autosave} checkUpdates={app.checkUpdates} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
-    reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
-    paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
-    semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
-    semanticExclude={app.docRoot ? app.semanticExclude : null} pickFolder={() => dialogs.pickFolder(app.entries.filter((e) => e.kind === 'dir' && !e.path.split('/').some((s) => isHiddenName(s, 'dir'))).map((e) => e.path), t.semanticExcludeAdd)}
-    rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
+  {#await import('./ui/SettingsDialog.svelte') then { default: SettingsDialog }}
+    <SettingsDialog autosave={app.autosave} checkUpdates={app.checkUpdates} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
+      reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
+      paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
+      semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
+      semanticExclude={app.docRoot ? app.semanticExclude : null} pickFolder={() => dialogs.pickFolder(app.entries.filter((e) => e.kind === 'dir' && !e.path.split('/').some((s) => isHiddenName(s, 'dir'))).map((e) => e.path), t.semanticExcludeAdd)}
+      rebuildIndex={app.docRoot ? () => { dialogs.settingsOpen = false; void docRoot.rebuildIndex(); } : null} />
+  {/await}
 {/if}
 {#if dialogs.unsaved}
-  <UnsavedDialog {...dialogs.unsaved} />
+  {#await import('./ui/UnsavedDialog.svelte') then { default: UnsavedDialog }}
+    <UnsavedDialog {...dialogs.unsaved} />
+  {/await}
 {/if}
 {#if dialogs.menu}
   <ContextMenu {...dialogs.menu} close={() => (dialogs.menu = null)} />
 {/if}
 {#if dialogs.folderChoice}
-  <PickerDialog items={dialogs.folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
-    title={dialogs.folderChoice.title} placeholder={t.searchFolder} done={(item) => dialogs.folderChoice?.done(item)} />
+  {#await import('./ui/PickerDialog.svelte') then { default: PickerDialog }}
+    <PickerDialog items={dialogs.folderChoice.folders} filter={filterFolders} key={(f) => f} label={folderLabel}
+      title={dialogs.folderChoice.title} placeholder={t.searchFolder} done={(item) => dialogs.folderChoice?.done(item)} />
+  {/await}
 {/if}
 {#if dialogs.linkChoice}
-  <PickerDialog items={dialogs.linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
-    title={t.searchNotes} placeholder={t.searchNotes} done={(item) => dialogs.linkChoice?.done(item)} />
+  {#await import('./ui/PickerDialog.svelte') then { default: PickerDialog }}
+    <PickerDialog items={dialogs.linkChoice.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
+      title={t.searchNotes} placeholder={t.searchNotes} done={(item) => dialogs.linkChoice?.done(item)} />
+  {/await}
 {/if}
 {#if dialogs.quickOpen}
-  <PickerDialog items={app.noteIndex.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
-    title={t.quickOpenShort} placeholder={t.searchNotes}
-    done={(note, newTab) => { dialogs.quickOpen = false; if (note) editors.showNote(note.path, newTab); }} />
+  {#await import('./ui/PickerDialog.svelte') then { default: PickerDialog }}
+    <PickerDialog items={app.noteIndex.notes} filter={searchNotes} key={(n) => n.path} label={(n) => n.title} detail={(n) => n.path}
+      title={t.quickOpenShort} placeholder={t.searchNotes}
+      done={(note, newTab) => { dialogs.quickOpen = false; if (note) editors.showNote(note.path, newTab); }} />
+  {/await}
 {/if}
 
 <style>

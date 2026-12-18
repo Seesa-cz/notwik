@@ -1,6 +1,9 @@
 // The whole app (App.svelte and its window modules) over the fake backend of app-harness.ts.
 import { expect, test, type Page } from '@playwright/test';
+import pkg from '../package.json' with { type: 'json' };
 import type { FakeSeed } from './app-harness';
+
+const appVersion = pkg.version;
 
 const note = (title: string, body: string, tags = '') =>
   `<!DOCTYPE html>\n<html lang="cs">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n${tags ? `<meta name="keywords" content="${tags}">\n` : ''}</head>\n<body>\n${body}\n</body>\n</html>\n`;
@@ -878,7 +881,7 @@ test('about: the App menu item below Settings opens a dialog with the app icon, 
   await page.getByRole('menuitem', { name: 'O aplikaci…' }).click();
   const about = page.getByRole('dialog', { name: 'O aplikaci…' });
   await expect(about).toBeVisible();
-  await expect(about.getByTestId('about-version')).toHaveText('Verze 0.1.0');
+  await expect(about.getByTestId('about-version')).toHaveText(`Verze ${appVersion}`);
   await expect(about.getByRole('link', { name: 'https://github.com/Seesa-cz/notwik' })).toBeVisible();
   const icon = about.locator('img');
   expect(await icon.evaluate((img: HTMLImageElement) => [img.complete && img.naturalWidth > 0, img.width, img.height])).toEqual([true, 128, 128]);
@@ -892,20 +895,20 @@ const release = (tag: string) => ({ status: 200, contentType: 'application/json'
 
 test('update check: a newer GitHub release shows a banner whose button opens the release page', async ({ page }) => {
   let asked = 0;
-  await page.route(RELEASES, (route) => { asked++; return route.fulfill(release('v0.2.0')); });
+  await page.route(RELEASES, (route) => { asked++; return route.fulfill(release('v99.0.0')); });
   await start(page, { ...SEED, checkUpdates: true });
-  const banner = page.getByRole('status').filter({ hasText: 'Je dostupná nová verze notwik 0.2.0 (máte 0.1.0).' });
+  const banner = page.getByRole('status').filter({ hasText: `Je dostupná nová verze notwik 99.0.0 (máte ${appVersion}).` });
   await expect(banner).toBeVisible();
   await page.screenshot({ path: 'test-results/update-banner.png' });
   await banner.getByRole('button', { name: 'Otevřít na GitHubu' }).click();
-  expect(await page.evaluate(() => window.fake!.openedUrls)).toEqual(['https://github.com/Seesa-cz/notwik/releases/tag/v0.2.0']);
+  expect(await page.evaluate(() => window.fake!.openedUrls)).toEqual(['https://github.com/Seesa-cz/notwik/releases/tag/v99.0.0']);
   await banner.getByRole('button', { name: 'Zavřít' }).click();
   await expect(banner).toHaveCount(0);
   expect(asked).toBe(1);
 });
 
 test('update check: nothing is shown for the same release, without releases, or when it is off', async ({ page }) => {
-  let answer: () => object = () => release('v0.1.0');
+  let answer: () => object = () => release(`v${appVersion}`);
   let asked = 0;
   await page.route(RELEASES, (route) => { asked++; return route.fulfill(answer()); });
   await start(page, { ...SEED, checkUpdates: true });
@@ -927,7 +930,7 @@ test('update check: nothing is shown for the same release, without releases, or 
 });
 
 test('update check: the settings switch is on by default in the app and is saved', async ({ page }) => {
-  await page.route(RELEASES, (route) => route.fulfill(release('v0.1.0')));
+  await page.route(RELEASES, (route) => route.fulfill(release(`v${appVersion}`)));
   await start(page, { ...SEED, checkUpdates: true });
   await expect(item(page, 'Alpha')).toBeVisible();
   await openSettings(page);
