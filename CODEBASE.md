@@ -154,7 +154,7 @@ notwik/
     │   │   ├── palette-colors.ts     # Toolbar text/highlight colors limited to the palette, stored as nw-* classes
     │   │   ├── clipboard-colors.ts   # Copy/cut: palette classes → inline hex (Light variant) in the text/html flavour
     │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
-    │   │   ├── code-blocks.ts        # Inline code & code block buttons, in-place Enter/Tab/paste editing, CSS.highlights, floating language/copy bar
+    │   │   ├── code-blocks.ts        # Code block split button, in-place Enter/Tab/paste editing, CSS.highlights, floating language/copy bar
     │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
     │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
     │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
@@ -281,7 +281,7 @@ notwik/
 | `app/src/editor/images.ts` | `setupImages`, `claimImageContent` (WebKitGTK blob/file URI): rasters become assets, SVG is inlined |
 | `app/src/editor/placeholder.ts` | `placeholderCss`, `setupPlaceholder` |
 | `app/src/editor/checklist.ts` | `setupChecklist`, `toggleChecklist` |
-| `app/src/editor/code-blocks.ts` | `setupCodeBlocks`, `toggleInlineCode`, `applyCodeBlock`, `setBlockLanguage`, `getBlockLanguageTag`: toolbar buttons, in-place Enter/Tab/paste inside `<pre>`, `CSS.highlights`, floating corner language selector + Copy |
+| `app/src/editor/code-blocks.ts` | `setupCodeBlocks`, `applyCodeBlock`, `setBlockLanguage`, `getBlockLanguageTag`: toolbar split button, in-place Enter/Tab/paste inside `<pre>`, `CSS.highlights`, floating corner language selector + Copy |
 | `app/src/editor/note-editor.ts` | `NoteEditor` — load/get body (read-only mode without toolbar for Markdown), paste filter, `allowRemote` |
 | `app/src/editor/scroll-lock.ts` | `lockScroll(left, right)`: both windows scroll by the same pixels, returns unlock |
 | `app/src/app-state.svelte.ts` | `AppState` — reactive window state (`$state`/`$derived`), `sync()`, `report(e)`, tree selection (`reveal`, `selectNote`, `targetDir`, `expandAll`), scroll lock (`toggleLock`, `unlock`); `noteNode(path)` |

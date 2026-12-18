@@ -106,7 +106,6 @@ export class Editors {
         paste: (html) => tab.noteEditor.paste(html),
         checklistLabel: t.checklist,
         code: {
-          inlineCode: t.inlineCode,
           codeBlock: t.codeBlock,
           language: t.codeLanguage,
           plainText: t.plainText,

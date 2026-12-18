@@ -39,7 +39,6 @@ export const en: Strings = {
   discard: 'Discard my changes',
   conflictCopySuffix: (stamp) => `(conflict ${stamp})`,
   checklist: 'Checklist',
-  inlineCode: 'Inline code',
   codeBlock: 'Code block',
   codeLanguage: 'Code language',
   plainText: 'Plain text',

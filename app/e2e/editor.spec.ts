@@ -371,24 +371,15 @@ test('dev history notes (D55) survive the editor and stay editable by the tools'
   expect(result.more).toBe('T3trueD3');
 });
 
-test('inline code button toggles <code> without automatic backtick triggers', async ({ page }) => {
-  await load(page, '<p>run ipconfig now</p>');
-  await page.evaluate(() => window.harness!.select('ipconfig'));
-  const inlineBtn = page.getByRole('button', { name: 'Inline code' });
-  await inlineBtn.click();
-  expect(await body(page)).toBe('<p>run <code>ipconfig</code> now</p>');
-
-  await inlineBtn.click();
-  expect(await body(page)).toBe('<p>run ipconfig now</p>');
-
+test('code block split button, in-place Enter/Tab/Shift+Tab/Ctrl+Enter and plain-text paste', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'Inline code' })).toHaveCount(0);
   // Backticks typed in text stay literal characters (no auto-markdown trigger).
+  await load(page, '<p>now</p>');
   await page.evaluate(() => window.harness!.select('now'));
   await page.keyboard.type('`literal` ');
   expect(await body(page)).toContain('`literal`');
   expect(await body(page)).not.toContain('<code>literal</code>');
-});
 
-test('code block split button, in-place Enter/Tab/Shift+Tab/Ctrl+Enter and plain-text paste', async ({ page }) => {
   await load(page, '<p>interface Gi0/1</p><p>no shutdown</p>');
   await page.evaluate(() => {
     const doc = window.harness!.editor.getDoc();
@@ -399,13 +390,10 @@ test('code block split button, in-place Enter/Tab/Shift+Tab/Ctrl+Enter and plain
     window.harness!.editor.selection.setRng(rng);
   });
 
-  // Open the Code block split-button menu and pick Cisco IOS.
+  // Open the Code block split-button menu (placed right after Strikethrough) and pick Cisco IOS.
   await page.locator('[aria-label="Code block"] .tox-tbtn.tox-split-button__chevron').click();
   await page.getByRole('menuitemradio', { name: 'Cisco IOS' }).click();
   expect(await body(page)).toBe('<pre><code class="language-cisco">interface Gi0/1\nno shutdown</code></pre>');
-
-  // Inline code button is disabled while inside a code block.
-  await expect(page.getByRole('button', { name: 'Inline code' })).toHaveAttribute('aria-disabled', 'true');
 
   // Place caret at start of line 2, press Tab to indent 4 spaces, then Enter to add an indented line.
   await page.evaluate(() => {

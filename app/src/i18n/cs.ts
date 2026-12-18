@@ -41,7 +41,6 @@ export const cs = {
   discard: 'Zahodit moje změny',
   conflictCopySuffix: (stamp: string) => `(konflikt ${stamp})`,
   checklist: 'Zaškrtávací seznam',
-  inlineCode: 'Řádkový kód',
   codeBlock: 'Blok kódu',
   codeLanguage: 'Jazyk kódu',
   plainText: 'Prostý text',

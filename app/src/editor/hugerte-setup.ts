@@ -57,7 +57,7 @@ export async function createHugeRte(target: HTMLElement, options: EditorOptions 
     // Keep every button visible; the default hides the overflow behind a '…' button.
     toolbar_mode: 'wrap',
     plugins: 'table lists link image code',
-    toolbar: 'undo redo | blocks | bold italic underline strikethrough codeinline | forecolor backcolor | bullist numlist checklist | table link notelink image codeblock | code',
+    toolbar: 'undo redo | blocks | bold italic underline strikethrough codeblock | forecolor backcolor | bullist numlist checklist | table link notelink image | code',
     // Keep boundary navigation on inline `<code>` without injecting ZWSP caret markers around `<pre><code>` blocks.
     inline_boundaries_selector: 'a[href],code:not(pre code),sub,sup,span.mce-annotation',
     ...paletteColorOptions(),

@@ -1,5 +1,5 @@
 // Code formatting tools for HugeRTE (T182):
-// 1. Toolbar buttons for inline `<code>` and block `<pre><code class="language-...">` (no automatic backtick typing triggers).
+// 1. Toolbar split button for `<pre><code class="language-...">` blocks (placed after inline text styles; no automatic backtick typing triggers).
 // 2. Direct in-place editing inside `<pre>`: `\n` newlines on Enter (with auto-indent), 4-space Tab / Shift+Tab, plain-text paste, easy exit below.
 // 3. Live theme-aware syntax highlighting via CSS Custom Highlight API (`CSS.highlights`) — zero DOM mutations inside note HTML.
 // 4. Non-content floating corner bar (`[Language ▾] [Copy]`) mounted in `.tox-edit-area` outside the iframe document.
@@ -10,7 +10,6 @@ import {
 import type { Editor } from 'hugerte';
 
 export interface CodeBlockLabels {
-  inlineCode: string;
   codeBlock: string;
   language: string;
   plainText: string;
@@ -19,18 +18,12 @@ export interface CodeBlockLabels {
 }
 
 export const DEFAULT_CODE_LABELS: CodeBlockLabels = {
-  inlineCode: 'Inline code',
   codeBlock: 'Code block',
   language: 'Code language',
   plainText: 'Plain text',
   copy: 'Copy',
   copied: 'Copied',
 };
-
-const INLINE_CODE_ICON = '<svg width="24" height="24" viewBox="0 0 24 24">'
-  + '<rect x="2.5" y="5.5" width="19" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/>'
-  + '<path d="M9.5 9.2 6.7 12l2.8 2.8M14.5 9.2l2.8 2.8-2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
-  + '</svg>';
 
 const COPY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -280,15 +273,6 @@ function exitBelowPre(editor: Editor, pre: HTMLPreElement): void {
     editor.selection.setCursorLocation(next, 0);
     editor.nodeChanged();
   }
-}
-
-export function toggleInlineCode(editor: Editor): void {
-  if (selectedPre(editor)) return;
-  editor.undoManager.transact(() => {
-    editor.focus();
-    editor.formatter.toggle('code');
-    editor.nodeChanged();
-  });
 }
 
 /** Unwraps `pre` back into `<p>` paragraph(s), one per line. */
@@ -816,24 +800,6 @@ export function setupCodeBlocks(editor: Editor, labels: CodeBlockLabels = DEFAUL
   let lastLanguage: CodeLanguageId = 'plaintext';
   const highlighter = createSyntaxHighlighter(editor);
   let unmountBar: (() => void) | null = null;
-
-  editor.ui.registry.addIcon('nw-code-inline', INLINE_CODE_ICON);
-
-  editor.ui.registry.addToggleButton('codeinline', {
-    icon: 'nw-code-inline',
-    tooltip: labels.inlineCode,
-    onAction: () => toggleInlineCode(editor),
-    onSetup: (api) => {
-      const update = () => {
-        const inPre = !!selectedPre(editor);
-        api.setEnabled(editor.selection.isEditable() && !inPre);
-        api.setActive(!inPre && editor.formatter.match('code'));
-      };
-      editor.on('NodeChange', update);
-      update();
-      return () => editor.off('NodeChange', update);
-    },
-  });
 
   editor.ui.registry.addSplitButton('codeblock', {
     icon: 'code-sample',
