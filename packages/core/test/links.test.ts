@@ -77,16 +77,20 @@ describe('NoteIndex', () => {
     expect(index.backlinks('b.html').map((n) => n.path)).toEqual(['gone.html']);
   });
 
-  it('re-reads only changed notes', async () => {
-    const s = new MemoryStorage({ 'a.html': doc(''), 'b.html': doc('') });
+  it('re-reads only changed notes and skips notes inside hidden folders', async () => {
+    const s = new MemoryStorage({ 'a.html': doc(''), 'b.html': doc(''), 'a.assets/embed.html': doc(''), '.hidden/x.html': doc('') });
     let reads = 0;
     const read = s.readText.bind(s);
     s.readText = (p) => { reads++; return read(p); };
     const index = new NoteIndex();
+    expect(index.staleCount(await s.list())).toBe(2);
     await index.update(s, await s.list());
+    expect(index.notes.map((n) => n.path)).toEqual(['a.html', 'b.html']);
+    expect(index.staleCount(await s.list())).toBe(0);
     await index.update(s, await s.list());
     expect(reads).toBe(2);
     s.put('a.html', doc('<p>new</p>'));
+    expect(index.staleCount(await s.list())).toBe(1);
     await index.update(s, await s.list());
     expect(reads).toBe(3);
   });

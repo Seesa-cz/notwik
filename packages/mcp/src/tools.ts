@@ -5,14 +5,22 @@ import {
   fileStemFromTitle, invalidNameReason, joinDocRootPath, markdownMeta, newNoteDocument, noteFileName, noteStem, parseDecisions, parseTasks, readFolderMeta,
   readProperties, readTags, readTitle, setDecisionStatus, setTaskState, type DevKind, type NewDecision, formatFor, isHiddenName, moveToTrash, isNotePath,
   isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders,
-  writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync,
+  withoutTrash, writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync,
   type ProfileIssue, type SemanticIndex, type Storage, type StorageEntry, type TagMode,
 } from '@notwik/core';
 
 interface SemanticState { pending: number; syncing: boolean; error: string }
 
+/** Optional persistence of the fulltext `NoteIndex` cache across server restarts. */
+export interface IndexCache {
+  load(): Promise<string | null>;
+  save(data: string): Promise<void>;
+}
+
 export class NotwikTools {
   private index = new NoteIndex();
+  private indexCache?: IndexCache;
+  private cacheLoad: Promise<void> | null = null;
 
   private semanticState: SemanticState = { pending: 0, syncing: false, error: '' };
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,10 +31,16 @@ export class NotwikTools {
   constructor(
     private storage: Storage,
     private semantic: SemanticIndex = new NullSemanticIndex(),
-    private options: { debounceMs?: number; retryMs?: number; writeDir?: string } = {},
+    private options: { debounceMs?: number; retryMs?: number; writeDir?: string; indexCache?: IndexCache } = {},
   ) {
     const dir = (options.writeDir ?? '').trim();
     this.writeDir = dir === '' || dir === '.' ? '' : normalizeDocRootPath(dir);
+    this.indexCache = options.indexCache;
+  }
+
+  /** Attaches an index cache when none was given to the constructor (e.g. `createWebServer` wiring `indexFile`). */
+  setIndexCache(cache: IndexCache): void {
+    if (!this.indexCache) this.indexCache = cache;
   }
 
   /** Writes are limited to this category scope; '' = everything. Reading is never limited. */
@@ -107,10 +121,30 @@ export class NotwikTools {
     return syncing || pending ? `the semantic index is catching up (${pending} notes pending); results may be incomplete` : null;
   }
 
+  private ensureCacheLoaded(): Promise<void> {
+    if (!this.indexCache) return Promise.resolve();
+    if (!this.cacheLoad) {
+      const cache = this.indexCache;
+      this.cacheLoad = cache.load()
+        .then((data) => { if (data && this.index.notes.length === 0) this.index.restore(data); })
+        .catch(() => {});
+    }
+    return this.cacheLoad;
+  }
+
   /** Brings the index up to date; only notes whose size or time changed are read again. */
   private async refresh(rawEntries?: StorageEntry[]): Promise<void> {
-    const entries = (rawEntries ?? await this.storage.list()).filter((e) => !e.path.split('/').some((part, i, all) => isHiddenName(part, i < all.length - 1 ? 'dir' : e.kind)));
-    await this.index.update(this.storage, entries);
+    await this.ensureCacheLoaded();
+    const entries = withoutTrash(rawEntries ?? await this.storage.list()).filter((e) => !e.path.split('/').some((p) => p.startsWith('.')));
+    if (await this.index.update(this.storage, entries)) {
+      await this.indexCache?.save(this.index.serialize()).catch(() => {});
+    }
+  }
+
+  /** Brings the note index up to date and returns its serialized cache snapshot. */
+  async serializedIndex(): Promise<string> {
+    await this.refresh();
+    return this.index.serialize();
   }
 
   /** Notes with title and tags, optionally below a category. */
@@ -253,7 +287,10 @@ export class NotwikTools {
   /** Drops the fulltext index and builds it again from the files; the semantic service is brought up to date right after, in the background. */
   async reindex(): Promise<{ notes: number }> {
     this.index = new NoteIndex();
-    await this.refresh();
+    this.cacheLoad = Promise.resolve();
+    const entries = withoutTrash(await this.storage.list()).filter((e) => !e.path.split('/').some((p) => p.startsWith('.')));
+    await this.index.update(this.storage, entries);
+    await this.indexCache?.save(this.index.serialize()).catch(() => {});
     this.syncLater(0);
     return { notes: this.index.notes.length };
   }

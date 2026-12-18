@@ -182,6 +182,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   settings_set_tabs: (a) => { fake.settings.tabs = { tabs: a.tabs, active: a.active, side: a.side }; },
   index_load: () => null,
   index_save: () => null,
+  index_rebuild: () => null,
   doc_root_open: (a) => (a.root === ROOT ? ROOT : fail(`${a.root}: not a folder`)),
   // The real backend hands out a fresh listing every time.
   doc_root_list: () => list(),

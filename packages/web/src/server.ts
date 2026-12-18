@@ -13,6 +13,7 @@ import { NodeStorage } from '@notwik/mcp/node-storage';
 import { NotwikTools } from '@notwik/mcp/tools';
 import { UsageLog } from '@notwik/mcp/usage-log';
 import { createWebServer, HEADER_THEMES, type HeaderTheme } from './app';
+import { fileIndexCache } from './commands';
 import { TokenStore } from './tokens';
 import { UserSettingsStore } from './user-settings';
 
@@ -45,15 +46,20 @@ async function main() {
   await mkdir(data, { recursive: true });
   const url = env.NOTWIK_SEMANTIC_URL;
   const semantic = url ? { url: url.replace(/\/+$/, ''), get token() { return semanticToken(); } } : null;
+  const indexFile = join(data, 'cache', 'index.json');
   const storage = new NodeStorage(docRoot!);
-  const tools = new NotwikTools(storage, semantic ? new LazySemanticIndex(semantic.url) : new NullSemanticIndex());
+  const tools = new NotwikTools(
+    storage,
+    semantic ? new LazySemanticIndex(semantic.url) : new NullSemanticIndex(),
+    { indexCache: fileIndexCache(indexFile) },
+  );
   await tools.start();
   const server = createWebServer({
     storage, docRootDir: docRoot!, tools, appDir, semantic, devUser: env.NOTWIK_DEV_USER, headerTheme,
     tokens: new TokenStore(join(data, 'tokens.json')),
     settings: new UserSettingsStore(join(data, 'users')),
     themesDir: join(data, 'themes'),
-    indexFile: join(data, 'cache', 'index.json'),
+    indexFile,
     usageLog: new UsageLog(join(data, 'logs', 'mcp-usage.jsonl')),
   });
   const port = Number(env.NOTWIK_PORT ?? 8080);

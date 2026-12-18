@@ -4,6 +4,7 @@ import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
 import { fold, NoteIndex, semanticExcludedFolders, withoutTrash } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import { t } from './i18n';
+import { WEB } from './platform';
 import type { Queue } from './queue';
 import type { Saving } from './saving';
 import { LocalFsStorage } from './storage/local-fs';
@@ -34,6 +35,10 @@ export class DocRoot {
     const excluded = app.storage ? await semanticExcludedFolders(app.storage, app.entries) : [];
     if (excluded.join('\n') !== app.semanticExclude.join('\n')) app.semanticExclude = excluded;
     if (app.storage) {
+      // On the web the server keeps the authoritative NoteIndex; pull a fresh snapshot instead of N file reads after bulk changes.
+      if (WEB && app.noteIndex.staleCount(app.entries) > 5) {
+        app.noteIndex.restore((await invoke<string | null>('index_load', { docRoot: app.storage.root })) ?? '');
+      }
       const started = Date.now();
       // Shown only when reading takes a while, so that a watcher refresh of one note does not flicker.
       const progress = (done: number, total: number) => {
@@ -56,6 +61,8 @@ export class DocRoot {
   };
 
   private saveIndexLater() {
+    // The web server owns and persists the shared index; browser uploads would only duplicate traffic and race across users.
+    if (WEB) return;
     clearTimeout(this.indexTimer);
     const [root, index] = [this.app.storage!.root, this.app.noteIndex];
     // The cache only speeds up the next start; a failure is reported but changes nothing else.
@@ -109,6 +116,7 @@ export class DocRoot {
   rebuildIndex = () => this.queue.run(async () => {
     if (!this.app.storage) return;
     this.app.noteIndex = new NoteIndex();
+    if (WEB) this.app.noteIndex.restore((await invoke<string | null>('index_rebuild')) ?? '');
     await this.refresh();
   });
 

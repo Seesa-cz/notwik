@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { NodeStorage } from '@notwik/mcp/node-storage';
+import { NoteIndex } from '@notwik/core';
 import { NotwikTools } from '@notwik/mcp/tools';
 import { createWebServer } from '../src/app';
+import { fileIndexCache } from '../src/commands';
 import { TokenStore } from '../src/tokens';
 import { UserSettingsStore, userFileName } from '../src/user-settings';
 
@@ -126,6 +128,37 @@ describe('web server', () => {
     while (!text.includes('doc-root-change')) text += new TextDecoder().decode((await reader.read()).value);
     controller.abort();
     expect(text).toContain('event: doc-root-change');
+  });
+
+  it('serves the server NoteIndex read-only via index_load, persists it on disk and rebuilds via index_rebuild', async () => {
+    const raw = (await (await invoke('u', 'index_load')).json()) as string;
+    const browserIndex = new NoteIndex();
+    browserIndex.restore(raw);
+    const entries = await new NodeStorage(join(dir, 'docroot')).list();
+    expect(browserIndex.notes).toEqual([{ path: 'a.html', title: 'Alpha' }]);
+    // Stamps match the server listing, so a cold browser open reads zero individual note files.
+    expect(browserIndex.staleCount(entries)).toBe(0);
+    // The server wrote index.json itself; client index_save is a harmless no-op that cannot corrupt it.
+    const indexPath = join(dir, 'data', 'cache', 'index.json');
+    expect(await readFile(indexPath, 'utf8')).toBe(raw);
+    expect((await invoke('u', 'index_save', { data: 'corrupted' })).status).toBe(200);
+    expect(await readFile(indexPath, 'utf8')).toBe(raw);
+
+    // A restarted NotwikTools instance restores index.json without re-reading unchanged note files.
+    const storage2 = new NodeStorage(join(dir, 'docroot'));
+    let reads = 0;
+    const origRead = storage2.readText.bind(storage2);
+    storage2.readText = (p) => { reads++; return origRead(p); };
+    const tools2 = new NotwikTools(storage2, undefined, { indexCache: fileIndexCache(indexPath) });
+    expect(await tools2.list()).toEqual([{ path: 'a.html', title: 'Alpha', tags: [] }]);
+    expect(reads).toBe(0);
+
+    // index_rebuild drops the cache, re-reads from disk and returns the fresh snapshot.
+    await writeFile(join(dir, 'docroot', 'b.html'), NOTE.replace('Alpha', 'Beta'));
+    const rebuilt = (await (await invoke('u', 'index_rebuild')).json()) as string;
+    const afterRebuild = new NoteIndex();
+    afterRebuild.restore(rebuilt);
+    expect(afterRebuild.notes.map((n) => n.title)).toEqual(['Alpha', 'Beta']);
   });
 });
 

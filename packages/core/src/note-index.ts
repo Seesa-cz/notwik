@@ -4,11 +4,15 @@ import { formatFor } from './note-format';
 import { assetsDirFor, isDocumentPath } from './paths';
 import { fold, search, type IndexedNote, type SearchDocument, type SearchHit, type TagMode } from './search';
 import type { Storage, StorageEntry } from './storage';
+import { isHiddenName } from './tree';
 
 /** Raise when the shape of Indexed or the way it is computed changes, so that old caches are dropped. */
 const CACHE_VERSION = 2;
 const CS_COLLATOR = new Intl.Collator('cs');
 const PATH_COLLATOR = new Intl.Collator();
+
+const isHiddenNotePath = (path: string): boolean =>
+  path.split('/').some((part, i, all) => isHiddenName(part, i < all.length - 1 ? 'dir' : 'file'));
 
 interface Indexed extends SearchDocument {
   stamp: string;
@@ -40,7 +44,7 @@ export class NoteIndex {
     const toRead: { path: string; stamp: string }[] = [];
     let changed = false;
     for (const e of entries) {
-      if (e.kind !== 'file' || !isDocumentPath(e.path)) continue;
+      if (e.kind !== 'file' || !isDocumentPath(e.path) || isHiddenNotePath(e.path)) continue;
       const stamp = `${e.modified}:${e.size}`;
       const known = this.index.get(e.path);
       if (known?.stamp === stamp) next.set(e.path, known);
@@ -61,6 +65,16 @@ export class NoteIndex {
     this.index = next;
     if (changed) this.invalidateDerived();
     return changed;
+  }
+
+  /** Number of documents in `entries` whose stamp is missing or outdated in the index. */
+  staleCount(entries: StorageEntry[]): number {
+    let stale = 0;
+    for (const e of entries) {
+      if (e.kind !== 'file' || !isDocumentPath(e.path) || isHiddenNotePath(e.path)) continue;
+      if (this.index.get(e.path)?.stamp !== `${e.modified}:${e.size}`) stale++;
+    }
+    return stale;
   }
 
   serialize(): string {

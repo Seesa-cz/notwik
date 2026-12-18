@@ -1,6 +1,7 @@
 // The app's backend commands (the Tauri `invoke` names, D70) implemented for the web server. Arguments and results have the shapes
 // of the Rust commands in app/src-tauri/src; commands of desktop-only features answer with an error the app shows as a message.
 import { assetsDirFor, basename, isDocumentPath, isHiddenName, isTrashPath, moveToTrash, normalizeDocRootPath, type Storage } from '@notwik/core';
+import type { IndexCache, NotwikTools } from '@notwik/mcp/tools';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -12,6 +13,7 @@ export const DOC_ROOT_LABEL = 'DocRoot';
 export interface CommandContext {
   user: string;
   storage: Storage;
+  tools: NotwikTools;
   settings: UserSettingsStore;
   /** Folder of the theme files, shared by all users. */
   themesDir: string;
@@ -54,6 +56,13 @@ function writeIndexAtomic(file: string, data: string): Promise<void> {
   });
   indexWrites.set(file, next);
   return next;
+}
+
+export function fileIndexCache(file: string): IndexCache {
+  return {
+    load: () => readFile(file, 'utf8').catch(() => null),
+    save: (data: string) => writeIndexAtomic(file, data),
+  };
 }
 
 export const commands: Record<string, Command> = {
@@ -139,8 +148,10 @@ export const commands: Record<string, Command> = {
   paths_info: () => null,
   paths_open: desktopOnly('App folders'),
 
-  index_load: (_a, c) => readFile(c.indexFile, 'utf8').catch(() => null),
-  index_save: (a, c) => writeIndexAtomic(c.indexFile, str(a, 'data')),
+  // The server keeps and persists the shared NoteIndex in NotwikTools; browsers read it and never overwrite it.
+  index_load: (_a, c) => c.tools.serializedIndex(),
+  index_save: () => null,
+  index_rebuild: async (_a, c) => { await c.tools.reindex(); return c.tools.serializedIndex(); },
 
   // Self-test and dropped OS files are desktop features.
   load_note: () => null,

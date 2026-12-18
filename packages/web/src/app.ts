@@ -10,7 +10,7 @@ import { normalizeDocRootPath, type Storage, type StorageChange } from '@notwik/
 import { buildServer } from '@notwik/mcp/register';
 import type { NotwikTools } from '@notwik/mcp/tools';
 import type { UsageLog } from '@notwik/mcp/usage-log';
-import { CommandError, runCommand, type CommandContext } from './commands';
+import { CommandError, fileIndexCache, runCommand, type CommandContext } from './commands';
 import { TOKEN_DAYS, type TokenStore } from './tokens';
 import type { UserSettingsStore } from './user-settings';
 
@@ -85,6 +85,7 @@ export function createWebServer(o: WebOptions): Server {
   const fetchImpl = o.fetchImpl ?? fetch;
   const docRootDir = resolve(o.docRootDir);
   const appDir = resolve(o.appDir);
+  o.tools.setIndexCache(fileIndexCache(o.indexFile));
 
   // One shared watcher for all browsers; debounce coalesces atomic write bursts (.tmp + rename).
   let sseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -113,7 +114,7 @@ export function createWebServer(o: WebOptions): Server {
   };
 
   const context = (user: string): CommandContext => ({
-    user, storage: o.storage, settings: o.settings, themesDir: o.themesDir, indexFile: o.indexFile,
+    user, storage: o.storage, tools: o.tools, settings: o.settings, themesDir: o.themesDir, indexFile: o.indexFile,
     semantic: { configured: o.semantic !== null, ready: semanticReady },
   });
 
