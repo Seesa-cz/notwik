@@ -3,7 +3,7 @@ import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { formatFor } from './note-format';
 import type { SemanticIndex, SemanticNote } from './semantic';
 import type { Storage, StorageEntry } from './storage';
-import { containingFolder, isDocumentPath } from './paths';
+import { containingFolder, isDocumentPath, noteStem } from './paths';
 
 const BATCH_NOTES = 50;
 const BATCH_CHARS = 1_500_000;
@@ -69,11 +69,16 @@ export class SemanticSync {
     } catch {
       return null; // Removed meanwhile or not UTF-8: the next sync decides.
     }
-    if (format.readSemantic) {
-      const { title, tags, chunks } = format.readSemantic(path, content);
-      return { path, stamp, title, tags, chunks };
+    try {
+      if (format.readSemantic) {
+        const { title, tags, chunks } = format.readSemantic(path, content);
+        return { path, stamp, title, tags, chunks };
+      }
+      const info = format.read(path, content);
+      return { path, stamp, title: info.title, tags: info.tags, chunks: format.chunks(content) };
+    } catch {
+      // A note that cannot be parsed must not stop the others (T194); without chunks the service drops its older version.
+      return { path, stamp, title: noteStem(path), tags: [], chunks: [] };
     }
-    const info = format.read(path, content);
-    return { path, stamp, title: info.title, tags: info.tags, chunks: format.chunks(content) };
   }
 }

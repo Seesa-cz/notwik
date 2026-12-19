@@ -34,6 +34,16 @@ describe('SemanticSync', () => {
     expect(await sync.syncAll(await storage.list())).toBe(1);
   });
 
+  it('a note that cannot be parsed does not stop the others; its older version is dropped', async () => {
+    const bomb = `---\na: &a [x, x, x, x, x, x, x, x, x]\n${['b', 'c', 'd', 'e', 'f'].map((k, i) => `${k}: &${k} [${Array(9).fill(`*${'abcde'[i]}`).join(', ')}]`).join('\n')}\n---\ntext\n`;
+    const storage = new MemoryStorage({ 'a.html': note('A', '<p>x</p>'), 'bad.md': bomb, 'deep.md': `${'>'.repeat(20_000)} x`, 'z.html': note('Z', '<p>y</p>') });
+    const index = new FakeIndex();
+    await new SemanticSync(storage, index).syncAll(await storage.list());
+    const sent = index.uploads.flat();
+    expect(sent.filter((n) => n.chunks.length).map((n) => n.path)).toEqual(['a.html', 'z.html']);
+    expect(sent.find((n) => n.path === 'bad.md')).toMatchObject({ title: 'bad', chunks: [] });
+  });
+
   it('removes notes the service knows but the DocRoot no longer has', async () => {
     const storage = new MemoryStorage({ 'a.html': note('A', '<p>x</p>') });
     const index = new FakeIndex();
