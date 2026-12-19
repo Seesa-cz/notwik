@@ -1,6 +1,7 @@
 // The notwik_* MCP tools over a NotwikTools, shared by the stdio and the HTTP mode (D44, D49).
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { version } from '../package.json';
 import type { NotwikTools } from './tools';
 import type { UsageContext } from './usage-log';
 
@@ -19,7 +20,7 @@ const IDEMPOTENT = { readOnlyHint: false, destructiveHint: false, idempotentHint
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true } as const;
 
 export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpServer {
-  const server = new McpServer({ name: 'notwik', version: '0.1.0' }, { instructions: NOTWIK_INSTRUCTIONS });
+  const server = new McpServer({ name: 'notwik', version }, { instructions: NOTWIK_INSTRUCTIONS });
   /** Runs a tool and returns its result as JSON text; an error becomes a tool error the agent can read. Every call goes to the usage log (D52). */
   const respond = async (tool: string, args: Record<string, unknown>, run: () => Promise<unknown>) => {
     const started = performance.now();

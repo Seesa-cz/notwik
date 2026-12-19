@@ -416,13 +416,25 @@ export class NotwikTools {
     return this.writeDir ? `${this.writeDir}/${devDir(project)}` : devDir(project);
   }
 
-  /** Creates the four notes of a project when missing. */
+  /** Creates the four notes of a project and ensures category descriptions exist on `projects`, `projects/<slug>` and `projects/<slug>/dev`. */
   private async devScaffold(project: string): Promise<void> {
     const dir = this.devPath(project);
+    const projectsCat = this.writeDir ? `${this.writeDir}/projects` : 'projects';
+    const projectCat = `${projectsCat}/${project}`;
     const now = new Date();
     const today = isoTimestamp(now).slice(0, 10);
     const titles: Record<DevKind, string> = { STATUS: 'Status', TASK: 'Tasks', PROGRESS: 'Progress', DECISIONS: 'Decisions' };
     const existing = new Set((await this.storage.list()).map((e) => e.path));
+    const defaultCategories: [string, string][] = [
+      [projectsCat, 'Software and technical projects: per-project architecture, operational notes and development history.'],
+      [projectCat, `Project ${project}: architecture, specifications and operational notes.`],
+      [dir, `Project ${project}: dev history (STATUS, TASK, PROGRESS, DECISIONS) — manage TASK/PROGRESS/DECISIONS via notwik_dev_task / notwik_dev_log / notwik_dev_decision, STATUS via notwik_write.`],
+    ];
+    for (const [cat, description] of defaultCategories) {
+      const metaFile = `${cat}/${FOLDER_META_FILE}`;
+      const hasDesc = existing.has(metaFile) && Boolean(parseFolderMeta(await this.storage.readText(metaFile).catch(() => '')).description);
+      if (!hasDesc) await writeFolderMeta(this.storage, cat, { description });
+    }
     for (const kind of DEV_KINDS) {
       const path = `${dir}/${kind}.html`;
       if (existing.has(path)) continue;

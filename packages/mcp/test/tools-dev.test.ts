@@ -18,7 +18,8 @@ beforeEach(async () => {
 afterAll(async () => { for (const r of roots) await rm(r, { recursive: true, force: true }); });
 
 describe('dev history tools', () => {
-  it('the first call creates the four notes with tags and a skeleton', async () => {
+  it('the first call creates the four notes with tags, skeleton and category descriptions without overwriting custom ones', async () => {
+    await tools.setCategory('projects/demo', 'Custom demo project description');
     const r = await tools.devTask('demo', { description: 'First', ac: ['works'] });
     expect(r).toEqual({ path: 'projects/demo/dev/TASK.html', id: 'T1' });
     for (const kind of ['STATUS', 'TASK', 'PROGRESS', 'DECISIONS']) await expect(stat(join(root, 'projects', 'demo', 'dev', `${kind}.html`))).resolves.toBeTruthy();
@@ -28,6 +29,16 @@ describe('dev history tools', () => {
     expect(task).toContain('<li>[ ] T1 First<ul><li>AC: works</li></ul></li>');
     expect(await file('STATUS')).toContain('<h2>Next step</h2>');
     expect((await tools.read('projects/demo/dev/TASK.html')).tags).toEqual(['dev-history', 'demo']);
+
+    const cats = await tools.categories('projects');
+    expect(cats.find((c) => c.category === 'projects')?.description).toMatch(/Software and technical projects/);
+    expect(cats.find((c) => c.category === 'projects/demo')?.description).toBe('Custom demo project description');
+    expect(cats.find((c) => c.category === 'projects/demo/dev')?.description).toMatch(/Project demo: dev history/);
+    // Creating a project knowledge note immediately succeeds because projects/<slug> is described.
+    const fresh = await tools.devTask('other', { description: 'Init' });
+    expect(fresh.path).toBe('projects/other/dev/TASK.html');
+    const created = await tools.create('projects/other', 'Architecture', '<p>Overview</p>');
+    expect(created.path).toBe('projects/other/Architecture.html');
   });
 
   it('runs the whole cycle: task, state, log, decision, status', async () => {

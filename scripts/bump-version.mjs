@@ -13,6 +13,8 @@ const workspaces = ['app', 'packages/core', 'packages/mcp', 'packages/web'];
 const cargoToml = 'app/src-tauri/Cargo.toml';
 const cargoLock = 'app/src-tauri/Cargo.lock';
 const tauriConf = 'app/src-tauri/tauri.conf.json';
+const pyprojectToml = 'packages/semantic/pyproject.toml';
+const uvLock = 'packages/semantic/uv.lock';
 
 const path = (file) => join(repo, file);
 const text = (file) => readFileSync(path(file), 'utf8');
@@ -22,6 +24,8 @@ const run = (cmd, args) => execFileSync(cmd, args, { cwd: repo, stdio: 'inherit'
 
 const tomlVersion = /^(\[package\]\r?\nname = "notwik"\r?\nversion = ")([^"]+)(")/m;
 const lockVersion = /^(\[\[package\]\]\r?\nname = "notwik"\r?\nversion = ")([^"]+)(")/m;
+const pyVersion = /^(\[project\]\r?\nname = "notwik-semantic"\r?\nversion = ")([^"]+)(")/m;
+const uvLockVersion = /^(\[\[package\]\]\r?\nname = "notwik-semantic"\r?\nversion = ")([^"]+)(")/m;
 
 /** Every copy of the version, as [where, value]. */
 function copies() {
@@ -32,6 +36,8 @@ function copies() {
     [tauriConf, json(tauriConf).version],
     [cargoToml, text(cargoToml).match(tomlVersion)?.[2]],
     [cargoLock, text(cargoLock).match(lockVersion)?.[2]],
+    [pyprojectToml, text(pyprojectToml).match(pyVersion)?.[2]],
+    [uvLock, text(uvLock).match(uvLockVersion)?.[2]],
   ];
 }
 
@@ -53,7 +59,7 @@ function bump(next) {
   const lock = json('package-lock.json');
   for (const w of workspaces) lock.packages[w].version = next;
   writeJson('package-lock.json', lock);
-  for (const [file, re] of [[cargoToml, tomlVersion], [cargoLock, lockVersion]]) {
+  for (const [file, re] of [[cargoToml, tomlVersion], [cargoLock, lockVersion], [pyprojectToml, pyVersion], [uvLock, uvLockVersion]]) {
     if (!re.test(text(file))) throw new Error(`no notwik version in ${file}`);
     writeFileSync(path(file), text(file).replace(re, `$1${next}$3`));
   }
@@ -61,7 +67,7 @@ function bump(next) {
 
   run('npm', ['run', 'typecheck']);
   run('npm', ['test']);
-  const files = [...workspaces.map((w) => `${w}/package.json`), 'package-lock.json', cargoToml, cargoLock];
+  const files = [...workspaces.map((w) => `${w}/package.json`), 'package-lock.json', cargoToml, cargoLock, pyprojectToml, uvLock];
   run('git', ['add', ...files]);
   run('git', ['commit', '-m', `Release v${next}`]);
   run('git', ['tag', '-a', `v${next}`, '-m', `notwik ${next}`]);

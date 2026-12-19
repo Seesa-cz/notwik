@@ -63,7 +63,7 @@ export class FileOps {
     });
   };
 
-  /** Edits the description of a folder (D57), kept as `description` in its .notwik-folder.yaml (T143). */
+  /** Edits the description of a category (D57), kept as `description` in its .notwik.yaml (T143, T173). */
   editFolderText = async (node: TreeNode) => {
     const storage = this.app.storage!;
     const text = await this.dialogs.ask({
@@ -73,7 +73,7 @@ export class FileOps {
     await this.queue.run(() => writeFolderMeta(storage, node.path, { description: text })).catch(this.app.report);
   };
 
-  /** Turns the semantic search of folders on or off (`semantic_search` in their .notwik-folder.yaml, T143); the refresh picks it up. */
+  /** Turns the semantic search of categories on or off (`semantic_search` in their .notwik.yaml, T143, T173); the refresh picks it up. */
   setSemanticSearch = (dirs: string[], on: boolean) => this.queue.run(async () => {
     for (const dir of dirs) await writeFolderMeta(this.app.storage!, dir, { semanticSearch: on });
     await this.docRoot.refresh();

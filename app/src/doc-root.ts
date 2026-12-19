@@ -31,7 +31,7 @@ export class DocRoot {
     const app = this.app;
     // The trash of MCP and web deletions (.notwik-trash) is not part of the notes: not in the tree, the index or the search (T149).
     app.entries = app.storage ? withoutTrash(await app.storage.list()) : [];
-    // Folders with `semantic_search: false` in their .notwik-folder.yaml (T143).
+    // Categories with `semantic_search: false` in their .notwik.yaml (T143, T173).
     const excluded = app.storage ? await semanticExcludedFolders(app.storage, app.entries) : [];
     if (excluded.join('\n') !== app.semanticExclude.join('\n')) app.semanticExclude = excluded;
     if (app.storage) {
