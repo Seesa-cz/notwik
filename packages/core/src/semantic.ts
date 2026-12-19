@@ -52,7 +52,10 @@ export class NullSemanticIndex implements SemanticIndex {
   async search(): Promise<SemanticHit[]> { throw new SemanticUnavailableError('semantic search is not enabled'); }
 }
 
-type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+/** A hanging service must not hold up a search or the sync for good; embedding a batch of notes may take minutes. */
+const TIMEOUTS_MS: Record<string, number> = { '/health': 5000, '/v1/search': 30_000 };
 
 /** Client of the sidecar protocol. `fetch` is injectable for tests and for the Tauri HTTP plugin. */
 export class HttpSemanticIndex implements SemanticIndex {
@@ -65,6 +68,7 @@ export class HttpSemanticIndex implements SemanticIndex {
         method,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUTS_MS[path] ?? 300_000),
       });
     } catch (e) {
       throw new SemanticUnavailableError(`the semantic service is not reachable (${e instanceof Error ? e.message : String(e)})`);

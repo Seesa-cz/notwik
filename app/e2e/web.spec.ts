@@ -165,28 +165,7 @@ test.afterAll(async () => {
   if (serverBundle) await rm(serverBundle, { force: true });
 });
 
-test.beforeEach(async () => {
-  pageErrors = [];
-  tmpDir = await mkdtemp(join(tmpdir(), 'notwik-web-e2e-'));
-  docRootDir = join(tmpDir, 'docroot');
-  dataDir = join(tmpDir, 'data');
-  await mkdir(join(docRootDir, 'Alpha.assets'), { recursive: true });
-  await mkdir(join(docRootDir, 'Projekty'), { recursive: true });
-  await mkdir(join(docRootDir, 'Archiv'), { recursive: true });
-
-  await writeFile(
-    join(docRootDir, 'Alpha.html'),
-    noteHtml('Alpha', '<p>First note about apples.</p>\n<p><img src="Alpha.assets/pic.png" alt="apple"></p>', 'fruit'),
-  );
-  await writeFile(join(docRootDir, 'Alpha.assets', 'pic.png'), PNG_1X1);
-  await writeFile(join(docRootDir, 'Projekty', 'Beta.html'), noteHtml('Beta', '<p>Second note about bananas.</p>', 'fruit, yellow'));
-  await writeFile(join(docRootDir, 'Projekty', 'Gamma.html'), noteHtml('Gamma', '<p>Third note.</p>'));
-  await writeFile(join(docRootDir, 'Archiv', '.notwik.yaml'), 'description: Archived notes\nsemantic_search: false\n');
-  await writeFile(join(docRootDir, 'Archiv', 'Secret.html'), noteHtml('Secret', '<p>Archived bananas and apples.</p>', 'fruit'));
-
-  sidecar = await startFakeSidecar();
-  const port = await freePort();
-  webBase = `http://127.0.0.1:${port}`;
+async function startWeb(port: number): Promise<void> {
   webProc = spawn(process.execPath, [serverBundle], {
     cwd: repoRoot,
     env: {
@@ -211,14 +190,41 @@ test.beforeEach(async () => {
     } catch { /* starting */ }
     await new Promise((r) => setTimeout(r, 50));
   }
+}
+
+async function stopWeb(): Promise<void> {
+  webProc!.kill('SIGTERM');
+  await new Promise((resolveExit) => webProc!.once('exit', resolveExit));
+  webProc = null;
+}
+
+test.beforeEach(async () => {
+  pageErrors = [];
+  tmpDir = await mkdtemp(join(tmpdir(), 'notwik-web-e2e-'));
+  docRootDir = join(tmpDir, 'docroot');
+  dataDir = join(tmpDir, 'data');
+  await mkdir(join(docRootDir, 'Alpha.assets'), { recursive: true });
+  await mkdir(join(docRootDir, 'Projekty'), { recursive: true });
+  await mkdir(join(docRootDir, 'Archiv'), { recursive: true });
+
+  await writeFile(
+    join(docRootDir, 'Alpha.html'),
+    noteHtml('Alpha', '<p>First note about apples.</p>\n<p><img src="Alpha.assets/pic.png" alt="apple"></p>', 'fruit'),
+  );
+  await writeFile(join(docRootDir, 'Alpha.assets', 'pic.png'), PNG_1X1);
+  await writeFile(join(docRootDir, 'Projekty', 'Beta.html'), noteHtml('Beta', '<p>Second note about bananas.</p>', 'fruit, yellow'));
+  await writeFile(join(docRootDir, 'Projekty', 'Gamma.html'), noteHtml('Gamma', '<p>Third note.</p>'));
+  await writeFile(join(docRootDir, 'Archiv', '.notwik.yaml'), 'description: Archived notes\nsemantic_search: false\n');
+  await writeFile(join(docRootDir, 'Archiv', 'Secret.html'), noteHtml('Secret', '<p>Archived bananas and apples.</p>', 'fruit'));
+
+  sidecar = await startFakeSidecar();
+  const port = await freePort();
+  webBase = `http://127.0.0.1:${port}`;
+  await startWeb(port);
 });
 
 test.afterEach(async () => {
-  if (webProc) {
-    webProc.kill('SIGTERM');
-    await new Promise((resolveExit) => webProc!.once('exit', resolveExit));
-    webProc = null;
-  }
+  if (webProc) await stopWeb();
   await sidecar.close();
   if (tmpDir) await rm(tmpDir, { recursive: true, force: true });
   expect(pageErrors).toEqual([]);
@@ -248,6 +254,19 @@ test('web: a note saved by somebody else causes no request for unchanged categor
   await expect(treeItem(page, 'New')).toBeVisible();
   await expect.poll(() => reads).toContain('New.html');
   expect(reads.filter((p) => p.endsWith('.notwik.yaml'))).toEqual([]);
+});
+
+test('web: changes made while the server was away appear once it is back', async ({ context }) => {
+  const page = await openAsPortalUser(context);
+  await page.goto(webBase);
+  await expect(treeItem(page, 'Alpha')).toBeVisible();
+  const stopping = Date.now();
+  await stopWeb();
+  // It ends by itself although the browser still listens for changes.
+  expect(Date.now() - stopping).toBeLessThan(5000);
+  await writeFile(join(docRootDir, 'Missed.html'), noteHtml('Missed', '<p>m</p>'));
+  await startWeb(Number(new URL(webBase).port));
+  await expect(treeItem(page, 'Missed')).toBeVisible({ timeout: 20_000 });
 });
 
 test('web: the content security policy allows the app and stops event handlers in the editor frame', async ({ context }) => {

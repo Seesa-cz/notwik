@@ -3,7 +3,7 @@ import { ensureDom } from './dom';
 import {
   addDecision, addTask, appendLog, assertPathLength, assetsDirFor, checkHtmlProfile, checkSlug, childNames, DEV_KINDS, devDir, devSkeleton, dirname,
   fileStemFromTitle, invalidNameReason, joinDocRootPath, markdownMeta, newNoteDocument, noteFileName, noteStem, parseDecisions, parseTasks, readFolderMeta,
-  readProperties, readTags, readTitle, setDecisionStatus, setTaskState, type DevKind, type NewDecision, formatFor, isHiddenName, moveToTrash, isNotePath,
+  readProperties, readTags, readTitle, setDecisionStatus, setTaskState, type DevKind, type NewDecision, formatFor, isHiddenName, isTrashPath, moveToTrash, isNotePath,
   isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders,
   withoutTrash, writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync, SemanticUnavailableError, updateText, WriteConflictError,
   type ProfileIssue, type SemanticIndex, type Storage, type StorageEntry, type TagMode, type NoteParts,
@@ -15,6 +15,11 @@ interface SemanticState { pending: number; syncing: boolean; error: string }
 export interface IndexCache {
   load(): Promise<string | null>;
   save(data: string): Promise<void>;
+}
+
+/** Deleted notes belong to the user, who restores or erases them in the app; agents neither read nor change them (T204). */
+function assertNotTrash(path: string): void {
+  if (isTrashPath(path.toLowerCase())) throw new Error(`${path}: is in the trash`);
 }
 
 export class NotwikTools {
@@ -229,6 +234,7 @@ export class NotwikTools {
    */
   async read(path: string, offset?: number, limit?: number): Promise<{ path: string; content: string; title: string; tags: string[]; properties: Record<string, string>; total_lines: number; from_line: number; to_line: number }> {
     const clean = normalizeDocRootPath(path);
+    assertNotTrash(clean);
     const format = formatFor(clean);
     if (!format) throw new Error(`not a note: ${path}`);
     const whole = await this.storage.readText(clean);
@@ -541,6 +547,7 @@ export class NotwikTools {
   private writablePath(path: string): string {
     const clean = normalizeDocRootPath(path);
     this.assertWritable(clean);
+    assertNotTrash(clean);
     const format = formatFor(clean);
     if (!format) throw new Error(`not a note: ${path}`);
     if (format.readOnly) throw new Error(`Markdown notes are read only: ${path}`);

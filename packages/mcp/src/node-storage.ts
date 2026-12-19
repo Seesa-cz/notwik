@@ -30,6 +30,22 @@ export async function resolveInside(root: string, path: string): Promise<string>
   return full;
 }
 
+const REASONS: Record<string, string> = {
+  ENOENT: 'not found', EEXIST: 'already exists', ERR_FS_CP_EEXIST: 'already exists', EACCES: 'access denied', EPERM: 'access denied', EISDIR: 'is a folder',
+  ENOTDIR: 'not a folder', ENOSPC: 'the disk is full', ENAMETOOLONG: 'the name is too long',
+};
+
+/** Errors of the file system name the place on the server; browsers and MCP clients get the DocRoot path instead (T204). */
+async function named<T>(path: string, action: Promise<T>): Promise<T> {
+  try {
+    return await action;
+  } catch (e) {
+    const { code } = e as NodeJS.ErrnoException;
+    if (typeof code !== 'string') throw e;
+    throw Object.assign(new Error(`${path}: ${REASONS[code] ?? code}`, { cause: e }), { code });
+  }
+}
+
 export class NodeStorage implements Storage {
   readonly root: string;
   private watcher: FSWatcher | null = null;
@@ -84,12 +100,12 @@ export class NodeStorage implements Storage {
   }
 
   async readText(path: string): Promise<string> {
-    return readFile(await resolveInside(this.root, path), 'utf8');
+    return named(path, readFile(await resolveInside(this.root, path), 'utf8'));
   }
 
   async writeText(path: string, content: string, expected?: string): Promise<void> {
     const target = await resolveInside(this.root, path);
-    await mkdir(dirname(target), { recursive: true });
+    await named(path, mkdir(dirname(target), { recursive: true }));
     // One write to a file at a time, so that nothing of this process comes between the comparison and the rename.
     const write = async () => {
       const temp = `${target}.${randomBytes(4).toString('hex')}.tmp`;
@@ -105,7 +121,7 @@ export class NodeStorage implements Storage {
     const done = (this.writing.get(target) ?? Promise.resolve()).then(write);
     const settled = done.catch(() => {});
     this.writing.set(target, settled);
-    await done.finally(() => { if (this.writing.get(target) === settled) this.writing.delete(target); });
+    await named(path, done).finally(() => { if (this.writing.get(target) === settled) this.writing.delete(target); });
   }
 
   /** Content of a file, '' when there is none. */
@@ -120,29 +136,28 @@ export class NodeStorage implements Storage {
 
   async writeBinary(path: string, data: Uint8Array): Promise<void> {
     const target = await resolveInside(this.root, path);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, data, { flag: 'wx' });
+    await named(path, mkdir(dirname(target), { recursive: true }).then(() => writeFile(target, data, { flag: 'wx' })));
   }
 
   async mkdir(path: string): Promise<void> {
-    await mkdir(await resolveInside(this.root, path), { recursive: true });
+    await named(path, mkdir(await resolveInside(this.root, path), { recursive: true }));
   }
 
   async copy(from: string, to: string): Promise<void> {
-    const target = await resolveInside(this.root, to);
-    await mkdir(dirname(target), { recursive: true });
-    await cp(await resolveInside(this.root, from), target, { errorOnExist: true, force: false });
+    const [source, target] = [await resolveInside(this.root, from), await resolveInside(this.root, to)];
+    await named(to, mkdir(dirname(target), { recursive: true }));
+    await named(`${from} → ${to}`, cp(source, target, { errorOnExist: true, force: false }));
   }
 
   async rename(from: string, to: string): Promise<void> {
-    const target = await resolveInside(this.root, to);
+    const [source, target] = [await resolveInside(this.root, from), await resolveInside(this.root, to)];
     if (await stat(target).then(() => true, () => false)) throw new Error(`exists: ${to}`);
-    await mkdir(dirname(target), { recursive: true });
-    await rename(await resolveInside(this.root, from), target);
+    await named(to, mkdir(dirname(target), { recursive: true }));
+    await named(`${from} → ${to}`, rename(source, target));
   }
 
   async remove(path: string): Promise<void> {
-    await rm(await resolveInside(this.root, path), { recursive: true });
+    await named(path, rm(await resolveInside(this.root, path), { recursive: true }));
   }
 
   /** Shared recursive watcher per NodeStorage instance (avoids duplicate OS/inotify watchers when MCP and web SSE both subscribe). */

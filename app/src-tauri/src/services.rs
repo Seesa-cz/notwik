@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 pub const SEMANTIC_PORT: u16 = 7731;
 const USAGE_LOG: &str = "mcp-usage.jsonl";
 pub const DEFAULT_MCP_PORT: u16 = 7732;
+const MAX_LOG: u64 = 5 * 1024 * 1024;
 
 /// One service: its process, what it was started with (a different setting means a restart) and why it is not running.
 #[derive(Default)]
@@ -296,6 +297,13 @@ fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp,
   Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}|{}", usage.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), command, log: log_file(app, "mcp.log")? })
 }
 
+/// A log that has grown past `max` bytes starts anew; one older file is kept. Runs before a service starts, so nobody has the file open.
+fn rotate(log: &Path, max: u64) {
+  if fs::metadata(log).is_ok_and(|m| m.len() > max) {
+    let _ = fs::rename(log, log.with_extension("log.1"));
+  }
+}
+
 /// The last lines of a log, for the reason a service stopped.
 fn log_tail(path: &Path) -> String {
   let Ok(mut file) = File::open(path) else { return String::new() };
@@ -348,6 +356,7 @@ fn reconcile(slot: &mut Slot, want: Result<Option<Spec>, String>, record: &dyn F
       }
       stop(slot);
       record(None);
+      rotate(&spec.log, MAX_LOG);
       let log = OpenOptions::new().create(true).append(true).open(&spec.log);
       let (out, err) = match log.and_then(|f| f.try_clone().map(|c| (f, c))) {
         Ok((a, b)) => (Stdio::from(a), Stdio::from(b)),
@@ -435,6 +444,20 @@ mod tests {
     let mut c = Command::new("sleep");
     c.arg("30");
     c
+  }
+
+  #[test]
+  fn a_grown_log_starts_anew_and_one_older_file_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("mcp.log");
+    rotate(&log, 3);
+    fs::write(&log, "abc").unwrap();
+    rotate(&log, 3);
+    assert!(log.exists());
+    fs::write(&log, "abcd").unwrap();
+    rotate(&log, 3);
+    assert!(!log.exists());
+    assert_eq!(fs::read_to_string(dir.path().join("mcp.log.1")).unwrap(), "abcd");
   }
 
   #[test]

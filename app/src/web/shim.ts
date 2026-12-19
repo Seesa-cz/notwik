@@ -49,6 +49,21 @@ export function installShim(): void {
   // The app builds image URLs from the DocRoot URL (convertFileSrc('', 'docroot')).
   internals.convertFileSrc = (path: string) => `${location.origin}/docroot/${path.split('/').map(encodeURIComponent).join('/')}`;
 
+  listenForChanges(false);
+}
+
+const RECONNECT_MS = 5000;
+
+/** `again`: the connection was lost before, so changes may have been missed and the app reads the DocRoot again (T204). */
+function listenForChanges(again: boolean): void {
   const events = new EventSource('/api/events');
+  events.addEventListener('open', () => {
+    if (again) void emit('doc-root-change', { kind: 'other', paths: [] });
+    again = true;
+  });
   events.addEventListener('doc-root-change', (e) => void emit('doc-root-change', JSON.parse((e as MessageEvent<string>).data)));
+  events.addEventListener('error', () => {
+    // The browser reconnects by itself, except after an error answer (the proxy while the server restarts).
+    if (events.readyState === EventSource.CLOSED) setTimeout(() => listenForChanges(true), RECONNECT_MS);
+  });
 }

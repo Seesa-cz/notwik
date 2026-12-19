@@ -132,6 +132,18 @@ describe('notwik_delete', () => {
     expect(r.broken_links_in).toEqual(['w/sub/B.html']);
   });
 
+  it('notes in the trash are neither read nor changed', async () => {
+    const all = new NotwikTools(new NodeStorage(root));
+    const { trashed_to } = await all.delete('w/A.html');
+    const gone = trashed_to.endsWith('.html') ? trashed_to : `${trashed_to}/w/A.html`;
+    expect(await exists(join(root, gone))).toBe(true);
+    for (const path of [gone, gone.toUpperCase().replace('A.HTML', 'A.html')]) {
+      await expect(all.read(path)).rejects.toThrow('in the trash');
+      await expect(all.patch(path, 'one', 'two')).rejects.toThrow('in the trash');
+      await expect(all.delete(path)).rejects.toThrow('in the trash');
+    }
+  });
+
   it('only deletes below the write folder, and never a missing or non-note path', async () => {
     await expect(tools.delete('other/O.html')).rejects.toThrow(/writes are limited/);
     await expect(tools.delete('w/Nope.html')).rejects.toThrow();

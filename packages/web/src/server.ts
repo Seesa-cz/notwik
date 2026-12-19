@@ -64,6 +64,14 @@ async function main() {
   });
   const port = Number(env.NOTWIK_PORT ?? 8080);
   server.listen(port, env.NOTWIK_HOST ?? '0.0.0.0', () => console.error(`notwik web on port ${port}  DocRoot ${resolve(docRoot!)}  data ${data}`));
+  // As the first process of a container the server gets no default handling of these signals: `docker stop` would wait and kill it.
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      server.close(() => process.exit(0));
+      // Requests under way get a moment; the event streams of browsers would never end.
+      setTimeout(() => server.closeAllConnections(), 1500);
+    });
+  }
 }
 
 /** HttpSemanticIndex whose token is read on every call, so a sidecar that starts later is picked up. */

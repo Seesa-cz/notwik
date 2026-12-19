@@ -116,7 +116,7 @@ export function createWebServer(o: WebOptions): Server {
   const semanticReady = async () => {
     if (!o.semantic) return false;
     try {
-      const r = await fetchImpl(`${o.semantic.url}/health`, { headers: { authorization: `Bearer ${o.semantic.token}` } });
+      const r = await fetchImpl(`${o.semantic.url}/health`, { headers: { authorization: `Bearer ${o.semantic.token}` }, signal: AbortSignal.timeout(5000) });
       return r.ok && ((await r.json()) as { ready?: boolean }).ready === true;
     } catch {
       return false;
@@ -153,7 +153,9 @@ export function createWebServer(o: WebOptions): Server {
       return;
     }
     if (req.method !== 'POST') return send(res, 405, 'Only POST is supported (stateless server)');
-    const body = JSON.parse((await readBody(req)).toString('utf8') || 'null') as unknown;
+    const text = (await readBody(req)).toString('utf8');
+    let body: unknown;
+    try { body = JSON.parse(text || 'null'); } catch { throw new HttpError(400, 'JSON expected'); }
     const server = buildServer(o.tools, { log: o.usageLog, client: `${user} ${String(req.headers['user-agent'] ?? '')}`.trim() });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => void transport.close().then(() => server.close()));
@@ -169,7 +171,7 @@ export function createWebServer(o: WebOptions): Server {
     if (rest !== '/health' && rest !== '/v1/search') return send(res, 404, 'Not found');
     const body = req.method === 'POST' ? (await readBody(req)).toString('utf8') : undefined;
     const r = await fetchImpl(`${o.semantic.url}${rest}`, {
-      method: req.method, body, headers: { 'content-type': 'application/json', authorization: `Bearer ${o.semantic.token}` },
+      method: req.method, body, headers: { 'content-type': 'application/json', authorization: `Bearer ${o.semantic.token}` }, signal: AbortSignal.timeout(30_000),
     });
     send(res, r.status, await r.text(), 'application/json');
   }
@@ -204,8 +206,7 @@ export function createWebServer(o: WebOptions): Server {
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
-    const url = new URL(req.url ?? '/', 'http://notwik');
-    const path = url.pathname;
+    const path = (req.url ?? '/').split(/[?#]/)[0];
     if (path === '/health') return send(res, 200, 'ok');
     if (path === '/mcp') return mcp(req, res);
 
@@ -254,7 +255,8 @@ export function createWebServer(o: WebOptions): Server {
         return sendJson(res, 200, await runCommand(name, await readJson(req), context(user)));
       } catch (e) {
         if (e instanceof HttpError) throw e;
-        // Command failures travel as text, like the errors of Tauri commands.
+        // Command failures travel as text, like the errors of Tauri commands; those of the file system name places on the server.
+        if ((e as NodeJS.ErrnoException)?.syscall) return send(res, 400, `${name}: ${(e as NodeJS.ErrnoException).code}`);
         return send(res, 400, e instanceof Error ? e.message : String(e));
       }
     }
@@ -283,6 +285,7 @@ export function createWebServer(o: WebOptions): Server {
     handle(req, res).catch((e: unknown) => {
       if (res.headersSent) { res.end(); return; }
       if (e instanceof HttpError) return send(res, e.status, e.message);
+      if (e instanceof URIError) return send(res, 400, 'malformed address');
       console.error(e);
       send(res, 500, 'internal error');
     });

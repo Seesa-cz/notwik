@@ -24,26 +24,26 @@ const hashOf = (token: string) => createHash('sha256').update(token).digest('hex
 const info = ({ id, name, created, expires }: StoredToken): TokenInfo => ({ id, name, created, expires });
 
 export class TokenStore {
-  private tokens: StoredToken[] | null = null;
+  /** One load for all callers: two lists read side by side would each lose the other's change (T204). */
+  private tokens: Promise<StoredToken[]> | null = null;
   /** Writes one after another, so that two quick changes never lose one of them. */
   private writing: Promise<void> = Promise.resolve();
 
   constructor(private readonly file: string, private readonly now: () => Date = () => new Date()) {}
 
-  private async load(): Promise<StoredToken[]> {
-    if (!this.tokens) {
-      try {
-        this.tokens = JSON.parse(await readFile(this.file, 'utf8')) as StoredToken[];
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-        this.tokens = [];
-      }
-    }
+  private load(): Promise<StoredToken[]> {
+    this.tokens ??= readFile(this.file, 'utf8').then((text) => JSON.parse(text) as StoredToken[], (e: NodeJS.ErrnoException) => {
+      if (e.code !== 'ENOENT') throw e;
+      return [];
+    }).catch((e: unknown) => {
+      this.tokens = null; // The next call tries again.
+      throw e;
+    });
     return this.tokens;
   }
 
-  private save(): Promise<void> {
-    const text = JSON.stringify(this.tokens, null, 2);
+  private async save(): Promise<void> {
+    const text = JSON.stringify(await this.load(), null, 2);
     this.writing = this.writing.catch(() => {}).then(async () => {
       await mkdir(dirname(this.file), { recursive: true });
       const temp = `${this.file}.tmp`;

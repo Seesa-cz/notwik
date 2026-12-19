@@ -113,6 +113,17 @@ describe('web server', () => {
     expect(JSON.parse(await readFile(join(dir, 'data', 'users', userFileName('anna')), 'utf8'))).toEqual({ language: 'en' });
   });
 
+  it('errors name neither the folders of the server nor its internals; a malformed address is a bad request', async () => {
+    for (const [cmd, args] of [['doc_root_read', { path: 'x/none.html' }], ['doc_root_mkdir', { path: 'a.html/x' }], ['doc_root_copy', { from: 'none', to: 'b' }], ['doc_root_remove', { path: '.notwik-trash/none' }], ['theme_read', { name: 'none' }]] as const) {
+      const r = await invoke('u', cmd, args);
+      expect(r.status, cmd).toBe(400);
+      expect(await r.text(), cmd).not.toContain(dir);
+    }
+    expect(await (await invoke('u', 'doc_root_read', { path: 'x/none.html' })).text()).toBe('x/none.html: not found');
+    for (const bad of ['/%zz', '/docroot/%zz.png']) expect((await fetch(base + bad, asUser('u'))).status).toBe(400);
+    expect((await fetch(`${base}//`, asUser('u'))).status).toBe(200);
+  });
+
   it('a write over a newer version is refused and changes nothing', async () => {
     const read = async () => readFile(join(dir, 'docroot', 'a.html'), 'utf8');
     expect((await invoke('u', 'doc_root_write', { path: 'a.html', content: 'mine', expected: 'old' })).status).toBe(400);
@@ -205,6 +216,17 @@ describe('web server', () => {
     afterRebuild.restore(rebuilt);
     expect(afterRebuild.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta']);
   });
+});
+
+it('the first changes after a restart may come at once', async () => {
+  const file = join(dir, 'data', 't.json');
+  await new TokenStore(file).create('u', 'old', 30);
+  const restarted = new TokenStore(file);
+  await Promise.all(['a', 'b', 'c'].map((name) => restarted.create('u', name, 30)));
+  expect((await new TokenStore(file).list('u')).map((t) => t.name)).toEqual(['old', 'a', 'b', 'c']);
+  const users = new UserSettingsStore(join(dir, 'data', 'users'));
+  await Promise.all([users.update('u', (s) => { s.author = 'x'; }), users.update('u', (s) => { s.language = 'en'; })]);
+  expect(await new UserSettingsStore(join(dir, 'data', 'users')).get('u')).toEqual({ author: 'x', language: 'en' });
 });
 
 describe('TokenStore', () => {

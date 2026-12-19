@@ -16,20 +16,22 @@ export interface UserSettings {
 export const userFileName = (user: string) => `${encodeURIComponent(user).replace(/\./g, '%2E')}.json`;
 
 export class UserSettingsStore {
-  private cache = new Map<string, UserSettings>();
+  /** One load per user for all callers: two objects read side by side would each lose the other's change (T204). */
+  private cache = new Map<string, Promise<UserSettings>>();
   private writing = new Map<string, Promise<void>>();
 
   constructor(private readonly dir: string) {}
 
-  async get(user: string): Promise<UserSettings> {
+  get(user: string): Promise<UserSettings> {
     let settings = this.cache.get(user);
     if (!settings) {
-      try {
-        settings = JSON.parse(await readFile(join(this.dir, userFileName(user)), 'utf8')) as UserSettings;
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-        settings = {};
-      }
+      settings = readFile(join(this.dir, userFileName(user)), 'utf8').then((text) => JSON.parse(text) as UserSettings, (e: NodeJS.ErrnoException) => {
+        if (e.code !== 'ENOENT') throw e;
+        return {};
+      }).catch((e: unknown) => {
+        this.cache.delete(user); // The next call tries again.
+        throw e;
+      });
       this.cache.set(user, settings);
     }
     return settings;
