@@ -128,7 +128,8 @@ notwik/
     │   ├── harness.html, harness.ts  # Editor without Tauri, exposed on window
     │   ├── editor.spec.ts            # Editor round-trip, checklist, links, images, remote blocking
     │   ├── app.html, app-harness.ts  # Whole app over an in-memory fake Tauri backend (mockIPC); seed via window.notwikSeed
-    │   └── app.spec.ts               # App UI: tree, open/edit/save, autosave, create/rename/delete, search, watcher, tabs, settings
+    │   ├── app.spec.ts               # App UI: tree, open/edit/save, autosave, create/rename/delete, search, watcher, tabs, settings, conflict diff
+    │   └── web.spec.ts               # Real web build + @notwik/web server over HTTP: portal header, MCP tokens, C2 index, Trash dialog, semantic GUI, SSE conflict diff (T186)
     ├── src/
     │   ├── main.ts                   # Entry: mount App, or run the self-test when NOTWIK_SELFTEST is set
     │   ├── App.svelte                # Main window: wires the window modules; note bar, banners, dialogs, window keys, startup
@@ -150,6 +151,7 @@ notwik/
     │   ├── selftest-storage.ts       # Storage self-test run inside the native webview
     │   ├── editor/
     │   │   ├── hugerte-setup.ts      # HugeRTE config keeping arbitrary HTML and SVG (D9) + selectTextIn
+    │   │   ├── hugerte-plugins.ts    # HugeRTE DOM model, silver theme, icons and plugins loaded after `hugerte` core
     │   │   ├── skin.ts               # HugeRTE UI skin as a <style>, light or dark
     │   │   ├── content-theme.ts      # Theme CSS inside the editor iframe: canvas, text, links, palette classes nw-*
     │   │   ├── lang-cs.ts            # Czech texts of the HugeRTE interface (own translation, keys = English texts)

@@ -114,6 +114,9 @@ export const commands: Record<string, Command> = {
   settings_set_theme: (a, c) => c.settings.update(c.user, (s) => { s.theme = str(a, 'name'); }),
   settings_language: async (_a, c) => ((await c.settings.get(c.user)).language === 'en' ? 'en' : 'cs'),
   settings_set_language: (a, c) => c.settings.update(c.user, (s) => { s.language = a.language === 'en' ? 'en' : 'cs'; }),
+  // Update checks are desktop-only (D75); keeping no-op commands preserves full IPC parity.
+  settings_check_updates: () => false,
+  settings_set_check_updates: () => null,
 
   // Services run on the server: semantic search is on when the server has the service, MCP is always on at /mcp.
   settings_semantic: (_a, c) => ({ enabled: c.semantic.configured, executable: '' }),

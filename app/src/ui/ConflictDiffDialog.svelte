@@ -77,7 +77,7 @@
     const resolved = resolveHref(versions.path, src);
     if (!resolved) return null;
     const base = docRootUrl.endsWith('/') ? docRootUrl : `${docRootUrl}/`;
-    return `${base}${resolved.path.split('/').map(encodeURIComponent).join('')}`;
+    return `${base}${resolved.path.split('/').map(encodeURIComponent).join('/')}`;
   }
 
   function blockBoxStyle(view: BlockView): string {

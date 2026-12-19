@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { HttpSemanticIndex, NullSemanticIndex, SemanticSync, type SearchHit, type SemanticIndex } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
+import { WEB } from './platform';
 import type { SemanticInstallStatus, SemanticSettings } from './ui/types';
 
 const SYNC_DELAY_MS = 2000;
@@ -79,8 +80,11 @@ export class Semantic {
         if (app.semantic.enabled) this.timer = setTimeout(() => void this.run(), RETRY_MS);
         return;
       }
-      app.semanticStatus = 'indexing';
-      await new SemanticSync(app.storage, index, app.semanticExclude).syncAll(app.entries);
+      // On the web the server's NotwikTools syncs the sidecar; browsers only check readiness.
+      if (!WEB) {
+        app.semanticStatus = 'indexing';
+        await new SemanticSync(app.storage, index, app.semanticExclude).syncAll(app.entries);
+      }
       app.semanticStatus = 'ready';
     } catch {
       app.semanticStatus = 'unreachable';

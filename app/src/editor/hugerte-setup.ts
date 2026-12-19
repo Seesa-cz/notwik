@@ -1,14 +1,5 @@
 // HugeRTE configuration that keeps arbitrary HTML and inline SVG (decision D9); shared by test page and Tauri app.
-import hugerte from 'hugerte';
 import type { Editor } from 'hugerte';
-import 'hugerte/models/dom';
-import 'hugerte/themes/silver';
-import 'hugerte/icons/default';
-import 'hugerte/plugins/table';
-import 'hugerte/plugins/lists';
-import 'hugerte/plugins/link';
-import 'hugerte/plugins/image';
-import 'hugerte/plugins/code';
 import '../theme';
 import { ensureEditorSkin } from './skin';
 import { setupClipboardColors } from './clipboard-colors';
@@ -37,16 +28,30 @@ export interface EditorOptions {
   placeholder?: PlaceholderOptions;
 }
 
+let loadedHugeRte: Promise<typeof import('hugerte').default> | null = null;
 let csLoaded = false;
 
+/**
+ * Loads `hugerte` core before its IIFE model, theme, icon and plugin scripts, which expect `window.hugerte` to exist already
+ * (bundlers wrap `hugerte.js` as a lazy CommonJS factory while the plugins execute as top-level side effects).
+ */
+function ensureHugeRte() {
+  loadedHugeRte ??= (async () => {
+    const { default: hugerte } = await import('hugerte');
+    await import('./hugerte-plugins');
+    return hugerte;
+  })();
+  return loadedHugeRte;
+}
+
 export async function createHugeRte(target: HTMLElement, options: EditorOptions = {}): Promise<Editor> {
+  const [hugerte] = await Promise.all([ensureHugeRte(), ensureEditorSkin()]);
   // The interface language of the editor follows the UI language chosen at startup; English is HugeRTE's own.
   if (language === 'cs' && !csLoaded) {
     const { czech } = await import('./lang-cs');
     hugerte.addI18n('cs', czech);
     csLoaded = true;
   }
-  await ensureEditorSkin();
   const {
     height = 700, paste = sanitizeBody, checklistLabel = 'Checklist',
     links = { insertLabel: 'Link to note', insert: () => {}, follow: () => {} },
