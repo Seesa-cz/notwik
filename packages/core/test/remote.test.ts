@@ -12,7 +12,39 @@ const REMOTE = [
   '<table><tbody><tr><td background="https://t.example/td.png">c</td></tr></tbody></table>',
 ];
 
+// Browsers load all of these; each once got past the blocking (T193).
+const DISGUISED = [
+  ...['img src', 'video poster', 'audio src', 'table background', 'img srcset'].map((a) => `<${a}="&#1;https://t.example/a"></${a.split(' ')[0]}>`),
+  '<img srcset="a.png 1x,&#1;https://t.example/2.png 2x">',
+  '<svg><image href="&#31; https://t.example/i.png"></image></svg>',
+  '<svg><rect fill="u\\72l(https://t.example/f.svg#a)"></rect></svg>',
+  '<p style="background-image:\\75 rl(https://t.example/a)">x</p>',
+  '<p style="background-image:url(\\1 https://t.example/a)">x</p>',
+  '<style>.q { background: u\\72l( https://t.example/a ) }</style>',
+  '<style>.q { background: url("ht\\\ntps://t.example/a") }</style>',
+  "<style>/* ' */ @import \"https://t.example/a\"; /* ' */</style>",
+  '<style>@import "https://t.example/a</style>',
+  '<style>.q { background: url("https://t.example/a)b\'c") }</style>',
+];
+
 describe('remote content blocking', () => {
+  it('finds disguised addresses and restores the original', () => {
+    for (const html of DISGUISED) {
+      const r = blockRemote(html);
+      expect(r.blocked, html).toBe(1);
+      expect(r.html.slice(0, r.html.indexOf('t.example')), html).toContain(BLOCKED_PREFIX);
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      expect(restoreRemote(r.html), html).toBe(template.innerHTML);
+    }
+  });
+
+  it('leaves local addresses and texts in CSS and srcset alone', () => {
+    const html = '<style>/* https://x.example */ .a { background: url(a.png); content: "see https://x.example" }</style>'
+      + '<img srcset="a.png 1x, data:image/png;base64,//8A 2x"><p title="C:\\url">x</p>';
+    expect(blockRemote(html)).toEqual({ html, blocked: 0 });
+  });
+
   it('prefixes every loading URL and restores the original', () => {
     for (const html of REMOTE) {
       const r = blockRemote(html);
