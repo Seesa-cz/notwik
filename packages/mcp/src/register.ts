@@ -19,8 +19,10 @@ const ADDITIVE = { readOnlyHint: false, destructiveHint: false } as const;
 const IDEMPOTENT = { readOnlyHint: false, destructiveHint: false, idempotentHint: true } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true } as const;
 
-export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpServer {
-  const server = new McpServer({ name: 'notwik', version }, { instructions: NOTWIK_INSTRUCTIONS });
+/** `readOnly`: only the reading tools are offered (a token with that scope, T200). */
+export function buildServer(tools: NotwikTools, usage: UsageContext = {}, readOnly = false): McpServer {
+  const instructions = readOnly ? `${NOTWIK_INSTRUCTIONS}\n- This connection is read only: the tools that change documents are not available.` : NOTWIK_INSTRUCTIONS;
+  const server = new McpServer({ name: 'notwik', version }, { instructions });
   /** Runs a tool and returns its result as JSON text; an error becomes a tool error the agent can read. Every call goes to the usage log (D52). */
   const respond = async (tool: string, args: Record<string, unknown>, run: () => Promise<unknown>) => {
     const started = performance.now();
@@ -49,15 +51,6 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     annotations: READ_ONLY,
     inputSchema: { category: z.string().optional().describe("Category path, e.g. 'projects'") },
   }, ({ category }) => respond('notwik_categories', { category }, () => tools.categories(category)));
-
-  server.registerTool('notwik_set_category', {
-    description: 'Create a category or update its description (what belongs in it) within the writable scope; `description` must not be empty.',
-    annotations: IDEMPOTENT,
-    inputSchema: {
-      category: z.string().describe("Category path, e.g. 'projects/x'; '' = root category"),
-      description: z.string().describe('What documents belong in this category'),
-    },
-  }, ({ category, description }) => respond('notwik_set_category', { category, description }, () => tools.setCategory(category, description)));
 
   server.registerTool('notwik_read', {
     description: 'Read a document: `content` contains only the body (the inner HTML of <body> for .html documents, or the Markdown body without frontmatter for .md notes), while `title`, `tags` and `properties` carry the metadata. A long body can be read in parts: `offset` is the first line (1-based; negative = from the end, -30 = the last 30 lines), `limit` the number of lines; `total_lines` gives the body length.',
@@ -94,12 +87,6 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     },
   }, ({ prefix, limit }) => respond('notwik_tags', { prefix, limit }, () => tools.tags(prefix, limit)));
 
-  server.registerTool('notwik_reindex', {
-    description: 'Rebuild the fulltext index and bring the semantic index up to date (in the background). Use only when the index seems out of step.',
-    annotations: IDEMPOTENT,
-    inputSchema: {},
-  }, () => respond('notwik_reindex', {}, () => tools.reindex()));
-
   server.registerTool('notwik_status', {
     description: 'State of the indexes: number of documents and, for semantic search, whether it is enabled and how many documents are still pending.',
     annotations: READ_ONLY,
@@ -111,6 +98,24 @@ export function buildServer(tools: NotwikTools, usage: UsageContext = {}): McpSe
     annotations: READ_ONLY,
     inputSchema: { path: z.string().describe("Document path, e.g. 'projects/x/Plan.html'") },
   }, ({ path }) => respond('notwik_links', { path }, () => tools.links(path)));
+
+  // Reading ends here; every tool below changes something.
+  if (readOnly) return server;
+
+  server.registerTool('notwik_set_category', {
+    description: 'Create a category or update its description (what belongs in it) within the writable scope; `description` must not be empty.',
+    annotations: IDEMPOTENT,
+    inputSchema: {
+      category: z.string().describe("Category path, e.g. 'projects/x'; '' = root category"),
+      description: z.string().describe('What documents belong in this category'),
+    },
+  }, ({ category, description }) => respond('notwik_set_category', { category, description }, () => tools.setCategory(category, description)));
+
+  server.registerTool('notwik_reindex', {
+    description: 'Rebuild the fulltext index and bring the semantic index up to date (in the background). Use only when the index seems out of step.',
+    annotations: IDEMPOTENT,
+    inputSchema: {},
+  }, () => respond('notwik_reindex', {}, () => tools.reindex()));
 
   const PROFILE = 'Body is the inner HTML of <body> only (never include <!DOCTYPE>, <html>, <head> or <body> tags), following the notwik profile: colors only as palette classes (nw-<name> text, nw-bg-<name> highlight; names: black white gray brown red orange amber yellow lime green teal cyan sky blue indigo purple magenta pink), blocks nw-note/nw-warn/nw-ok/nw-bad, no scripts, no <style>, no inline colors. Never rely on color alone: add a word or <strong>. The reply lists profile issues and what was auto-fixed.';
 

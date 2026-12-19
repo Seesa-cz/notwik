@@ -147,8 +147,8 @@ export function createWebServer(o: WebOptions): Server {
 
   async function mcp(req: IncomingMessage, res: ServerResponse) {
     const auth = req.headers.authorization ?? '';
-    const user = auth.startsWith('Bearer ') ? await o.tokens.verify(auth.slice(7).trim()) : null;
-    if (!user) {
+    const access = auth.startsWith('Bearer ') ? await o.tokens.verify(auth.slice(7).trim()) : null;
+    if (!access) {
       res.writeHead(401, { 'content-type': 'text/plain', 'www-authenticate': 'Bearer' }).end('a valid access token is required (Authorization: Bearer <token>)');
       return;
     }
@@ -156,7 +156,7 @@ export function createWebServer(o: WebOptions): Server {
     const text = (await readBody(req)).toString('utf8');
     let body: unknown;
     try { body = JSON.parse(text || 'null'); } catch { throw new HttpError(400, 'JSON expected'); }
-    const server = buildServer(o.tools, { log: o.usageLog, client: `${user} ${String(req.headers['user-agent'] ?? '')}`.trim() });
+    const server = buildServer(o.tools, { log: o.usageLog, client: `${access.user} ${String(req.headers['user-agent'] ?? '')}`.trim() }, access.readOnly);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => void transport.close().then(() => server.close()));
     await server.connect(transport);
@@ -230,7 +230,7 @@ export function createWebServer(o: WebOptions): Server {
         const body = await readJson(req);
         const days = body.days === null || body.days === undefined ? null : Number(body.days);
         try {
-          return sendJson(res, 200, await o.tokens.create(user, String(body.name ?? ''), days));
+          return sendJson(res, 200, await o.tokens.create(user, String(body.name ?? ''), days, body.readOnly === true));
         } catch (e) {
           throw new HttpError(400, e instanceof Error ? e.message : String(e));
         }

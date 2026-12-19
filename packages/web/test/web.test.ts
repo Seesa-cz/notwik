@@ -174,6 +174,25 @@ describe('web server', () => {
     expect((await call(created.token)).status).toBe(401);
   });
 
+  it('a read-only token gets only the reading tools; older tokens keep full access; the last use is noted', async () => {
+    const file = join(dir, 'data', 'tokens.json');
+    const make = async (body: object) => ((await (await fetch(`${base}/api/tokens`, asUser('u', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }))).json()) as { token: string }).token;
+    const [reader, writer] = [await make({ name: 'r', days: null, readOnly: true }), await make({ name: 'w', days: 30 })];
+    const call = async (token: string, method: string, params: object = {}) => (await fetch(`${base}/mcp`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    })).text();
+    const names = async (token: string) => (JSON.parse(await call(token, 'tools/list')) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name).sort();
+    expect(await names(reader)).toEqual(['categories', 'links', 'list', 'read', 'search', 'status', 'tags'].map((n) => `notwik_${n}`));
+    expect(await names(writer)).toEqual(expect.arrayContaining(['notwik_read', 'notwik_write', 'notwik_reindex', 'notwik_set_category']));
+    expect(await call(reader, 'tools/call', { name: 'notwik_read', arguments: { path: 'a.html' } })).toContain('apples');
+    expect(await call(reader, 'tools/call', { name: 'notwik_write', arguments: { path: 'a.html', body: '<p>x</p>' } })).toMatch(/not found/i);
+    expect(await readFile(join(dir, 'docroot', 'a.html'), 'utf8')).toBe(NOTE);
+    const list = async () => ((await (await fetch(`${base}/api/tokens`, asUser('u'))).json()) as { tokens: { name: string; readOnly?: boolean; lastUsed?: string; hash?: string; user?: string }[] }).tokens;
+    expect((await list()).map((t) => [t.name, t.readOnly === true, typeof t.lastUsed, t.hash, t.user])).toEqual([['r', true, 'string', undefined, undefined], ['w', false, 'string', undefined, undefined]]);
+    await expect.poll(async () => (await readFile(file, 'utf8')).match(/lastUsed/g)?.length).toBe(2);
+  });
+
   it('pushes DocRoot changes as server-sent events', async () => {
     const controller = new AbortController();
     const r = await fetch(`${base}/api/events`, { ...asUser('u'), signal: controller.signal });
@@ -234,13 +253,13 @@ describe('TokenStore', () => {
     let now = new Date('2026-01-01T00:00:00Z');
     const store = new TokenStore(join(dir, 'data', 't.json'), () => now);
     const t = await store.create('u', 'a', 30);
-    expect(await store.verify(t.token)).toBe('u');
+    expect(await store.verify(t.token)).toEqual({ user: 'u', readOnly: false });
     await expect(store.create('u', 'A', null)).rejects.toThrow('exists already');
     await expect(store.create('u', 'b', 7)).rejects.toThrow('validity');
     now = new Date('2026-02-01T00:00:00Z');
     expect(await store.verify(t.token)).toBeNull();
     const forever = await store.create('u', 'b', null);
     expect(forever.expires).toBeNull();
-    expect(await new TokenStore(join(dir, 'data', 't.json'), () => now).verify(forever.token)).toBe('u');
+    expect(await new TokenStore(join(dir, 'data', 't.json'), () => now).verify(forever.token)).toEqual({ user: 'u', readOnly: false });
   });
 });

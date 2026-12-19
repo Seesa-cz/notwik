@@ -357,6 +357,7 @@ test('web: portal header, C2 unified server index (0 note reads on cold start, 0
   await page.getByRole('menuitem', { name: 'Vytvořit přístupový token…' }).click();
   const tokDlg = page.getByRole('dialog', { name: 'Vytvořit přístupový token…' });
   await tokDlg.getByRole('textbox', { name: 'Název' }).fill('e2e-cli');
+  await tokDlg.getByRole('checkbox', { name: /^Jen čtení/ }).check();
   await tokDlg.getByRole('button', { name: 'Vytvořit' }).click();
   const token = (await tokDlg.getByTestId('new-token').textContent())?.trim() ?? '';
   expect(token).toMatch(/^nwk_/);
@@ -377,6 +378,8 @@ test('web: portal header, C2 unified server index (0 note reads on cold start, 0
 
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'pavel ▾' }).click();
+  await expect(page.locator('.token')).toContainText('jen čtení');
+  await expect(page.locator('.token')).toContainText(/použit \d/);
   await page.getByRole('button', { name: 'Smazat token e2e-cli' }).click();
   await expect(page.getByText('Žádné tokeny')).toBeVisible();
   expect((await mcpCall(token)).status).toBe(401);

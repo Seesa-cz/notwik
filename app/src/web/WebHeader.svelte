@@ -6,7 +6,7 @@
   import { dateLocale, t } from '../i18n';
   import { signedOut } from './shim';
 
-  interface TokenInfo { id: string; name: string; created: string; expires: string | null }
+  interface TokenInfo { id: string; name: string; created: string; expires: string | null; readOnly?: boolean; lastUsed?: string }
 
   let user = $state('');
   let role = $state('');
@@ -19,6 +19,7 @@
   let creating = $state(false);
   let name = $state('');
   let validity = $state('90');
+  let readOnly = $state(false);
   let created = $state<string | null>(null);
   let copied = $state(false);
 
@@ -54,6 +55,7 @@
     open = false;
     name = '';
     validity = '90';
+    readOnly = false;
     created = null;
     copied = false;
     problem = '';
@@ -64,7 +66,7 @@
     e.preventDefault();
     try {
       const answer = await api<TokenInfo & { token: string }>('/api/tokens', {
-        method: 'POST', body: JSON.stringify({ name, days: validity === 'none' ? null : Number(validity) }),
+        method: 'POST', body: JSON.stringify({ name, days: validity === 'none' ? null : Number(validity), readOnly }),
       });
       created = answer.token;
       problem = '';
@@ -110,7 +112,10 @@
           {#each tokens as token (token.id)}
             <span class="token" class:expired={expired(token)}>
               <span class="name">{token.name}</span>
-              <small>{expired(token) ? t.tokenExpired : token.expires ? t.tokenExpires(date(token.expires)) : t.tokenNoExpiry}</small>
+              <small>
+                {expired(token) ? t.tokenExpired : token.expires ? t.tokenExpires(date(token.expires)) : t.tokenNoExpiry}{token.readOnly ? `, ${t.tokenReadOnly}` : ''}<br />
+                {token.lastUsed ? t.tokenLastUsed(date(token.lastUsed)) : t.tokenNeverUsed}
+              </small>
               <button type="button" aria-label={t.tokenDeleteNamed(token.name)} title={t.tokenDelete} onclick={() => void remove(token)}>×</button>
             </span>
           {:else}
@@ -134,6 +139,7 @@
             {#each days as d (d)}<option value={d === null ? 'none' : String(d)}>{d === null ? t.tokenForever : t.tokenDays(d)}</option>{/each}
           </select>
         </label>
+        <label class="check"><input type="checkbox" bind:checked={readOnly} /> {t.tokenReadOnlyChoice}</label>
         {#if problem}<small class="bad">{problem}</small>{/if}
         <div class="buttons">
           <button type="button" onclick={() => (creating = false)}>{t.cancel}</button>
@@ -186,6 +192,7 @@
   .bad { color: var(--nw-error); padding: 0 8px; }
   dialog form, .created { display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
   dialog label { display: flex; flex-direction: column; gap: 4px; }
+  dialog label.check { flex-direction: row; gap: 6px; }
   code { padding: 6px; background: var(--nw-muted-background); word-break: break-all; user-select: all; }
   .buttons { display: flex; gap: 8px; justify-content: flex-end; }
 </style>
