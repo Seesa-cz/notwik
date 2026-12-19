@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -169,6 +169,33 @@ describe('NotwikTools semantic search', () => {
     expect((await semantic.search('late')).map((h) => h.path)).toContain('Late.html');
     semantic.stop();
   });
+});
+
+it.runIf(process.platform !== 'win32')('symbolic links must not lead outside the DocRoot; a linked DocRoot itself works', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'notwik-links-'));
+  await mkdir(join(dir, 'docroot', 'in'), { recursive: true });
+  await mkdir(join(dir, 'outside'));
+  await writeFile(join(dir, 'outside', 'secret.html'), 'secret');
+  await writeFile(join(dir, 'docroot', 'in', 'a.html'), 'inside');
+  await symlink(join(dir, 'outside'), join(dir, 'docroot', 'link'));
+  await symlink(join(dir, 'outside', 'secret.html'), join(dir, 'docroot', 'file.html'));
+  await symlink(join(dir, 'outside', 'missing'), join(dir, 'docroot', 'dangling'));
+  await symlink(join(dir, 'docroot', 'in'), join(dir, 'docroot', 'local'));
+  await symlink(join(dir, 'docroot'), join(dir, 'root-link'));
+  for (const base of ['docroot', 'root-link']) {
+    const storage = new NodeStorage(join(dir, base));
+    for (const path of ['link/secret.html', 'file.html']) await expect(storage.readText(path)).rejects.toThrow('outside the DocRoot');
+    for (const path of ['link/new.html', 'link/a/b.html', 'dangling', 'dangling/x.html', 'file.html']) await expect(storage.writeText(path, 'x')).rejects.toThrow('outside the DocRoot');
+    await expect(storage.mkdir('dangling/x')).rejects.toThrow('outside the DocRoot');
+    await expect(storage.remove('link/secret.html')).rejects.toThrow('outside the DocRoot');
+    await expect(storage.rename('in/a.html', 'link/a.html')).rejects.toThrow('outside the DocRoot');
+    await expect(storage.copy('in/a.html', 'link/a.html')).rejects.toThrow('outside the DocRoot');
+    expect(await storage.readText('local/a.html')).toBe('inside');
+    await storage.writeText('new/deep/b.html', 'ok');
+    expect(await storage.readText('new/deep/b.html')).toBe('ok');
+  }
+  expect(await readdir(join(dir, 'outside'))).toEqual(['secret.html']);
+  await rm(dir, { recursive: true });
 });
 
 describe('NotwikTools write scope', () => {

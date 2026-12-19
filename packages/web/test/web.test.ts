@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -70,6 +70,11 @@ describe('web server', () => {
     const svg = await fetch(`${base}/docroot/assets/evil.svg`, asUser('u'));
     expect(svg.headers.get('content-type')).toBe('image/svg+xml');
     expect(svg.headers.get('content-security-policy')).toMatch(/default-src 'none'.*sandbox/);
+    if (process.platform !== 'win32') {
+      await writeFile(join(dir, 'outside.png'), 'x');
+      await symlink(join(dir, 'outside.png'), join(root, 'link.png'));
+      expect((await fetch(`${base}/docroot/link.png`, asUser('u'))).status).toBe(404);
+    }
     // Only the hashed files of the app build never change.
     expect(svg.headers.get('cache-control')).toBe('no-cache');
   });
@@ -198,7 +203,7 @@ describe('web server', () => {
     const rebuilt = (await (await invoke('u', 'index_rebuild')).json()) as string;
     const afterRebuild = new NoteIndex();
     afterRebuild.restore(rebuilt);
-    expect(afterRebuild.notes.map((n) => n.title)).toEqual(['Alpha', 'Beta']);
+    expect(afterRebuild.notes.map((n) => n.title).sort()).toEqual(['Alpha', 'Beta']);
   });
 });
 

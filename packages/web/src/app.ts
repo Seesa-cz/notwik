@@ -8,6 +8,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { imageTypeOfName, normalizeDocRootPath, type Storage, type StorageChange } from '@notwik/core';
+import { resolveInside } from '@notwik/mcp/node-storage';
 import { buildServer } from '@notwik/mcp/register';
 import type { NotwikTools } from '@notwik/mcp/tools';
 import type { UsageLog } from '@notwik/mcp/usage-log';
@@ -269,7 +270,7 @@ export function createWebServer(o: WebOptions): Server {
       try { clean = normalizeDocRootPath(rel); } catch { return send(res, 404, 'Not found'); }
       // Only images, like the desktop's docroot: scheme: a note served as a page would run its scripts with the reader's identity.
       if (!imageTypeOfName(clean)) return send(res, 404, 'Not found');
-      return serveFile(req, res, inside(docRootDir, clean), IMAGE_CSP);
+      return serveFile(req, res, await resolveInside(docRootDir, clean).catch(() => null), IMAGE_CSP);
     }
 
     if (path.startsWith('/api/')) return send(res, 404, 'Not found');

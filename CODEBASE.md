@@ -35,7 +35,7 @@ notwik/
 │       │   ├── normalize.ts          # Canonical DOM form + line diff for loss detection
 │       │   ├── meta.ts               # <title>, tags and property <meta> read+write in head, new note skeleton
 │       │   ├── paths.ts              # DocRoot-relative paths, OneDrive/Windows name rules, unique names, assets dir
-│       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch)
+│       │   ├── storage.ts            # Storage interface (list/read/write/mkdir/rename/remove/watch), WriteConflictError, updateText
 │       │   ├── tree.ts               # Folder/note tree from a flat listing (.html notes, read-only .md notes)
 │       │   ├── doc-root-ops.ts       # Create/rename/move notes and folders with validation
 │       │   ├── session.ts            # Open note state: dirty, tags, save, external changes, conflicts and conflict snapshots
@@ -89,7 +89,7 @@ notwik/
 │   ├── tsconfig.json                 # Strict TS, noEmit
 │   ├── src/
 │   │   ├── dom.ts                    # jsdom globals (document, DOMParser, …) for the core outside a browser
-│   │   ├── node-storage.ts           # NodeStorage: Storage over a local folder (atomic writes, containment check, recursive fs.watch)
+│   │   ├── node-storage.ts           # NodeStorage: Storage over a local folder (atomic writes, refused over a newer version; containment check incl. symbolic links: resolveInside; recursive fs.watch)
 │   │   ├── tools.ts                  # NotwikTools: list, read, search, links, create, write, setProperties, status as plain functions; start() = background index + semantic sync on DocRoot changes
 │   │   ├── register.ts               # buildServer(tools, usage): registers the notwik_* tools on an McpServer; every call goes to the usage log
 │   │   ├── usage-log.ts              # UsageLog: JSONL usage log (ts, machine, client, tool, args, answer, hits), rotating (D52)
@@ -312,9 +312,9 @@ notwik/
 | `app/src/ui/TabBar.svelte` | Tab strip: activate, close, unsaved and conflict marks |
 | `app/src/ui/PropertiesPanel.svelte` | Show and edit properties of the open note; `readOnly` (Markdown): read-only fields, tags as chips |
 | `app/src/ui/TagBar.svelte` | Edit tags inside the properties panel |
-| `packages/core/src/storage.ts` | `Storage` interface of a DocRoot (local FS implementation in the app) |
+| `packages/core/src/storage.ts` | `Storage` interface of a DocRoot (local FS implementation in the app); `writeText(path, content, expected?)` fails over a newer version; `updateText(storage, path, change)` = read-modify-write that runs again on one |
 | `app/src/storage/local-fs.ts` | `LocalFsStorage.open(root, create)` implementing `Storage` |
-| `app/src-tauri/src/doc_root.rs` | DocRoot state, `image_mime`, `resolve` (no `..`, absolute, drive or symlink escape), `write_atomic` (temp file + rename; also used for settings.json), delete to OS trash, watcher → `doc-root-change` (access events ignored) |
+| `app/src-tauri/src/doc_root.rs` | DocRoot state, `image_mime`, `resolve` (no `..`, absolute, drive or symlink escape), `write_atomic` (temp file + rename; also used for settings.json), `write_text_over` (refused over a newer version), delete to OS trash, watcher → `doc-root-change` (access events ignored) |
 | `packages/core/src/tree.ts` | `buildTree` — folders, notes and Markdown notes (`readOnly: true`); hides dot entries and `.assets` |
 | `packages/core/src/doc-root-ops.ts` | `createNote`, `createFolder`, `copyNote`, `renameEntry`, `renameProblem`, `moveEntry`, `removeEntry`, `assertPathLength`; new paths (incl. contents and assets of moved entries) refused over the OneDrive limit counted from `Storage.root` |
 | `packages/core/src/session.ts` | `NoteSession` — never overwrites an externally changed file silently; a read-only format is shown rendered (`EditorPort.load(..., readOnly)`), never dirty or written, tags/properties from its frontmatter |

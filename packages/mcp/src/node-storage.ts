@@ -1,11 +1,34 @@
 // Storage over a folder on the local disk for the headless server; the same contract as the app's LocalFsStorage (D13).
 import { watch, type FSWatcher } from 'node:fs';
-import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { normalizeDocRootPath, WriteConflictError, type Storage, type StorageChange, type StorageEntry } from '@notwik/core';
 
 const STAT_CONCURRENCY = 24;
+
+/**
+ * The absolute path of a DocRoot path. '..' and absolute paths are rejected by the normalization; a symbolic link must not lead outside
+ * (T197), so the nearest existing ancestor is checked where it really is, like in the desktop app.
+ */
+export async function resolveInside(root: string, path: string): Promise<string> {
+  const full = resolve(root, ...normalizeDocRootPath(path).split('/'));
+  const inside = (base: string, p: string) => p === base || p.startsWith(base + sep);
+  if (!inside(root, full)) throw new Error(`outside the DocRoot: ${path}`);
+  for (let probe = full; probe !== root; probe = dirname(probe)) {
+    let real: string;
+    try {
+      real = await realpath(probe);
+    } catch {
+      // Not there yet: its parent decides. A link whose target is missing could still create something outside.
+      if (await lstat(probe).then((s) => s.isSymbolicLink(), () => false)) throw new Error(`outside the DocRoot: ${path}`);
+      continue;
+    }
+    if (!inside(await realpath(root), real)) throw new Error(`outside the DocRoot: ${path}`);
+    break;
+  }
+  return full;
+}
 
 export class NodeStorage implements Storage {
   readonly root: string;
@@ -16,13 +39,6 @@ export class NodeStorage implements Storage {
 
   constructor(root: string) {
     this.root = resolve(root);
-  }
-
-  /** The absolute path of a DocRoot path; '..' and absolute paths are rejected by the normalization. */
-  private abs(path: string): string {
-    const full = resolve(this.root, ...normalizeDocRootPath(path).split('/'));
-    if (full !== this.root && !full.startsWith(this.root + sep)) throw new Error(`outside the DocRoot: ${path}`);
-    return full;
   }
 
   async list(): Promise<StorageEntry[]> {
@@ -67,12 +83,12 @@ export class NodeStorage implements Storage {
     return out;
   }
 
-  readText(path: string): Promise<string> {
-    return readFile(this.abs(path), 'utf8');
+  async readText(path: string): Promise<string> {
+    return readFile(await resolveInside(this.root, path), 'utf8');
   }
 
   async writeText(path: string, content: string, expected?: string): Promise<void> {
-    const target = this.abs(path);
+    const target = await resolveInside(this.root, path);
     await mkdir(dirname(target), { recursive: true });
     // One write to a file at a time, so that nothing of this process comes between the comparison and the rename.
     const write = async () => {
@@ -103,30 +119,30 @@ export class NodeStorage implements Storage {
   }
 
   async writeBinary(path: string, data: Uint8Array): Promise<void> {
-    const target = this.abs(path);
+    const target = await resolveInside(this.root, path);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, data, { flag: 'wx' });
   }
 
   async mkdir(path: string): Promise<void> {
-    await mkdir(this.abs(path), { recursive: true });
+    await mkdir(await resolveInside(this.root, path), { recursive: true });
   }
 
   async copy(from: string, to: string): Promise<void> {
-    const target = this.abs(to);
+    const target = await resolveInside(this.root, to);
     await mkdir(dirname(target), { recursive: true });
-    await cp(this.abs(from), target, { errorOnExist: true, force: false });
+    await cp(await resolveInside(this.root, from), target, { errorOnExist: true, force: false });
   }
 
   async rename(from: string, to: string): Promise<void> {
-    const target = this.abs(to);
+    const target = await resolveInside(this.root, to);
     if (await stat(target).then(() => true, () => false)) throw new Error(`exists: ${to}`);
     await mkdir(dirname(target), { recursive: true });
-    await rename(this.abs(from), target);
+    await rename(await resolveInside(this.root, from), target);
   }
 
   async remove(path: string): Promise<void> {
-    await rm(this.abs(path), { recursive: true });
+    await rm(await resolveInside(this.root, path), { recursive: true });
   }
 
   /** Shared recursive watcher per NodeStorage instance (avoids duplicate OS/inotify watchers when MCP and web SSE both subscribe). */
