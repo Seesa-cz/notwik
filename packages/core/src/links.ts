@@ -1,5 +1,6 @@
 // Links between notes (D3, spec T2 §4): find and rewrite <a href> in raw note text, resolve relative paths.
 import { forEachLimit, IO_CONCURRENCY } from './concurrency';
+import { TagScanner } from './html-scan';
 import { decodeEntities, escapeAttr, parseAttrs } from './meta';
 import { assetsDirFor, dirname, isNotePath, remapPath } from './paths';
 import type { Storage } from './storage';
@@ -20,9 +21,27 @@ export interface LinkTarget {
   suffix: string;
 }
 
-// Comments and raw-text elements are skipped; other tags are consumed so that '<a' inside an attribute is ignored.
-const TOKEN_RE =
-  /<!--[\s\S]*?-->|<(style|script|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+const TAG_START = /<([a-z][^\s/<>"']*)/iy;
+const RAW_TEXT = new Set(['style', 'script', 'textarea', 'title']);
+
+/** Opening tags with their position. Comments and raw-text elements are skipped; a '<a' inside an attribute is not a tag. */
+function* tags(source: string): Generator<{ index: number; tag: string }> {
+  const scanner = new TagScanner(source);
+  let next = 0;
+  for (let at = source.indexOf('<'); at >= 0; at = source.indexOf('<', next)) {
+    next = at + 1;
+    if (source.startsWith('<!--', at)) {
+      next = Math.max(next, scanner.commentEnd(at + 4));
+      continue;
+    }
+    TAG_START.lastIndex = at;
+    const name = TAG_START.exec(source)?.[1].toLowerCase();
+    const end = name ? scanner.tagEnd(at + 2) : -1;
+    if (!name || end < 0) continue;
+    next = RAW_TEXT.has(name) ? Math.max(end, scanner.elementEnd(name, end)) : end;
+    yield { index: at, tag: source.slice(at, end) };
+  }
+}
 
 const ANCHOR_START = /^<a[\s/]/i;
 const IMG_START = /^<img[\s/]/i;
@@ -32,8 +51,7 @@ export function findLinksAndImages(source: string): { anchors: AnchorHref[]; ima
   const anchors: AnchorHref[] = [];
   const images: AnchorHref[] = [];
   const all: AnchorHref[] = [];
-  for (const m of source.matchAll(TOKEN_RE)) {
-    const tag = m[0];
+  for (const { index, tag } of tags(source)) {
     const isAnchor = ANCHOR_START.test(tag);
     if (!isAnchor && !IMG_START.test(tag)) continue;
     const attrName = isAnchor ? 'href' : 'src';
@@ -41,8 +59,8 @@ export function findLinksAndImages(source: string): { anchors: AnchorHref[]; ima
     if (!attr) continue;
     const ref: AnchorHref = {
       href: decodeEntities(attr.value),
-      start: m.index! + attr.valueStart,
-      end: m.index! + attr.valueEnd,
+      start: index + attr.valueStart,
+      end: index + attr.valueEnd,
       quoted: attr.quote !== '',
     };
     (isAnchor ? anchors : images).push(ref);
@@ -61,14 +79,14 @@ export function findImages(source: string): AnchorHref[] {
 
 function findRefs(source: string, start: RegExp, name: 'href' | 'src'): AnchorHref[] {
   const out: AnchorHref[] = [];
-  for (const m of source.matchAll(TOKEN_RE)) {
-    if (!start.test(m[0])) continue;
-    const attr = parseAttrs(m[0]).find((a) => a.name === name);
+  for (const { index, tag } of tags(source)) {
+    if (!start.test(tag)) continue;
+    const attr = parseAttrs(tag).find((a) => a.name === name);
     if (!attr) continue;
     out.push({
       href: decodeEntities(attr.value),
-      start: m.index! + attr.valueStart,
-      end: m.index! + attr.valueEnd,
+      start: index + attr.valueStart,
+      end: index + attr.valueEnd,
       quoted: attr.quote !== '',
     });
   }

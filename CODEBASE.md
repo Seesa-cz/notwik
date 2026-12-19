@@ -54,6 +54,8 @@ notwik/
 │       │   ├── html-profile.ts       # checkHtmlProfile: sanitize + colors to classes + warnings against the HTML profile
 │       │   ├── color-classes.ts      # Inline colors of HTML → palette classes (OKLCH nearest name), drops body colors
 │       │   ├── code-highlight.ts     # Syntax tokenizer and language registry for code blocks (Cisco IOS, PowerShell, CMD, Bash, Python, Perl, …)
+│       │   ├── html-scan.ts          # Linear-time lookup of tags, tag ends and closing marks in raw HTML (T190)
+│       │   ├── html-text.ts          # scanHtml: DOM-free text and tag events for bodyText and chunkBody
 │       │   ├── search.ts             # Fulltext and tag search, note picker search
 │       │   └── links.ts              # Anchors and image refs in raw HTML, relative hrefs, rewrite on move
 │       └── test/
@@ -77,6 +79,7 @@ notwik/
 │           ├── content-diff.test.ts  # rendered text, inline/block formatting, table, code and property diffs (T127)
 │           ├── remote.test.ts        # remote URL blocking and lossless restore
 │           ├── links.test.ts         # href resolving, rewriting, index
+│           ├── html-scan.test.ts     # tag ends, crafted HTML scanned in linear time
 │           ├── search.test.ts        # body text, ranking, tag filter, index cache
 │           ├── assets.test.ts        # assets: names, move/remove with note, orphans, URL localizing
 │           └── memory-storage.ts     # In-memory Storage for tests
@@ -255,6 +258,7 @@ notwik/
 | `packages/core/src/meta.ts` | Title, tags and properties (author, status, created, modified) in head via string surgery (rest byte-exact); `newNoteDocument` per spec §2 |
 | `packages/core/src/paths.ts` | Path normalization/validation, `fileStemFromTitle`, `uniqueName`, `childNames`, `noteStem` (.html/.md), `isNotePath` (.html), `isMarkdownPath`, `isDocumentPath` (both), `assetsDirFor`, `remapPath`, `containingFolder(path, folders)` (case ignored) |
 | `packages/core/src/remote.ts` | `blockRemote` prefixes loading URLs, `restoreRemote` strips the prefix textually |
+| `packages/core/src/html-scan.ts` | `openTags(source, name)`, `TagScanner` (`tagEnd`, `commentEnd`, `elementEnd`) — no backtracking regular expressions over whole notes |
 | `packages/core/src/links.ts` | `findAnchors`, `resolveHref`, `relativeHref`, `rewriteLinks`, `updateLinksAfterMove` |
 | `packages/core/src/note-index.ts` | `NoteIndex` — update, serialize/restore, search, tags, backlinks, broken, orphans |
 | `packages/core/src/search.ts` | `search`, `searchNotes`, `bodyText`, `fold` |

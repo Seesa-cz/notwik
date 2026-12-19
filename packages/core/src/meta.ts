@@ -1,9 +1,8 @@
 // Note metadata in <head>: <title> and <meta> elements (tags D6, properties); edits touch only those elements.
+import { openTags } from './html-scan';
 
 export class NoteFormatError extends Error {}
 
-const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
-const META_RE = /<meta\b[^>]*>/gi;
 const ATTR_RE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const HEAD_CLOSE_RE = /<\/head\s*>/i;
 
@@ -57,10 +56,10 @@ export type PropertyName = 'author' | 'status' | 'created' | 'modified';
 export type NoteProperties = Record<PropertyName, string>;
 
 function findMeta(prefix: string, name: string): { index: number; tag: string; content?: Attr } | null {
-  for (const m of prefix.matchAll(META_RE)) {
-    const attrs = parseAttrs(m[0]);
+  for (const { index, tag } of openTags(prefix, 'meta')) {
+    const attrs = parseAttrs(tag);
     if (attrs.some((a) => a.name === 'name' && a.value.trim().toLowerCase() === name)) {
-      return { index: m.index!, tag: m[0], content: attrs.find((a) => a.name === 'content') };
+      return { index, tag, content: attrs.find((a) => a.name === 'content') };
     }
   }
   return null;
@@ -76,17 +75,25 @@ function insertBeforeHeadClose(prefix: string, element: string): string {
   return `${before}${sep}${indent}${element}\n${prefix.slice(close.index)}`;
 }
 
+/** Range of the text inside <title>, or null without a complete element. */
+function findTitle(prefix: string): { start: number; end: number } | null {
+  for (const { index, tag } of openTags(prefix, 'title')) {
+    const start = index + tag.length;
+    const length = prefix.slice(start).search(/<\/title\s*>/i);
+    return length < 0 ? null : { start, end: start + length };
+  }
+  return null;
+}
+
 export function readTitle(prefix: string): string | null {
-  const m = TITLE_RE.exec(prefix);
-  return m ? decodeEntities(m[1]).trim() : null;
+  const title = findTitle(prefix);
+  return title ? decodeEntities(prefix.slice(title.start, title.end)).trim() : null;
 }
 
 export function setTitle(prefix: string, title: string): string {
-  const m = TITLE_RE.exec(prefix);
-  if (!m) return insertBeforeHeadClose(prefix, `<title>${escapeText(title)}</title>`);
-  const open = m[0].indexOf('>') + 1;
-  const start = m.index + open;
-  return prefix.slice(0, start) + escapeText(title) + prefix.slice(start + m[1].length);
+  const found = findTitle(prefix);
+  if (!found) return insertBeforeHeadClose(prefix, `<title>${escapeText(title)}</title>`);
+  return prefix.slice(0, found.start) + escapeText(title) + prefix.slice(found.end);
 }
 
 export function parseTags(content: string): string[] {
@@ -121,7 +128,7 @@ export function setMeta(prefix: string, name: string, text: string): string {
     const replacement = c.quote === "'" ? value.replace(/'/g, '&#39;') : c.quote ? value : `"${value}"`;
     return prefix.slice(0, tagStart + c.valueStart) + replacement + prefix.slice(tagStart + c.valueEnd);
   }
-  const insertAt = tagStart + meta.tag.replace(/\s*\/?>$/, '').length;
+  const insertAt = tagStart + meta.tag.slice(0, -1).replace(/\/$/, '').trimEnd().length;
   return `${prefix.slice(0, insertAt)} content="${value}"${prefix.slice(insertAt)}`;
 }
 
@@ -136,8 +143,8 @@ export function setTags(prefix: string, tags: string[]): string {
 
 function readAllMeta(prefix: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of prefix.matchAll(META_RE)) {
-    const attrs = parseAttrs(m[0]);
+  for (const { tag } of openTags(prefix, 'meta')) {
+    const attrs = parseAttrs(tag);
     const nameAttr = attrs.find((a) => a.name === 'name');
     if (!nameAttr) continue;
     const key = nameAttr.value.trim().toLowerCase();
