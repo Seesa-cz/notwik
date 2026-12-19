@@ -358,6 +358,7 @@
     <SettingsDialog autosave={app.autosave} checkUpdates={app.checkUpdates} theme={app.theme} semantic={app.semantic} semanticStatus={app.semanticStatus} mcp={app.mcp} usageLogDefault={app.usageLogDefault} services={app.services} storedLanguage={app.storedLanguage} save={applySettings} cancel={() => (dialogs.settingsOpen = false)}
       reloadThemes={() => void reloadTheme(app.theme.name).then((state) => (app.theme = state))} openThemesFolder={() => void openThemesFolder().catch(app.report)}
       paths={app.paths} openFolder={(kind) => void openAppFolder(kind).catch(app.report)}
+      chooseProgram={() => invoke<string | null>('semantic_choose_program', { title: t.semanticExecutable }).catch((e: unknown) => { app.report(e); return null; })}
       mcpToken={() => invoke<string>('mcp_token')}
       semanticInstall={app.semanticInstall} installSemantic={() => void semantic.install().catch(app.report)}
       semanticExclude={app.docRoot ? app.semanticExclude : null} pickFolder={() => dialogs.pickFolder(app.entries.filter((e) => e.kind === 'dir' && !e.path.split('/').some((s) => isHiddenName(s, 'dir'))).map((e) => e.path), t.semanticExcludeAdd)}

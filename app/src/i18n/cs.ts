@@ -116,6 +116,8 @@ export const cs = {
   semanticFolderOn: 'Sémantické hledání povoleno',
   semanticFolderOff: 'Sémantické hledání zakázáno',
   semanticExcludedBy: (folder: string) => `Vynecháno s nadřazenou kategorií ${folder}`,
+  semanticExecutableChoose: 'Vybrat program…',
+  semanticExecutableClear: 'Vrátit automatický',
   semanticExecutableAuto: 'automaticky (kopie v repozitáři)',
   semanticInstall: 'Nainstalovat sémantické hledání…',
   semanticInstallHint: 'Stáhne a nainstaluje uv, službu notwik-semantic a model (asi 120 MB). Může trvat několik minut.',

@@ -1,6 +1,5 @@
 // The open DocRoot: opening and choosing it, its listing and note index (with the cache), and watcher events (D16).
 import { invoke } from '@tauri-apps/api/core';
-import { open as openFolderDialog } from '@tauri-apps/plugin-dialog';
 import { fold, NoteIndex, semanticExcludedFolders, withoutTrash } from '@notwik/core';
 import type { AppState } from './app-state.svelte';
 import { t } from './i18n';
@@ -104,7 +103,7 @@ export class DocRoot {
     app.message = null;
     await this.refresh();
     this.unwatch = await next.watch(this.onDocRootChange);
-    await invoke('settings_set_doc_root', { path: next.root });
+    await invoke('settings_set_doc_root');
     try {
       await this.tabs.restoreTabs();
     } finally {
@@ -121,8 +120,8 @@ export class DocRoot {
   });
 
   chooseDocRoot = async () => {
-    const root = await openFolderDialog({ directory: true, title: t.chooseDocRoot });
-    if (typeof root === 'string') await this.queue.run(() => this.openDocRoot(root));
+    const root = await invoke<string | null>('doc_root_choose', { title: t.chooseDocRoot });
+    if (root !== null) await this.queue.run(() => this.openDocRoot(root));
   };
 
   /** The window is going away. */

@@ -178,7 +178,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   paths_info: () => ({ source: 'system', config: '/fake/config/notwik-dev', data: '/fake/data/notwik-dev', cache: '/fake/cache/notwik-dev' }),
   paths_open: (a) => { fake.openedFolders.push(a.kind); },
   settings_doc_root: () => fake.settings.docRoot,
-  settings_set_doc_root: (a) => { fake.settings.docRoot = a.path; },
+  settings_set_doc_root: () => { fake.settings.docRoot = ROOT; },
   settings_tabs: () => fake.settings.tabs,
   settings_set_tabs: (a) => { fake.settings.tabs = { tabs: a.tabs, active: a.active, side: a.side }; },
   index_load: () => null,
@@ -199,7 +199,8 @@ const commands: Record<string, (a: Args) => unknown> = {
   doc_root_remove: (a) => remove(a.path),
   doc_root_watch: () => null,
   doc_root_unwatch: () => null,
-  'plugin:dialog|open': () => ROOT,
+  doc_root_choose: () => ROOT,
+  semantic_choose_program: () => '/fake/picked/notwik-semantic',
   'plugin:opener|open_url': (a) => { fake.openedUrls.push(a.url); },
 };
 

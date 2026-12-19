@@ -113,6 +113,8 @@ export const en: Strings = {
   semanticFolderOn: 'Semantic search enabled',
   semanticFolderOff: 'Semantic search disabled',
   semanticExcludedBy: (folder) => `Excluded with the parent category ${folder}`,
+  semanticExecutableChoose: 'Choose program…',
+  semanticExecutableClear: 'Use the automatic one',
   semanticExecutableAuto: 'automatic (copy in the repository)',
   semanticInstall: 'Install semantic search…',
   semanticInstallHint: 'Downloads and installs uv, the notwik-semantic service and the model (about 120 MB). May take several minutes.',

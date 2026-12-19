@@ -2,6 +2,7 @@
 // theme and the update check at startup.
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 /// In-memory cache + lock for settings.json so startup does not re-read the file 11 times and concurrent updates cannot race.
 #[derive(Default)]
@@ -102,6 +103,11 @@ fn clean_absolute_path(input: &str, what: &str) -> Result<String, String> {
   Ok(text.to_string())
 }
 
+/// The usage log is appended to and holds texts of agents, so it must not be a file that some program runs or reads as its settings (T203).
+fn log_name(path: &str) -> bool {
+  path.is_empty() || std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("jsonl") || e.eq_ignore_ascii_case("log"))
+}
+
 /// A folder inside the DocRoot as the MCP server takes it: '.' or a relative path without '..'.
 fn clean_write_dir(input: &str) -> Result<String, String> {
   let text = input.trim().replace('\\', "/");
@@ -187,8 +193,14 @@ pub fn settings_doc_root(app: AppHandle) -> Result<Option<String>, String> {
   Ok(load(&app)?.doc_root)
 }
 
+pub fn saved_doc_root(app: &AppHandle) -> Result<Option<String>, String> {
+  Ok(load(app)?.doc_root)
+}
+
+/// Remembers the open DocRoot for the next start.
 #[tauri::command]
-pub fn settings_set_doc_root(app: AppHandle, path: String) -> Result<(), String> {
+pub fn settings_set_doc_root(app: AppHandle) -> Result<(), String> {
+  let path = crate::doc_root::open_path(&app.state()).ok_or("no DocRoot open")?;
   update(&app, |s| s.doc_root = Some(path))?;
   // The MCP server runs over the open DocRoot.
   crate::services::apply(&app);
@@ -347,6 +359,17 @@ mod tests {
   }
 
   #[test]
+  fn the_window_cannot_name_a_program_or_a_log_of_its_own() {
+    assert!(super::program_allowed("", "/saved", None));
+    assert!(super::program_allowed("/saved", "/saved", None));
+    assert!(super::program_allowed("/picked", "/saved", Some("/picked")));
+    assert!(!super::program_allowed("/bin/sh", "/saved", Some("/picked")));
+    assert!(!super::program_allowed("/bin/sh", "", None));
+    assert!(super::log_name("") && super::log_name("/srv/usage.jsonl") && super::log_name("/srv/mcp.LOG"));
+    assert!(!super::log_name("/home/u/.bashrc") && !super::log_name("/home/u/.log"));
+  }
+
+  #[test]
   fn older_settings_files_are_still_read() {
     let s: super::Settings = serde_json::from_str(r#"{"vault":"/x","author":"a"}"#).unwrap();
     assert_eq!((s.doc_root.as_deref(), s.author.as_deref(), s.tabs.len()), (Some("/x"), Some("a"), 0));
@@ -360,9 +383,31 @@ pub fn settings_semantic(app: AppHandle) -> Result<Semantic, String> {
   Ok(load(&app)?.semantic)
 }
 
+/// The program the user picked last in the system dialog (T203).
+#[derive(Default)]
+pub struct ChosenProgram(Mutex<Option<String>>);
+
+/// The app runs this program, so the window cannot name one: none (the repository's), the saved one or the one picked in the dialog.
+fn program_allowed(executable: &str, saved: &str, chosen: Option<&str>) -> bool {
+  executable.is_empty() || executable == saved || chosen == Some(executable)
+}
+
+#[tauri::command]
+pub async fn semantic_choose_program(app: AppHandle, window: tauri::WebviewWindow, title: String) -> Result<Option<String>, String> {
+  let dialog = app.dialog().file().set_title(title).set_parent(&window);
+  let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file()).await.map_err(|e| e.to_string())?;
+  let Some(picked) = picked else { return Ok(None) };
+  let path = picked.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+  *app.state::<ChosenProgram>().0.lock().map_err(|e| e.to_string())? = Some(path.clone());
+  Ok(Some(path))
+}
+
 #[tauri::command]
 pub fn settings_set_semantic(app: AppHandle, enabled: bool, executable: String) -> Result<(), String> {
-  let executable = clean_absolute_path(&executable, "the semantic search program")?;
+  let chosen = app.state::<ChosenProgram>().0.lock().map_err(|e| e.to_string())?.clone();
+  if !program_allowed(&executable, &load(&app)?.semantic.executable, chosen.as_deref()) {
+    return Err(format!("{executable}: choose the program in the dialog"));
+  }
   update(&app, |s| s.semantic = Semantic { enabled, executable })?;
   crate::services::apply(&app);
   Ok(())
@@ -380,6 +425,9 @@ pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: Str
   }
   let write_dir = clean_write_dir(&write_dir)?;
   let usage_log_path = clean_absolute_path(&usage_log_path, "the usage log")?;
+  if usage_log_path != load(&app)?.mcp.usage_log_path && !log_name(&usage_log_path) {
+    return Err(format!("{usage_log_path}: the usage log must end with .jsonl or .log"));
+  }
   update(&app, |s| s.mcp = Mcp { enabled, port, write_dir, usage_log, usage_log_path, require_token })?;
   crate::services::apply(&app);
   Ok(())

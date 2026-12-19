@@ -79,6 +79,7 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .manage(doc_root::DocRootState::default())
     .manage(settings::SettingsState::default())
+    .manage(settings::ChosenProgram::default())
     .manage(services::Services::default())
     .manage(semantic_install::SemanticInstall::default())
     .setup(|app| {
@@ -119,6 +120,7 @@ pub fn run() {
       settings::settings_set_language,
       settings::settings_semantic,
       settings::settings_set_semantic,
+      settings::semantic_choose_program,
       settings::settings_mcp,
       settings::settings_set_mcp,
       services::services_status,
@@ -134,6 +136,7 @@ pub fn run() {
       paths::paths_open,
       semantic_install::semantic_install,
       semantic_install::semantic_install_status,
+      doc_root::doc_root_choose,
       doc_root::doc_root_open,
       doc_root::doc_root_list,
       doc_root::doc_root_read,

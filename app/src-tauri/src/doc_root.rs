@@ -8,6 +8,7 @@ use std::{
   time::UNIX_EPOCH,
 };
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
 
 const TMP_SUFFIX: &str = ".notwik-tmp";
 
@@ -15,6 +16,8 @@ const TMP_SUFFIX: &str = ".notwik-tmp";
 pub struct DocRootState {
   root: Mutex<Option<PathBuf>>,
   watcher: Mutex<Option<RecommendedWatcher>>,
+  /// The folder the user picked last in the system dialog (T203).
+  chosen: Mutex<Option<String>>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -269,12 +272,38 @@ pub fn remove(root: &Path, rel: &str) -> Result<(), String> {
   trash::delete(removable(root, rel)?).map_err(|e| format!("{rel}: {e}"))
 }
 
+/// The open DocRoot as the settings keep it.
+pub fn open_path(state: &DocRootState) -> Option<String> {
+  Some(state.root.lock().ok()?.as_ref()?.to_string_lossy().into_owned())
+}
+
 fn current_root(state: &State<DocRootState>) -> Result<PathBuf, String> {
   state.root.lock().map_err(err)?.clone().ok_or_else(|| "no DocRoot open".to_string())
 }
 
+/// Asks for a folder in the system dialog; the window cannot name one itself, so a script in it cannot reach other folders (T203).
 #[tauri::command]
-pub fn doc_root_open(state: State<DocRootState>, root: String, create: bool) -> Result<String, String> {
+pub async fn doc_root_choose(app: AppHandle, window: tauri::WebviewWindow, state: State<'_, DocRootState>, title: String) -> Result<Option<String>, String> {
+  let dialog = app.dialog().file().set_title(title).set_parent(&window);
+  let picked = blocking(move || dialog.blocking_pick_folder().map(|p| p.into_path().map_err(err)).transpose()).await?;
+  let chosen = picked.map(|p| p.to_string_lossy().into_owned());
+  if chosen.is_some() {
+    *state.chosen.lock().map_err(err)? = chosen.clone();
+  }
+  Ok(chosen)
+}
+
+fn may_open(root: &str, chosen: Option<&str>, saved: Option<&str>, selftest: bool) -> bool {
+  selftest || chosen == Some(root) || saved == Some(root)
+}
+
+/// Opens the folder picked in the dialog or the saved one; the self-test opens its own.
+#[tauri::command]
+pub fn doc_root_open(app: AppHandle, state: State<DocRootState>, root: String, create: bool) -> Result<String, String> {
+  let chosen = state.chosen.lock().map_err(err)?.clone();
+  if !may_open(&root, chosen.as_deref(), crate::settings::saved_doc_root(&app)?.as_deref(), std::env::var_os("NOTWIK_SELFTEST").is_some()) {
+    return Err(format!("{root}: choose the folder in the dialog"));
+  }
   let canon = open_root(&root, create)?;
   *state.watcher.lock().map_err(err)? = None;
   *state.root.lock().map_err(err)? = Some(canon.clone());
@@ -379,6 +408,12 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let root = open_root(dir.path().to_str().unwrap(), false).unwrap();
     (dir, root)
+  }
+
+  #[test]
+  fn only_the_picked_or_the_saved_folder_opens() {
+    assert!(may_open("/a", Some("/a"), None, false) && may_open("/a", None, Some("/a"), false) && may_open("/t", None, None, true));
+    assert!(!may_open("/", Some("/a"), Some("/b"), false) && !may_open("/a/..", Some("/a"), None, false) && !may_open("", None, None, false));
   }
 
   #[test]

@@ -619,6 +619,21 @@ test('semantic search: the install button runs the script and fills in the progr
   await expect.poll(() => page.evaluate(() => window.fake!.settings.semantic)).toEqual({ enabled: true, executable: '/fake/bin/notwik-semantic' });
 });
 
+test('semantic search: the program is picked in the system dialog, never typed', async ({ page }) => {
+  await start(page);
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await openSettings(page);
+  const program = dialog(page).getByLabel('Program notwik-semantic');
+  await expect(program).toHaveAttribute('readonly', '');
+  await dialog(page).getByRole('button', { name: 'Vybrat program…' }).click();
+  await expect(program).toHaveValue('/fake/picked/notwik-semantic');
+  await dialog(page).getByRole('button', { name: 'Použít' }).click();
+  await expect.poll(() => page.evaluate(() => window.fake!.settings.semantic.executable)).toBe('/fake/picked/notwik-semantic');
+  await openSettings(page);
+  await dialog(page).getByRole('button', { name: 'Vrátit automatický' }).click();
+  await expect(program).toHaveValue('');
+});
+
 test('semantic search: an unreachable service is reported in the settings', async ({ page }) => {
   await page.route('http://127.0.0.1:7731/**', (route) => route.abort());
   await start(page, { ...SEED, semantic: { enabled: true } });
