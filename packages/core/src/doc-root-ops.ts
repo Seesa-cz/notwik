@@ -7,7 +7,7 @@ import {
   NOTE_EXT, assetsDirFor, basename, childNames, dirname, fileStemFromTitle, invalidNameReason, isNotePath, joinDocRootPath, noteFileName,
   pathTooLong, remapPath, uniqueName,
 } from './paths';
-import type { Storage, StorageEntry } from './storage';
+import { updateText, type Storage, type StorageEntry } from './storage';
 import { isHiddenName } from './tree';
 
 export type DocRootOpCode = 'invalid-name' | 'hidden-name' | 'exists' | 'into-itself' | 'too-long';
@@ -107,7 +107,7 @@ export async function copyNote(storage: Storage, path: string, targetDir: string
   if (/<\/head\s*>/i.test(parts.prefix)) {
     content = joinNote({ ...parts, prefix: setMeta(setMeta(parts.prefix, 'created', isoTimestamp(now)), 'modified', '') });
   }
-  await storage.writeText(target, content);
+  await storage.writeText(target, content, '');
   return target;
 }
 
@@ -118,7 +118,7 @@ export async function createNote(storage: Storage, dir: string, title: string, a
   const name = uniqueName(noteFileName(clean.replace(/^\.+/, '')), childNames(await storage.list(), dir));
   const path = joinDocRootPath(dir, name);
   assertPathLength(storage.root, path);
-  await storage.writeText(path, htmlFormat.newDocument(clean || fileStemFromTitle(clean), { author, now, lang }));
+  await storage.writeText(path, htmlFormat.newDocument(clean || fileStemFromTitle(clean), { author, now, lang }), '');
   return path;
 }
 
@@ -172,10 +172,11 @@ export async function renameEntry(storage: Storage, path: string, kind: 'dir' | 
   if (kind === 'note') await renameNote(storage, entries, path, target);
   else await storage.rename(path, target);
   if (kind === 'note') {
-    const parts = splitNote(await storage.readText(target));
-    if (parts.prefix && readTitle(parts.prefix) === oldName.slice(0, oldName.length - ext.length)) {
-      await storage.writeText(target, joinNote({ ...parts, prefix: setTitle(parts.prefix, newName) }));
-    }
+    await updateText(storage, target, (content) => {
+      const parts = splitNote(content);
+      const followed = parts.prefix && readTitle(parts.prefix) === oldName.slice(0, oldName.length - ext.length);
+      return followed ? joinNote({ ...parts, prefix: setTitle(parts.prefix, newName) }) : content;
+    });
   }
   return target;
 }

@@ -78,6 +78,24 @@ describe('NoteSession', () => {
     expect(editor.body).toContain('mine');
   });
 
+  it('a change that lands between the check and the write becomes a conflict and is not overwritten', async () => {
+    const { storage, session, type } = await setup();
+    const write = storage.writeText.bind(storage);
+    storage.writeText = (path, content, expected) => {
+      storage.put('n.html', doc('theirs'));
+      return write(path, content, expected);
+    };
+    type('mine');
+    expect(await session.save()).toBe(false);
+    expect(session.conflict).toBe('modified');
+    expect(await storage.readText('n.html')).toContain('theirs');
+    storage.writeText = async () => { throw new Error('disk full'); };
+    await session.discard();
+    type('mine');
+    await expect(session.save()).rejects.toThrow('disk full');
+    expect(session.conflict).toBeNull();
+  });
+
   it('resolves a conflict by discarding or overwriting', async () => {
     const { storage, editor, session, type } = await setup();
     type('mine');

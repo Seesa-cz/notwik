@@ -3,7 +3,7 @@ import { forEachLimit, IO_CONCURRENCY } from './concurrency';
 import { TagScanner } from './html-scan';
 import { decodeEntities, escapeAttr, parseAttrs } from './meta';
 import { assetsDirFor, dirname, isNotePath, remapPath } from './paths';
-import type { Storage } from './storage';
+import { updateText, type Storage } from './storage';
 
 export interface AnchorHref {
   /** Attribute value with entities decoded. */
@@ -170,12 +170,7 @@ export async function updateLinksAfterMove(storage: Storage, from: string, to: s
   await forEachLimit(noteEntries, IO_CONCURRENCY, async (entry, idx) => {
     try {
       const oldPath = remapAll(entry.path, back);
-      const content = await storage.readText(entry.path);
-      const next = rewriteLinks(content, oldPath, entry.path, moves);
-      if (next !== content) {
-        await storage.writeText(entry.path, next);
-        writtenFlags[idx] = true;
-      }
+      writtenFlags[idx] = await updateText(storage, entry.path, (content) => rewriteLinks(content, oldPath, entry.path, moves));
     } catch {
       // One unreadable note must not leave the others with stale links.
       failedFlags[idx] = true;

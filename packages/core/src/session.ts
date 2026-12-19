@@ -142,7 +142,16 @@ export class NoteSession {
       this.conflict = current === null ? 'deleted' : 'modified';
       return false;
     }
-    await this.write(this.note.path);
+    const { path, disk } = this.note;
+    try {
+      await this.write(path, disk);
+    } catch (e) {
+      // Somebody else was faster between the check and the write; any other failure is reported.
+      const now = await this.readCurrent(path);
+      if (now === disk) throw e;
+      this.conflict = now === null ? 'deleted' : 'modified';
+      return false;
+    }
     return true;
   }
 
@@ -177,7 +186,7 @@ export class NoteSession {
 
   /** Conflict resolution: write the editor content to `path` (a free name) and continue there. */
   async saveAs(path: string): Promise<void> {
-    if (this.note) await this.write(path);
+    if (this.note) await this.write(path, '');
   }
 
   /**
@@ -260,14 +269,15 @@ export class NoteSession {
     this.conflict = null;
   }
 
-  private async write(path: string): Promise<void> {
+  /** `expected`: what the file must still contain ('' = nothing there); without it the file is replaced whatever it has. */
+  private async write(path: string, expected?: string): Promise<void> {
     const body = this.editor.getBody();
     const before = this.note!.parts.prefix;
     const dirty = !this.note!.readOnly && (before !== this.note!.savedPrefix || body !== this.note!.baseline);
     const stamped = dirty && hasHead(before) ? setMeta(before, 'modified', isoTimestamp(this.now())) : before;
     const parts = { ...this.note!.parts, prefix: stamped, body };
     const content = joinNote(parts);
-    await this.storage.writeText(path, content);
+    await this.storage.writeText(path, content, expected);
     if (path !== this.note!.path) this.editor.relocate(path);
     // Metadata may have changed while writing; keep it pending.
     const current = this.note!.parts.prefix;

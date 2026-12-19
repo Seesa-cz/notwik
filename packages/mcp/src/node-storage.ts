@@ -3,7 +3,7 @@ import { watch, type FSWatcher } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
-import { normalizeDocRootPath, type Storage, type StorageChange, type StorageEntry } from '@notwik/core';
+import { normalizeDocRootPath, WriteConflictError, type Storage, type StorageChange, type StorageEntry } from '@notwik/core';
 
 const STAT_CONCURRENCY = 24;
 
@@ -11,6 +11,8 @@ export class NodeStorage implements Storage {
   readonly root: string;
   private watcher: FSWatcher | null = null;
   private watchListeners = new Set<(change: StorageChange) => void>();
+  /** The last write queued for a file. */
+  private writing = new Map<string, Promise<void>>();
 
   constructor(root: string) {
     this.root = resolve(root);
@@ -69,12 +71,35 @@ export class NodeStorage implements Storage {
     return readFile(this.abs(path), 'utf8');
   }
 
-  async writeText(path: string, content: string): Promise<void> {
+  async writeText(path: string, content: string, expected?: string): Promise<void> {
     const target = this.abs(path);
     await mkdir(dirname(target), { recursive: true });
-    const temp = `${target}.${randomBytes(4).toString('hex')}.tmp`;
-    await writeFile(temp, content, 'utf8');
-    await rename(temp, target);
+    // One write to a file at a time, so that nothing of this process comes between the comparison and the rename.
+    const write = async () => {
+      const temp = `${target}.${randomBytes(4).toString('hex')}.tmp`;
+      try {
+        await writeFile(temp, content, 'utf8');
+        if (expected !== undefined && (await this.currentText(target)) !== expected) throw new WriteConflictError(path);
+        await rename(temp, target);
+      } catch (e) {
+        await rm(temp, { force: true });
+        throw e;
+      }
+    };
+    const done = (this.writing.get(target) ?? Promise.resolve()).then(write);
+    const settled = done.catch(() => {});
+    this.writing.set(target, settled);
+    await done.finally(() => { if (this.writing.get(target) === settled) this.writing.delete(target); });
+  }
+
+  /** Content of a file, '' when there is none. */
+  private async currentText(target: string): Promise<string> {
+    try {
+      return await readFile(target, 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return '';
+      throw e;
+    }
   }
 
   async writeBinary(path: string, data: Uint8Array): Promise<void> {

@@ -187,7 +187,7 @@ const commands: Record<string, (a: Args) => unknown> = {
   // The real backend hands out a fresh listing every time.
   doc_root_list: () => list(),
   doc_root_read: (a) => files.get(a.path) ?? fail(`${a.path}: not found`),
-  doc_root_write: (a) => { if (dirs.has(a.path)) fail(`${a.path}: is a folder`); write(a.path, a.content); },
+  doc_root_write: (a) => { if (dirs.has(a.path)) fail(`${a.path}: is a folder`); if (a.expected !== undefined && (files.get(a.path) ?? '') !== a.expected) fail(`${a.path}: changed meanwhile`); write(a.path, a.content); },
   doc_root_copy: (a) => {
     const text = files.get(a.from) ?? fail(`${a.from}: not found`);
     if (exists(a.to)) fail(`${a.to}: already exists`);

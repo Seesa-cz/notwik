@@ -10,7 +10,7 @@ export {
   NOTE_EXT, ASSETS_SUFFIX, MAX_ONEDRIVE_PATH, PathError, normalizeDocRootPath, joinDocRootPath, dirname, basename,
   invalidNameReason, invalidPathReason, fileStemFromTitle, noteFileName, uniqueName, childNames, isNotePath, noteStem, assetsDirFor, remapPath, containingFolder, isMarkdownPath, isDocumentPath,
 } from './paths';
-export type { Storage, StorageEntry, StorageChange } from './storage';
+export { updateText, WriteConflictError, type Storage, type StorageEntry, type StorageChange } from './storage';
 export { buildTree, isHiddenName, type TreeNode } from './tree';
 export { DocRootOpError, assertPathLength, copyNote, createNote, createFolder, renameEntry, renameProblem, moveEntry, removeEntry, type DocRootOpCode } from './doc-root-ops';
 export { BLOCKED_PREFIX, isRemoteUrl, blockRemote, restoreRemote } from './remote';

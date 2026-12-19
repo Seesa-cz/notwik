@@ -1,5 +1,5 @@
 // In-memory Storage used by tests.
-import type { Storage, StorageEntry } from '../src';
+import { WriteConflictError, type Storage, type StorageEntry } from '../src';
 
 export class MemoryStorage implements Storage {
   files = new Map<string, string>();
@@ -33,7 +33,8 @@ export class MemoryStorage implements Storage {
     return c;
   }
 
-  async writeText(path: string, content: string): Promise<void> {
+  async writeText(path: string, content: string, expected?: string): Promise<void> {
+    if (expected !== undefined && (this.files.get(path) ?? '') !== expected) throw new WriteConflictError(path);
     this.writes++;
     this.put(path, content);
   }

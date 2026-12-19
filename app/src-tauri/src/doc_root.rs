@@ -136,6 +136,21 @@ pub fn write_text(root: &Path, rel: &str, content: &str) -> Result<(), String> {
   write_atomic(&target, content.as_bytes()).map_err(|e| format!("{rel}: {e}"))
 }
 
+/// Like write_text, but fails unless the file still has the content `expected`; "" = it is missing or empty (T196).
+pub fn write_text_over(root: &Path, rel: &str, content: &str, expected: &str) -> Result<(), String> {
+  // One at a time, so that nothing of this app comes between the comparison and the write.
+  static WRITING: Mutex<()> = Mutex::new(());
+  let _one = WRITING.lock().map_err(err)?;
+  let current = match fs::read_to_string(resolve(root, rel)?) {
+    Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+    other => other.map_err(|e| format!("{rel}: {e}"))?,
+  };
+  if current != expected {
+    return Err(format!("{rel}: changed meanwhile by somebody else"));
+  }
+  write_text(root, rel, content)
+}
+
 /// Creates a binary file atomically; an existing file is never overwritten.
 pub fn write_new(root: &Path, rel: &str, data: &[u8]) -> Result<(), String> {
   let target = resolve(root, rel)?;
@@ -283,9 +298,13 @@ pub async fn doc_root_read(state: State<'_, DocRootState>, path: String) -> Resu
 }
 
 #[tauri::command]
-pub async fn doc_root_write(state: State<'_, DocRootState>, path: String, content: String) -> Result<(), String> {
+pub async fn doc_root_write(state: State<'_, DocRootState>, path: String, content: String, expected: Option<String>) -> Result<(), String> {
   let root = current_root(&state)?;
-  blocking(move || write_text(&root, &path, &content)).await
+  blocking(move || match expected {
+    Some(expected) => write_text_over(&root, &path, &content, &expected),
+    None => write_text(&root, &path, &content),
+  })
+  .await
 }
 
 #[tauri::command]
@@ -383,6 +402,19 @@ mod tests {
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     assert!(write_atomic(&dir.path().join("missing/x.json"), b"x").is_err());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+  }
+
+  #[test]
+  fn a_write_over_a_newer_version_is_refused() {
+    let (_d, root) = doc_root();
+    write_text_over(&root, "a.html", "1", "").unwrap();
+    assert!(write_text_over(&root, "a.html", "2", "").is_err());
+    assert!(write_text_over(&root, "a.html", "2", "0").is_err());
+    assert_eq!(read_text(&root, "a.html").unwrap(), "1");
+    write_text_over(&root, "a.html", "2", "1").unwrap();
+    assert_eq!(read_text(&root, "a.html").unwrap(), "2");
+    fs::remove_file(root.join("a.html")).unwrap();
+    assert!(write_text_over(&root, "a.html", "3", "2").is_err());
   }
 
   #[test]

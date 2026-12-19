@@ -71,7 +71,7 @@ export const commands: Record<string, Command> = {
   // With the trash: the app leaves it out of the tree and the index and shows it in the Trash dialog (T149, T153).
   doc_root_list: (_a, c) => c.storage.list(),
   doc_root_read: (a, c) => c.storage.readText(path(a)),
-  doc_root_write: (a, c) => c.storage.writeText(path(a), str(a, 'content')),
+  doc_root_write: (a, c) => c.storage.writeText(path(a), str(a, 'content'), typeof a.expected === 'string' ? a.expected : undefined),
   doc_root_copy: (a, c) => c.storage.copy(path(a, 'from'), path(a, 'to')),
   doc_root_mkdir: (a, c) => c.storage.mkdir(path(a)),
   doc_root_rename: (a, c) => c.storage.rename(path(a, 'from'), path(a, 'to')),

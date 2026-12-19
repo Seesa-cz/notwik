@@ -46,6 +46,25 @@ describe('notwik_patch', () => {
     expect(await readFile(join(root, 'w', 'A.html'), 'utf8')).toContain('<p>1 two 1</p>');
   });
 
+  it('parallel edits of one note all take effect', async () => {
+    const { path } = await tools.create('w', 'Parallel', Array.from({ length: 8 }, (_, i) => `<p>old${i}.</p>`).join('\n'));
+    await Promise.all([
+      ...Array.from({ length: 8 }, (_, i) => tools.patch(path, `old${i}.`, `new${i}.`)),
+      tools.setProperties(path, { status: 'done' }),
+    ]);
+    const r = await tools.read(path);
+    for (let i = 0; i < 8; i++) expect(r.content).toContain(`new${i}.`);
+    expect(r.properties.status).toBe('done');
+    expect((await readdir(join(root, 'w'))).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('notes created at once with one title all exist', async () => {
+    const made = await Promise.all(['x', 'y', 'z'].map((t) => tools.create('w', 'Twin', `<p>${t}</p>`)));
+    expect(new Set(made.map((m) => m.path)).size).toBe(3);
+    const bodies = await Promise.all(made.map(async (m) => (await tools.read(m.path)).content.trim()));
+    expect(bodies).toEqual(['<p>x</p>', '<p>y</p>', '<p>z</p>']);
+  });
+
   it('checks the result against the profile', async () => {
     const r = await tools.patch('w/A.html', 'three', '<script>alert(1)</script>ok');
     expect(r.issues.length).toBeGreaterThan(0);

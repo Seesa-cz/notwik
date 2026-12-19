@@ -5,8 +5,8 @@ import {
   fileStemFromTitle, invalidNameReason, joinDocRootPath, markdownMeta, newNoteDocument, noteFileName, noteStem, parseDecisions, parseTasks, readFolderMeta,
   readProperties, readTags, readTitle, setDecisionStatus, setTaskState, type DevKind, type NewDecision, formatFor, isHiddenName, moveToTrash, isNotePath,
   isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders,
-  withoutTrash, writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync, SemanticUnavailableError,
-  type ProfileIssue, type SemanticIndex, type Storage, type StorageEntry, type TagMode,
+  withoutTrash, writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync, SemanticUnavailableError, updateText, WriteConflictError,
+  type ProfileIssue, type SemanticIndex, type Storage, type StorageEntry, type TagMode, type NoteParts,
 } from '@notwik/core';
 
 interface SemanticState { pending: number; syncing: boolean; error: string }
@@ -311,39 +311,43 @@ export class NotwikTools {
     this.assertWritable(folder);
     await this.assertCategoryDescribed(folder);
     const cleanTitle = title.trim();
-    const name = uniqueName(noteFileName(cleanTitle.replace(/^\.+/, '')), childNames(await this.storage.list(), folder));
-    const path = joinDocRootPath(folder, name);
-    assertPathLength(this.storage.root, path);
     if (body !== undefined) await ensureDom();
     const checked = body === undefined ? null : checkHtmlProfile(body);
     const doc = newNoteDocument(cleanTitle || fileStemFromTitle(cleanTitle), tags, 'cs', { author, status, created: isoTimestamp(new Date()) });
     const content = checked ? joinNote({ ...splitNote(doc), body: `\n${checked.html}\n` }) : doc;
-    await this.storage.writeText(path, content);
-    return { path, issues: checked?.issues ?? [] };
+    const taken = childNames(await this.storage.list(), folder);
+    for (;;) {
+      const name = uniqueName(noteFileName(cleanTitle.replace(/^\.+/, '')), taken);
+      const path = joinDocRootPath(folder, name);
+      assertPathLength(this.storage.root, path);
+      try {
+        await this.storage.writeText(path, content, '');
+        return { path, issues: checked?.issues ?? [] };
+      } catch (e) {
+        if (!(e instanceof WriteConflictError)) throw e;
+        taken.push(name); // Taken meanwhile: try the next free one.
+      }
+    }
   }
 
   /** Replaces the body of a note; the head (title, tags, properties) stays, `modified` is updated. */
   async write(path: string, body: string): Promise<{ path: string; issues: ProfileIssue[] }> {
-    const { path: clean, content } = await this.readWritableNote(path);
+    const clean = this.writablePath(path);
     await ensureDom();
-    const parts = splitNote(content);
     const checked = checkHtmlProfile(body);
-    parts.body = `\n${checked.html}\n`;
-    parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
-    await this.storage.writeText(clean, joinNote(parts));
+    await this.updateNote(clean, (parts) => { parts.body = `\n${checked.html}\n`; });
     return { path: clean, issues: checked.issues };
   }
 
   /** Changes title, tags, status or author; omitted values stay, an empty string clears status or author. */
   async setProperties(path: string, changes: { title?: string; tags?: string[]; status?: string; author?: string }): Promise<{ path: string }> {
-    const { path: clean, content } = await this.readWritableNote(path);
-    const parts = splitNote(content);
-    if (changes.title !== undefined) parts.prefix = setTitle(parts.prefix, changes.title);
-    if (changes.tags !== undefined) parts.prefix = setTags(parts.prefix, changes.tags);
-    if (changes.status !== undefined) parts.prefix = setMeta(parts.prefix, 'status', changes.status);
-    if (changes.author !== undefined) parts.prefix = setMeta(parts.prefix, 'author', changes.author);
-    parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
-    await this.storage.writeText(clean, joinNote(parts));
+    const clean = this.writablePath(path);
+    await this.updateNote(clean, (parts) => {
+      if (changes.title !== undefined) parts.prefix = setTitle(parts.prefix, changes.title);
+      if (changes.tags !== undefined) parts.prefix = setTags(parts.prefix, changes.tags);
+      if (changes.status !== undefined) parts.prefix = setMeta(parts.prefix, 'status', changes.status);
+      if (changes.author !== undefined) parts.prefix = setMeta(parts.prefix, 'author', changes.author);
+    });
     return { path: clean };
   }
 
@@ -352,18 +356,21 @@ export class NotwikTools {
    * the result is checked against the HTML profile like a write.
    */
   async patch(path: string, oldText: string, newText: string, replaceAll = false): Promise<{ path: string; replaced: number; issues: ProfileIssue[] }> {
-    const { path: clean, content } = await this.readWritableNote(path);
+    const clean = this.writablePath(path);
     if (oldText === '') throw new Error('old must not be empty');
-    const parts = splitNote(content);
-    const found = parts.body.split(oldText).length - 1;
-    if (found === 0) throw new Error(`the text was not found in the body of ${clean}`);
-    if (found > 1 && !replaceAll) throw new Error(`the text occurs ${found} times in ${clean}: add surrounding text to make it unique, or set replace_all`);
     await ensureDom();
-    const checked = checkHtmlProfile(parts.body.split(oldText).join(newText));
-    parts.body = `\n${checked.html.replace(/^\n+|\n+$/g, '')}\n`;
-    parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
-    await this.storage.writeText(clean, joinNote(parts));
-    return { path: clean, replaced: found, issues: checked.issues };
+    let replaced = 0;
+    let issues: ProfileIssue[] = [];
+    await this.updateNote(clean, (parts) => {
+      const found = parts.body.split(oldText).length - 1;
+      if (found === 0) throw new Error(`the text was not found in the body of ${clean}`);
+      if (found > 1 && !replaceAll) throw new Error(`the text occurs ${found} times in ${clean}: add surrounding text to make it unique, or set replace_all`);
+      const checked = checkHtmlProfile(parts.body.split(oldText).join(newText));
+      parts.body = `\n${checked.html.replace(/^\n+|\n+$/g, '')}\n`;
+      replaced = found;
+      issues = checked.issues;
+    });
+    return { path: clean, replaced, issues };
   }
 
   /**
@@ -456,27 +463,19 @@ export class NotwikTools {
       const path = `${dir}/${kind}.html`;
       this.assertWritable(path);
       await ensureDom();
-      let raw: string;
-      if (this.scaffolded.has(dir)) {
-        try {
-          raw = await this.storage.readText(path);
-        } catch {
-          this.scaffolded.delete(dir);
-          await this.devScaffold(project);
-          raw = await this.storage.readText(path);
-        }
-      } else {
-        await this.devScaffold(project);
-        raw = await this.storage.readText(path);
-      }
-      const parts = splitNote(raw);
-      const { body, result } = change(parts.body);
-      if (body !== undefined) {
-        parts.body = `\n${body}`;
+      const present = this.scaffolded.has(dir) && (await this.storage.readText(path).then(() => true, () => false));
+      if (!present) await this.devScaffold(project);
+      let result!: T;
+      const written = await updateText(this.storage, path, (content) => {
+        const parts = splitNote(content);
+        const changed = change(parts.body);
+        result = changed.result;
+        if (changed.body === undefined) return content;
+        parts.body = `\n${changed.body}`;
         parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
-        await this.storage.writeText(path, joinNote(parts));
-        this.syncLater(0);
-      }
+        return joinNote(parts);
+      });
+      if (written) this.syncLater(0);
       return { path, result };
     };
     const next = this.devQueue.then(run, run);
@@ -529,17 +528,29 @@ export class NotwikTools {
     return { path, id: result };
   }
 
-  private async readWritableNote(path: string): Promise<{ path: string; content: string }> {
+  /** Changes a note and its `modified` date; runs again when somebody else wrote the note meanwhile (T196). */
+  private async updateNote(path: string, change: (parts: NoteParts) => void): Promise<void> {
+    await updateText(this.storage, path, (content) => {
+      const parts = splitNote(content);
+      change(parts);
+      parts.prefix = setMeta(parts.prefix, 'modified', isoTimestamp(new Date()));
+      return joinNote(parts);
+    });
+  }
+
+  private writablePath(path: string): string {
     const clean = normalizeDocRootPath(path);
     this.assertWritable(clean);
     const format = formatFor(clean);
     if (!format) throw new Error(`not a note: ${path}`);
     if (format.readOnly) throw new Error(`Markdown notes are read only: ${path}`);
-    const content = await this.storage.readText(clean);
-    return { path: clean, content };
+    return clean;
   }
 
+  /** Like `writablePath`, for a note that must exist. */
   private async writableNote(path: string): Promise<string> {
-    return (await this.readWritableNote(path)).path;
+    const clean = this.writablePath(path);
+    await this.storage.readText(clean);
+    return clean;
   }
 }

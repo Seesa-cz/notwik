@@ -21,8 +21,11 @@ export interface Storage {
   /** All entries below the DocRoot, recursively. */
   list(): Promise<StorageEntry[]>;
   readText(path: string): Promise<string>;
-  /** Writes atomically (temporary file + rename); creates missing parent folders. */
-  writeText(path: string, content: string): Promise<void>;
+  /**
+   * Writes atomically (temporary file + rename); creates missing parent folders. With `expected` the write fails and changes nothing
+   * unless the file still has that content; '' = the file is missing or empty (T196).
+   */
+  writeText(path: string, content: string, expected?: string): Promise<void>;
   /** Creates a new binary file (missing parent folders too); fails when it exists. */
   writeBinary(path: string, data: Uint8Array): Promise<void>;
   mkdir(path: string): Promise<void>;
@@ -34,4 +37,31 @@ export interface Storage {
   remove(path: string): Promise<void>;
   /** Subscribes to changes made outside the app; returns an unsubscribe function. */
   watch(onChange: (change: StorageChange) => void): Promise<() => void>;
+}
+
+/** The file no longer has the content the writer expected. */
+export class WriteConflictError extends Error {
+  constructor(path: string) {
+    super(`${path}: changed meanwhile by somebody else`);
+  }
+}
+
+/**
+ * Changes a file without dropping what others wrote meanwhile: on a newer version `change` runs again on it. Returns whether the file was
+ * written; nothing is when `change` gives back the same text. Conflicts are told by the content, as errors of the app's commands are plain text.
+ */
+export async function updateText(storage: Storage, path: string, change: (content: string) => string): Promise<boolean> {
+  let content = await storage.readText(path);
+  for (;;) {
+    const next = change(content);
+    if (next === content) return false;
+    try {
+      await storage.writeText(path, next, content);
+      return true;
+    } catch (e) {
+      const current = await storage.readText(path);
+      if (current === content) throw e;
+      content = current;
+    }
+  }
 }

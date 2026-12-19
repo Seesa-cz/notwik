@@ -19,8 +19,8 @@ export class LocalFsStorage implements Storage {
     return invoke<string>('doc_root_read', { path: normalizeDocRootPath(path) });
   }
 
-  writeText(path: string, content: string): Promise<void> {
-    return invoke('doc_root_write', { path: normalizeDocRootPath(path), content });
+  writeText(path: string, content: string, expected?: string): Promise<void> {
+    return invoke('doc_root_write', { path: normalizeDocRootPath(path), content, expected });
   }
 
   writeBinary(path: string, data: Uint8Array): Promise<void> {

@@ -108,6 +108,14 @@ describe('web server', () => {
     expect(JSON.parse(await readFile(join(dir, 'data', 'users', userFileName('anna')), 'utf8'))).toEqual({ language: 'en' });
   });
 
+  it('a write over a newer version is refused and changes nothing', async () => {
+    const read = async () => readFile(join(dir, 'docroot', 'a.html'), 'utf8');
+    expect((await invoke('u', 'doc_root_write', { path: 'a.html', content: 'mine', expected: 'old' })).status).toBe(400);
+    expect(await read()).toBe(NOTE);
+    expect((await invoke('u', 'doc_root_write', { path: 'a.html', content: 'mine', expected: NOTE })).status).toBe(200);
+    expect(await read()).toBe('mine');
+  });
+
   it('moves a removed note with its assets into one trash item; removing from the trash erases', async () => {
     expect((await invoke('u', 'doc_root_remove', { path: 'a.html' })).status).toBe(200);
     // The app removes the assets folder after the note: it is in the trash already.
