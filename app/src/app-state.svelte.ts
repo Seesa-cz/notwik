@@ -66,7 +66,7 @@ export class AppState {
   /** Folders of the open DocRoot left out of the semantic search (T141). */
   semanticExclude = $state.raw<string[]>([]);
   /** The MCP server the app runs, and the state of both services (D51). */
-  mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '' });
+  mcp = $state.raw<McpSettings>({ enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', requireToken: false });
   /** Where the MCP usage log goes when the settings give no path. */
   usageLogDefault = $state('');
   /** Where the app keeps its files; null until read. */

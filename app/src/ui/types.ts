@@ -16,7 +16,7 @@ export interface Autosave { enabled: boolean; seconds: number }
 export interface SemanticSettings { enabled: boolean; executable: string }
 /** The install script run from the settings (T130); `detail` = progress line, program path or failure reason. */
 export interface SemanticInstallStatus { state: 'idle' | 'running' | 'done' | 'failed'; detail: string }
-export interface McpSettings { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string }
+export interface McpSettings { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string; requireToken: boolean }
 /** A background service the app runs; `detail` says why a service failed. */
 export interface ServiceState { state: 'off' | 'running' | 'failed'; detail: string }
 export interface ServicesStatus { semantic: ServiceState; mcp: ServiceState }

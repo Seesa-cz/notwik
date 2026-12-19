@@ -1,5 +1,5 @@
 // Headless notwik MCP server: the notwik_* tools over a DocRoot folder, no GUI needed (D44, D49).
-// Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>; NOTWIK_WRITE_DIR limits the writes to a folder; NOTWIK_USAGE_LOG=<file> writes the usage log); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
+// Usage: node notwik-mcp.mjs [--http] <DocRoot>   (or NOTWIK_DOCROOT=<DocRoot>; NOTWIK_WRITE_DIR limits the writes to a folder; NOTWIK_USAGE_LOG=<file> writes the usage log; NOTWIK_MCP_TOKEN_FILE=<file> = HTTP clients must send the token in it); --http = daemon on 127.0.0.1:$NOTWIK_MCP_PORT (7732), default = stdio
 import { readFileSync } from 'node:fs';
 import { HttpSemanticIndex, NullSemanticIndex } from '@notwik/core';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -27,7 +27,10 @@ async function main() {
   await tools.start();
   if (process.argv.includes('--http')) {
     const port = Number(process.env.NOTWIK_MCP_PORT ?? DEFAULT_PORT);
-    await startHttp(tools, port, usage);
+    const accessFile = process.env.NOTWIK_MCP_TOKEN_FILE;
+    const access = accessFile ? readFileSync(accessFile, 'utf8').trim() : undefined;
+    if (access === '') throw new Error(`${accessFile}: the access token is empty`);
+    await startHttp(tools, port, usage, access);
     console.error(`notwik MCP on http://127.0.0.1:${port}/mcp  (DocRoot ${root})`);
   } else {
     await buildServer(tools, { log: usage }).connect(new StdioServerTransport());

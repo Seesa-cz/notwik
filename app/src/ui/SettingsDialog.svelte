@@ -6,7 +6,7 @@
   import { LANGUAGES, t, type Language } from '../i18n';
   import { WEB } from '../platform';
 
-  let { autosave, checkUpdates, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder }: {
+  let { autosave, checkUpdates, theme, semantic, semanticStatus, mcp, usageLogDefault, services, storedLanguage, save, cancel, reloadThemes, openThemesFolder, rebuildIndex, paths, openFolder, semanticInstall, installSemantic, semanticExclude, pickFolder, mcpToken }: {
     autosave: Autosave;
     /** Update check at startup (T169); the web version has none. */
     checkUpdates: boolean;
@@ -35,6 +35,8 @@
     semanticExclude: string[] | null;
     /** Asks for a folder of the open DocRoot. */
     pickFolder: () => Promise<string | null>;
+    /** The access token of the local MCP server (T202). */
+    mcpToken: () => Promise<string>;
   } = $props();
 
   const FOLDERS: AppFolder[] = ['config', 'data', 'cache'];
@@ -81,6 +83,16 @@
   let usageLog = $state(mcp.usageLog);
   // svelte-ignore state_referenced_locally
   let usageLogPath = $state(mcp.usageLogPath);
+
+  // svelte-ignore state_referenced_locally
+  let requireToken = $state(mcp.requireToken);
+  let token = $state('');
+  let tokenNote = $state('');
+  // Read ahead: the webview allows writing to the clipboard only right after the click.
+  $effect(() => {
+    if (requireToken && !token) void mcpToken().then((text) => (token = text)).catch((e: unknown) => (tokenNote = String(e)));
+  });
+  const copyToken = () => navigator.clipboard.writeText(token).then(() => (tokenNote = t.tokenCopied), (e: unknown) => (tokenNote = String(e)));
 
   /** What the user sees about a service: the app's own state when the process failed, else the connection state. */
   const semanticText = $derived(services.semantic.state === 'failed' && semanticOn ? services.semantic.detail : t.semanticStatus[semanticStatus]);
@@ -136,7 +148,7 @@
 
 <dialog use:show aria-label={t.settings} oncancel={(e) => { e.preventDefault(); cancel(); }}>
   <!-- The number field's own limits keep the form from being sent with a value out of range. -->
-  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim() }, languageChoice, semanticExclude ? excluded : [], updatesOn); }}>
+  <form onsubmit={(e) => { e.preventDefault(); save({ enabled, seconds: enabled ? seconds : autosave.seconds }, themeName, { enabled: semanticOn, executable: semanticExe.trim() }, { enabled: mcpOn, port: mcpPort, writeDir: mcpWriteDir.trim() || '.', usageLog, usageLogPath: usageLogPath.trim(), requireToken }, languageChoice, semanticExclude ? excluded : [], updatesOn); }}>
     <h2>{t.settings}</h2>
     <nav aria-label={t.settingsSections}>
       {#each sections as s (s.id)}
@@ -208,6 +220,14 @@
       <small>{t.mcpHint}</small>
       <label><input type="checkbox" disabled={!mcpOn} bind:checked={usageLog} /> {t.mcpUsageLog}</label>
       <label>{t.mcpUsageLogPath} <input type="text" disabled={!mcpOn || !usageLog} placeholder={usageLogDefault} bind:value={usageLogPath} /></label>
+      <label><input type="checkbox" disabled={!mcpOn} bind:checked={requireToken} /> {t.mcpRequireToken}</label>
+      {#if requireToken}
+        <small>{t.mcpTokenHint}</small>
+        <span class="row">
+          <button type="button" disabled={!mcpOn || !token} onclick={() => void copyToken()}>{t.mcpTokenCopy}</button>
+          {#if tokenNote}<small role="status">{tokenNote}</small>{/if}
+        </span>
+      {/if}
       <small class:bad={mcpOn && services.mcp.state === 'failed'} data-testid="mcp-status">{mcpText}</small>
     </fieldset>
     {/if}

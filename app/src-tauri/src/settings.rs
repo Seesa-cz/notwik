@@ -83,11 +83,13 @@ pub struct Mcp {
   pub usage_log: bool,
   /// Absolute path of the usage log file; empty = `mcp-usage.jsonl` in the logs folder of the app.
   pub usage_log_path: String,
+  /// Clients must send the token of the app (T202); off by default, like before the setting existed.
+  pub require_token: bool,
 }
 
 impl Default for Mcp {
   fn default() -> Self {
-    Mcp { enabled: false, port: crate::services::DEFAULT_MCP_PORT, write_dir: ".".into(), usage_log: true, usage_log_path: String::new() }
+    Mcp { enabled: false, port: crate::services::DEFAULT_MCP_PORT, write_dir: ".".into(), usage_log: true, usage_log_path: String::new(), require_token: false }
   }
 }
 
@@ -341,6 +343,7 @@ mod tests {
     assert_eq!((s.mcp.enabled, s.mcp.port, s.mcp.write_dir.as_str()), (false, 7732, "."));
     let s: super::Settings = serde_json::from_str(r#"{"mcp":{"enabled":true,"writeDir":"Notes"}}"#).unwrap();
     assert_eq!((s.mcp.enabled, s.mcp.port, s.mcp.write_dir.as_str()), (true, 7732, "Notes"));
+    assert!(!s.mcp.require_token);
   }
 
   #[test]
@@ -371,13 +374,13 @@ pub fn settings_mcp(app: AppHandle) -> Result<Mcp, String> {
 }
 
 #[tauri::command]
-pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: String, usage_log: bool, usage_log_path: String) -> Result<(), String> {
+pub fn settings_set_mcp(app: AppHandle, enabled: bool, port: u16, write_dir: String, usage_log: bool, usage_log_path: String, require_token: bool) -> Result<(), String> {
   if port < 1024 || port == crate::services::SEMANTIC_PORT {
     return Err(format!("{port}: choose a port from 1024 up, other than {}", crate::services::SEMANTIC_PORT));
   }
   let write_dir = clean_write_dir(&write_dir)?;
   let usage_log_path = clean_absolute_path(&usage_log_path, "the usage log")?;
-  update(&app, |s| s.mcp = Mcp { enabled, port, write_dir, usage_log, usage_log_path })?;
+  update(&app, |s| s.mcp = Mcp { enabled, port, write_dir, usage_log, usage_log_path, require_token })?;
   crate::services::apply(&app);
   Ok(())
 }

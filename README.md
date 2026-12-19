@@ -94,6 +94,7 @@ In the desktop app, open **Menu → Settings → MCP server** and enable *Run th
 
 - Default endpoint: `http://127.0.0.1:7732/mcp` (Streamable HTTP, loopback only).
 - **Write folder:** optional subfolder restricting where AI agents may create, edit, move, or delete documents (`"."` = the whole DocRoot; reading and searching always cover the whole DocRoot). Agents can only write into categories that have a non-empty description.
+- **Access token (optional):** *Settings → MCP server → Require an access token*; clients then send `Authorization: Bearer <token>` (the settings copy the token). Off by default: any program of this computer can connect.
 - **Lifecycle:** the desktop app starts `notwik-mcp` (and `notwik-semantic` when enabled) automatically while open and stops them when you close the app.
 
 Register the server in your MCP client while `notwik` is running, for example:
@@ -119,7 +120,7 @@ See [`AGENTS.md`](AGENTS.md) for a ready-to-use instruction template you can cop
 
 ## Web version
 
-The same app runs in the browser for a team (T126): one shared DocRoot on a server, sign-in through a reverse-proxy login portal (netdock-portal, RADIUS/ISE; user name and role in the `Remote-User` / `Remote-Groups` headers), settings per user. The header shows the user; its menu creates and deletes **access tokens** for the MCP server at `https://<host>/mcp` (`Authorization: Bearer <token>`, validity 30/90/365 days or none; a token is shown once). Deleted notes go to `.notwik-trash/` in the DocRoot. Semantic search runs as a second container.
+The same app runs in the browser for a team (T126): one shared DocRoot on a server, sign-in through a reverse-proxy login portal (netdock-portal, RADIUS/ISE; user name and role in the `Remote-User` / `Remote-Groups` headers), settings per user. The header shows the user; its menu creates and deletes **access tokens** for the MCP server at `https://<host>/mcp` (`Authorization: Bearer <token>`, validity 30/90/365 days or none, optionally read only; a token is shown once, the menu shows its last use). Deleted notes go to `.notwik-trash/` in the DocRoot. Semantic search runs as a second container.
 
 ```bash
 docker compose -f deploy/docker-compose.yml up -d --build   # no published port: the portal joins the network notwik_default

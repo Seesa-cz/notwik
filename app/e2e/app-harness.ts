@@ -14,7 +14,7 @@ export interface FakeSeed {
   themes?: Record<string, string>;
   theme?: string | null;
   semantic?: { enabled: boolean; executable?: string };
-  mcp?: { enabled: boolean; port: number; writeDir: string; usageLog?: boolean; usageLogPath?: string };
+  mcp?: { enabled: boolean; port: number; writeDir: string; usageLog?: boolean; usageLogPath?: string; requireToken?: boolean };
   language?: 'cs' | 'en';
   /** Update check at startup (T169); off unless a test turns it on, so no test reaches GitHub by accident. */
   checkUpdates?: boolean;
@@ -30,7 +30,7 @@ export interface Fake {
   dirs: Set<string>;
   /** Paths moved to the trash, in order. */
   trashed: string[];
-  settings: Record<string, unknown> & { semantic: { enabled: boolean; executable: string }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string } };
+  settings: Record<string, unknown> & { semantic: { enabled: boolean; executable: string }; mcp: { enabled: boolean; port: number; writeDir: string; usageLog: boolean; usageLogPath: string; requireToken: boolean } };
   /** Theme files by name, as in the themes folder. */
   themes: Map<string, string>;
   /** Every invoked command, in order. */
@@ -84,7 +84,7 @@ const fake: Fake = {
     language: seed.language ?? 'cs',
     checkUpdates: seed.checkUpdates ?? false,
     semantic: { enabled: false, executable: '', ...seed.semantic },
-    mcp: { enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', ...seed.mcp },
+    mcp: { enabled: false, port: 7732, writeDir: '.', usageLog: true, usageLogPath: '', requireToken: false, ...seed.mcp },
     docRoot: seed.docRoot === undefined ? ROOT : seed.docRoot,
     tabs: seed.tabs ?? { tabs: [], active: null, side: null },
   },
@@ -161,7 +161,8 @@ const commands: Record<string, (a: Args) => unknown> = {
     return { state: 'done', detail: '/fake/bin/notwik-semantic' };
   },
   settings_mcp: () => fake.settings.mcp,
-  settings_set_mcp: (a) => { fake.settings.mcp = { enabled: a.enabled, port: a.port, writeDir: a.writeDir, usageLog: a.usageLog, usageLogPath: a.usageLogPath }; },
+  settings_set_mcp: (a) => { fake.settings.mcp = { enabled: a.enabled, port: a.port, writeDir: a.writeDir, usageLog: a.usageLog, usageLogPath: a.usageLogPath, requireToken: a.requireToken }; },
+  mcp_token: () => 'mcp-tok',
   mcp_usage_log_default: () => '/fake/data/logs/mcp-usage.jsonl',
   // The app starts the processes; the fake reports them as running when enabled, or as the failure the test sets.
   services_status: () => ({

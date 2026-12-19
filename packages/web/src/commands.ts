@@ -121,7 +121,7 @@ export const commands: Record<string, Command> = {
   // Services run on the server: semantic search is on when the server has the service, MCP is always on at /mcp.
   settings_semantic: (_a, c) => ({ enabled: c.semantic.configured, executable: '' }),
   settings_set_semantic: () => null,
-  settings_mcp: () => ({ enabled: false, port: 0, writeDir: '.', usageLog: false, usageLogPath: '' }),
+  settings_mcp: () => ({ enabled: false, port: 0, writeDir: '.', usageLog: false, usageLogPath: '', requireToken: false }),
   settings_set_mcp: () => null,
   services_status: async (_a, c) => ({
     semantic: !c.semantic.configured ? { state: 'off', detail: '' }

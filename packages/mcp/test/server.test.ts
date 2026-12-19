@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -96,3 +96,33 @@ it('the stdio server exits when the client goes away', async () => {
   child.stdin.end();
   await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('still running')), 5000))]);
 }, 15000);
+
+it('the HTTP daemon with a token file refuses clients without the token and does not start with an empty one', async () => {
+  const port = 19100 + Math.floor(Math.random() * 800);
+  const file = join(root, '..', `${basename(root)}-token`);
+  const run = () => spawn(process.execPath, [bundle, '--http', root], { env: { ...process.env, NOTWIK_MCP_PORT: String(port), NOTWIK_MCP_TOKEN_FILE: file }, stdio: ['ignore', 'ignore', 'pipe'] });
+  await writeFile(file, '\n');
+  try {
+    expect(await new Promise((resolve) => run().once('exit', resolve))).toBe(1);
+    await writeFile(file, 'secret\n');
+    const child = run();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.stderr.on('data', (d) => /notwik MCP on/.test(String(d)) && resolve());
+        child.once('exit', () => reject(new Error('daemon exited')));
+      });
+      const list = (headers: Record<string, string>) => fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      for (const headers of [{}, { authorization: 'Bearer wrong' }, { authorization: 'secret' }]) expect((await list(headers as Record<string, string>)).status).toBe(401);
+      const ok = await list({ authorization: 'Bearer secret' });
+      expect(ok.status).toBe(200);
+      expect(await ok.text()).toContain('notwik_read');
+      expect((await fetch(`http://127.0.0.1:${port}/health`)).status).toBe(200);
+    } finally {
+      child.kill();
+    }
+  } finally {
+    await rm(file, { force: true });
+  }
+});

@@ -100,6 +100,11 @@ fn token_file(app: &AppHandle) -> Result<PathBuf, String> {
   Ok(data_dir(app)?.join("semantic").join("token"))
 }
 
+/// The access token of the local MCP server, used when the settings ask for one (T202).
+fn mcp_token_file(app: &AppHandle) -> Result<PathBuf, String> {
+  Ok(data_dir(app)?.join("mcp-token"))
+}
+
 /// The token is made by the app before any service starts, so the sidecar and the MCP server always read the same one.
 fn ensure_token(path: &Path) -> Result<String, String> {
   if let Ok(text) = fs::read_to_string(path) {
@@ -294,7 +299,12 @@ fn mcp_spec(app: &AppHandle, doc_root: Option<&str>, mcp: &crate::settings::Mcp,
     ensure_token(&token)?;
     command.env("NOTWIK_SEMANTIC_TOKEN_FILE", &token);
   }
-  Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}|{}", usage.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), command, log: log_file(app, "mcp.log")? })
+  if mcp.require_token {
+    let token = mcp_token_file(app)?;
+    ensure_token(&token)?;
+    command.env("NOTWIK_MCP_TOKEN_FILE", &token);
+  }
+  Ok(Spec { key: format!("{root}|{port}|{write_dir}|{semantic}|{}|{}", mcp.require_token, usage.as_ref().map(|p| p.display().to_string()).unwrap_or_default()), command, log: log_file(app, "mcp.log")? })
 }
 
 /// A log that has grown past `max` bytes starts anew; one older file is kept. Runs before a service starts, so nobody has the file open.
@@ -423,6 +433,12 @@ pub fn services_status(app: AppHandle) -> Result<ServicesStatus, String> {
 #[tauri::command]
 pub fn mcp_usage_log_default(app: AppHandle) -> Result<String, String> {
   Ok(data_dir(&app)?.join("logs").join(USAGE_LOG).display().to_string())
+}
+
+/// The access token of the local MCP server, for the copy button in the settings (T202).
+#[tauri::command]
+pub fn mcp_token(app: AppHandle) -> Result<String, String> {
+  ensure_token(&mcp_token_file(&app)?)
 }
 
 /// Where and how the app talks to the semantic service it started; None while the service is off.
