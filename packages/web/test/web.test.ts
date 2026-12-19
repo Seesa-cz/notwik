@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { Server } from 'node:http';
+import { get, type Server } from 'node:http';
 import { NodeStorage } from '@notwik/mcp/node-storage';
 import { NoteIndex } from '@notwik/core';
 import { NotwikTools } from '@notwik/mcp/tools';
@@ -59,6 +59,19 @@ describe('web server', () => {
     expect(await (await fetch(`${base}/some/route`, asUser('u'))).text()).toBe('<html>app</html>');
     expect(await (await fetch(`${base}/docroot/a.assets/p.png`, asUser('u'))).arrayBuffer()).toHaveProperty('byteLength', 4);
     expect((await fetch(`${base}/docroot/..%2Fdata%2Ftokens.json`, asUser('u'))).status).toBe(404);
+  });
+
+  it.runIf(process.platform === 'linux')('closes the file when the client aborts a download', async () => {
+    const file = join(dir, 'docroot', 'big.png');
+    await writeFile(file, Buffer.alloc(20 * 1024 * 1024));
+    const open = async () => (await Promise.all((await readdir('/proc/self/fd')).map((fd) => readlink(`/proc/self/fd/${fd}`).catch(() => '')))).filter((t) => t === file).length;
+    for (let i = 0; i < 5; i++) {
+      await new Promise<void>((done, fail) => {
+        const req = get(`${base}/docroot/big.png`, { headers: { 'remote-user': 'u' } }, (res) => res.once('data', () => { req.destroy(); done(); }));
+        req.on('error', fail);
+      });
+    }
+    await expect.poll(open, { timeout: 5000 }).toBe(0);
   });
 
   it('runs the app commands over the shared DocRoot with per-user settings', async () => {

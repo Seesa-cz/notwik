@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { normalizeDocRootPath, type Storage, type StorageChange } from '@notwik/core';
 import { buildServer } from '@notwik/mcp/register';
@@ -188,9 +189,8 @@ export function createWebServer(o: WebOptions): Server {
       'cache-control': cache,
       'x-content-type-options': 'nosniff',
     });
-    const stream = createReadStream(target);
-    stream.on('error', () => { if (!res.writableEnded) res.end(); });
-    stream.pipe(res);
+    // pipeline closes the file also when the client goes away in the middle of it.
+    pipeline(createReadStream(target), res, () => {});
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
