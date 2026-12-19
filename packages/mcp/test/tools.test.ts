@@ -146,6 +146,19 @@ describe('NotwikTools semantic search', () => {
     semantic.stop();
   });
 
+  it('asks again when the service is not ready yet and says so in the status', async () => {
+    const calls: string[] = [];
+    let ready = false;
+    const semantic = new NotwikTools(new NodeStorage(root), { ...fake(calls), available: async () => ready }, { retryMs: 50 });
+    await semantic.sync();
+    expect(semantic.status().semantic.error).toContain('does not answer');
+    expect(calls).toEqual([]);
+    ready = true;
+    await vi.waitFor(() => expect(semantic.status().semantic.error).toBe(''), { timeout: 5000 });
+    expect(calls.some((c) => c.startsWith('sync'))).toBe(true);
+    semantic.stop();
+  });
+
   it('start() syncs at once and again after a change of the DocRoot', async () => {
     const calls: string[] = [];
     const semantic = new NotwikTools(new NodeStorage(root), fake(calls), { debounceMs: 50 });

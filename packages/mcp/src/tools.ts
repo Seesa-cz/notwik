@@ -5,7 +5,7 @@ import {
   fileStemFromTitle, invalidNameReason, joinDocRootPath, markdownMeta, newNoteDocument, noteFileName, noteStem, parseDecisions, parseTasks, readFolderMeta,
   readProperties, readTags, readTitle, setDecisionStatus, setTaskState, type DevKind, type NewDecision, formatFor, isHiddenName, moveToTrash, isNotePath,
   isoTimestamp, joinNote, LinkUpdateError, NoteIndex, normalizeDocRootPath, containingFolder, FOLDER_META_FILE, parseFolderMeta, semanticExcludedFolders,
-  withoutTrash, writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync,
+  withoutTrash, writeFolderMeta, setMeta, setTags, setTitle, splitNote, uniqueName, updateLinksAfterMove, NullSemanticIndex, SemanticSync, SemanticUnavailableError,
   type ProfileIssue, type SemanticIndex, type Storage, type StorageEntry, type TagMode,
 } from '@notwik/core';
 
@@ -96,6 +96,9 @@ export class NotwikTools {
           this.semanticState.pending = total - done;
         });
         this.semanticState = { pending: 0, syncing: false, error: '' };
+      } else if (!(this.semantic instanceof NullSemanticIndex)) {
+        // Right after a start the service is often still loading its model (T195).
+        throw new SemanticUnavailableError('the semantic service does not answer or is still loading');
       }
     } catch (e) {
       this.semanticState = { ...this.semanticState, syncing: false, error: e instanceof Error ? e.message : String(e) };
