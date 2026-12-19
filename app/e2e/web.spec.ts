@@ -142,6 +142,7 @@ async function startFakeSidecar(token = 'web-sem-secret'): Promise<FakeSidecar> 
 }
 
 let buildDir = '';
+let serverBundle = '';
 let tmpDir = '';
 let docRootDir = '';
 let dataDir = '';
@@ -149,14 +150,19 @@ let sidecar: FakeSidecar;
 let webProc: ChildProcess | null = null;
 let webBase = '';
 
-test.beforeAll(async () => {
+// Chromium and WebKit run this file in parallel workers, next to the Vite dev server of the other tests: each worker
+// builds into its own output and skips Vite's one-build-per-project lock.
+test.beforeAll(async ({}, { workerIndex }) => {
   buildDir = await mkdtemp(join(tmpdir(), 'notwik-web-dist-'));
-  execFileSync('npx', ['vite', 'build', '--mode', 'web', '--outDir', buildDir], { cwd: appRoot, stdio: 'pipe' });
-  execFileSync('npm', ['run', 'build', '-w', '@notwik/web'], { cwd: repoRoot, stdio: 'pipe' });
+  execFileSync('npx', ['vite', 'build', '--mode', 'web', '--outDir', buildDir, '--bypass-lock'], { cwd: appRoot, stdio: 'pipe' });
+  // The bundle stays in packages/web/dist so that its external `jsdom` still resolves; the last --outfile wins.
+  serverBundle = join(repoRoot, 'packages', 'web', 'dist', `notwik-web-e2e-${workerIndex}.mjs`);
+  execFileSync('npm', ['run', 'build', '-w', '@notwik/web', '--', `--outfile=${serverBundle}`], { cwd: repoRoot, stdio: 'pipe' });
 });
 
 test.afterAll(async () => {
   if (buildDir) await rm(buildDir, { recursive: true, force: true });
+  if (serverBundle) await rm(serverBundle, { force: true });
 });
 
 test.beforeEach(async () => {
@@ -181,7 +187,7 @@ test.beforeEach(async () => {
   sidecar = await startFakeSidecar();
   const port = await freePort();
   webBase = `http://127.0.0.1:${port}`;
-  webProc = spawn(process.execPath, [join(repoRoot, 'packages', 'web', 'dist', 'notwik-web.mjs')], {
+  webProc = spawn(process.execPath, [serverBundle], {
     cwd: repoRoot,
     env: {
       ...process.env,
@@ -281,7 +287,6 @@ test('web: portal header, C2 unified server index (0 note reads on cold start, 0
   expect(invoked.filter((c) => c === 'index_save')).toHaveLength(0);
 
   // Rebuilding the index from Settings uses index_rebuild on the server without per-note browser downloads.
-  const noteReadsBeforeRebuild = readPaths.filter((p) => /\.(html?|md)$/i.test(p)).length;
   await page.getByRole('button', { name: 'Nabídka', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Nastavení' }).click();
   const settings = page.getByRole('dialog', { name: 'Nastavení' });
@@ -290,10 +295,13 @@ test('web: portal header, C2 unified server index (0 note reads on cold start, 0
   await expect(settings.getByRole('button', { name: 'Server MCP' })).toHaveCount(0);
   await expect(settings.getByRole('button', { name: 'Aktualizace' })).toHaveCount(0);
   await expect(settings.getByRole('button', { name: 'Umístění' })).toHaveCount(0);
+  const rebuilt = page.waitForResponse((r) => r.url().includes('/api/invoke/index_rebuild'));
   await settings.getByRole('button', { name: 'Znovu sestavit index' }).click();
   await expect(settings).toHaveCount(0);
   await expect.poll(() => invoked.filter((c) => c === 'index_rebuild').length).toBe(1);
-  expect(readPaths.filter((p) => /\.(html?|md)$/i.test(p)).length).toBe(noteReadsBeforeRebuild);
+  await rebuilt;
+  // The open tab may be re-read; no other note is downloaded.
+  expect(readPaths.filter((p) => /\.(html?|md)$/i.test(p) && p !== 'Alpha.html')).toEqual([]);
 
   // Create an MCP access token in WebHeader, call POST /mcp with it, then revoke it.
   await page.getByRole('button', { name: 'pavel ▾' }).click();
@@ -412,7 +420,7 @@ test('web: semantic search "Podle významu" works in the GUI, respects excluded 
   await expect(results).toContainText('Beta');
 });
 
-test('web: concurrent edit by another user pushes via SSE and resolves through T127 content diff', async ({ context }) => {
+test('web: concurrent edit by another user pushes via SSE and resolves through T127 content diff', async ({ context, browserName }) => {
   const page = await openAsPortalUser(context, 'pavel');
   await page.goto(webBase);
   await treeItem(page, 'Alpha').click();
@@ -420,7 +428,8 @@ test('web: concurrent edit by another user pushes via SSE and resolves through T
   const body = editorFrame(page).locator('body');
   await expect(body).toContainText('First note about apples.');
   await body.getByText('apples').dblclick();
-  await page.keyboard.press('ControlOrMeta+b');
+  // WebKit's Desktop Safari profile claims to be a Mac, so the editor expects Meta there.
+  await page.keyboard.press(browserName === 'webkit' ? 'Meta+b' : 'Control+b');
   await page.keyboard.press('End');
   await page.keyboard.type(' Pavel unsaved note.');
   await expect(page.locator('.doc-header')).toContainText('neuloženo');

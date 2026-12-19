@@ -941,11 +941,12 @@ test('update check: the settings switch is on by default in the app and is saved
   await expect.poll(() => page.evaluate(() => window.fake!.settings.checkUpdates)).toBe(false);
 });
 
-test('conflict compare: shows rendered text and formatting changes without HTML tags and resolves from the dialog', async ({ page }) => {
+test('conflict compare: shows rendered text and formatting changes without HTML tags and resolves from the dialog', async ({ page, browserName }) => {
   await start(page);
   await openNote(page, 'Alpha');
   await editorBody(page).getByText('apples').dblclick();
-  await page.keyboard.press('ControlOrMeta+b');
+  // WebKit's Desktop Safari profile claims to be a Mac, so the editor expects Meta there.
+  await page.keyboard.press(browserName === 'webkit' ? 'Meta+b' : 'Control+b');
   await page.keyboard.press('End');
   await page.keyboard.type(' Extra local sentence.');
 
