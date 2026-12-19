@@ -8,6 +8,8 @@ export class NoteEditor implements EditorPort {
   private editor: Editor | null = null;
   private allowed = false;
   private path = '';
+  /** load() is setting content its caller has sanitized already. */
+  private loading = false;
   /** True while the shown note has remote content that is not loaded. */
   blocked = false;
 
@@ -16,8 +18,12 @@ export class NoteEditor implements EditorPort {
 
   attach(editor: Editor): void {
     this.editor = editor;
-    // Covers content inserted later, e.g. through the source code dialog or the image dialog.
-    editor.on('BeforeSetContent', (e) => { e.content = this.filter(e.content); });
+    // Covers content inserted later, e.g. through the source code dialog or the image dialog. A whole new content that does not come
+    // from load() was typed in the source code dialog, so it is sanitized like a paste (T191).
+    editor.on('BeforeSetContent', (e) => {
+      const typed = !this.loading && !e.selection && e.format !== 'raw';
+      e.content = this.filter(typed ? sanitizeBody(this.original(e.content)) : e.content);
+    });
   }
 
   /** For pasted HTML: copies from the editor carry the prefix, which the sanitizer would reject; inline colors become palette classes (D43). */
@@ -29,7 +35,8 @@ export class NoteEditor implements EditorPort {
     this.path = path;
     this.allowed = false;
     this.setBlocked(false);
-    this.editor!.setContent(body);
+    this.loading = true;
+    try { this.editor!.setContent(body); } finally { this.loading = false; }
     this.editor!.undoManager.clear();
     // A Markdown note is shown, not edited (T145).
     if (this.editor!.mode.isReadOnly() !== readOnly) this.editor!.mode.set(readOnly ? 'readonly' : 'design');

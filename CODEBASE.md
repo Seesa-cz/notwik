@@ -100,11 +100,11 @@ notwik/
 │   ├── package.json                  # esbuild → dist/notwik-web.mjs (jsdom external); uses @notwik/mcp sources (exports ./*)
 │   ├── src/
 │   │   ├── server.ts                 # Entry: env (NOTWIK_DOCROOT, NOTWIK_DATA, NOTWIK_APP_DIR, NOTWIK_PORT, NOTWIK_SEMANTIC_URL/TOKEN_FILE, NOTWIK_HEADER_THEME, NOTWIK_DEV_USER), NotwikTools + HTTP server
-│   │   ├── app.ts                    # createWebServer: app files, /api/invoke/<cmd>, /api/events (SSE), /docroot/*, /api/me, /api/tokens, /api/semantic/* proxy, /mcp (Bearer)
+│   │   ├── app.ts                    # createWebServer: app files, /api/invoke/<cmd>, /api/events (SSE), /docroot/* (images only), CSP, /api/me, /api/tokens, /api/semantic/* proxy, /mcp (Bearer)
 │   │   ├── commands.ts               # The app's Tauri commands for the web: shared DocRoot, per-user settings, trash, themes, index cache
 │   │   ├── tokens.ts                 # TokenStore: MCP access tokens per user (sha256, expiry 30/90/365 days or none)
 │   │   └── user-settings.ts          # UserSettingsStore: <data>/users/<user>.json
-│   └── test/web.test.ts              # HTTP server over a temp DocRoot: identity, commands, trash, CSRF header, tokens + MCP, SSE
+│   └── test/web.test.ts              # HTTP server over a temp DocRoot: identity, images-only DocRoot, CSP, aborted downloads, commands, trash, CSRF header, tokens + MCP, SSE
 ├── deploy/                           # Docker deployment of the web version (netdock)
 │   ├── docker-compose.yml            # project notwik: web (alias notwik-web, no published port) + semantic; volumes docroot, appdata, semantic
 │   ├── web.Dockerfile                # node:26: npm ci, build:web + @notwik/web bundle; runtime with jsdom only, user node
@@ -162,7 +162,7 @@ notwik/
     │   │   ├── clipboard-colors.ts   # Copy/cut: palette classes → inline hex (Light variant) in the text/html flavour
     │   │   ├── checklist.ts          # Checklist button, Enter continuation, saved checked state
     │   │   ├── code-blocks.ts        # Code block split button, in-place Enter/Tab/paste editing, CSS.highlights, floating language/copy bar
-    │   │   ├── note-editor.ts        # EditorPort with remote-content blocking
+    │   │   ├── note-editor.ts        # EditorPort with remote-content blocking; sanitizes the source code dialog
     │   │   ├── links.ts              # Insert-link button, Ctrl+click / Alt+Enter following
     │   │   ├── placeholder.ts        # Box shown for blocked remote images, click loads
     │   │   ├── images.ts             # Paste/drop of image files

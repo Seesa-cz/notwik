@@ -61,6 +61,25 @@ describe('web server', () => {
     expect((await fetch(`${base}/docroot/..%2Fdata%2Ftokens.json`, asUser('u'))).status).toBe(404);
   });
 
+  it('serves only images of the DocRoot, so that no document runs scripts on the origin of the app', async () => {
+    const root = join(dir, 'docroot');
+    await writeFile(join(root, 'evil.html'), '<script>fetch("/api/tokens")</script>');
+    await mkdir(join(root, 'assets'));
+    await writeFile(join(root, 'assets', 'evil.svg'), '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>');
+    for (const name of ['evil.html', 'a.html', '.notwik.yaml', 'a.assets']) expect((await fetch(`${base}/docroot/${name}`, asUser('u'))).status).toBe(404);
+    const svg = await fetch(`${base}/docroot/assets/evil.svg`, asUser('u'));
+    expect(svg.headers.get('content-type')).toBe('image/svg+xml');
+    expect(svg.headers.get('content-security-policy')).toMatch(/default-src 'none'.*sandbox/);
+    // Only the hashed files of the app build never change.
+    expect(svg.headers.get('cache-control')).toBe('no-cache');
+  });
+
+  it('sends the app with a content security policy', async () => {
+    const csp = (await fetch(`${base}/`, asUser('u'))).headers.get('content-security-policy');
+    expect(csp).toContain("script-src 'self';");
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+
   it.runIf(process.platform === 'linux')('closes the file when the client aborts a download', async () => {
     const file = join(dir, 'docroot', 'big.png');
     await writeFile(file, Buffer.alloc(20 * 1024 * 1024));

@@ -236,6 +236,22 @@ async function openAsPortalUser(browserContext: BrowserContext, user = 'pavel', 
 const treeItem = (page: Page, name: string) => page.getByRole('tree').getByRole('button', { name: new RegExp(`^([▸▾] )?${name}$`) });
 const editorFrame = (page: Page): FrameLocator => page.locator('.editor:not(.hidden) iframe').first().contentFrame();
 
+test('web: the content security policy allows the app and stops event handlers in the editor frame', async ({ context }) => {
+  const page = await openAsPortalUser(context);
+  const violations: string[] = [];
+  page.on('console', (m) => { if (/content.security.policy/i.test(m.text())) violations.push(m.text()); });
+  await page.goto(webBase);
+  await treeItem(page, 'Alpha').click();
+  const image = editorFrame(page).locator('img[alt="apple"]');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  expect(violations).toEqual([]);
+
+  // A handler that got past the sanitizer does not run.
+  await editorFrame(page).locator('body').evaluate((b) => { b.insertAdjacentHTML('beforeend', '<img src="/docroot/none.png" onerror="parent.hacked = true">'); });
+  await expect.poll(() => violations.length).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as unknown as { hacked?: boolean }).hacked)).toBeUndefined();
+});
+
 test('web: portal header, C2 unified server index (0 note reads on cold start, 0 index_save) and MCP access tokens', async ({ context }) => {
   // Without portal headers, /api/me is rejected with 401.
   expect((await fetch(`${webBase}/api/me`)).status).toBe(401);

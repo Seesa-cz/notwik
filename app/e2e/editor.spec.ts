@@ -115,6 +115,22 @@ test('remote content is not requested until allowed and the saved source is unch
   expect(requests).toEqual([]);
 });
 
+test('HTML typed in the source code dialog is sanitized, its remote content stays blocked', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('https://remote.test/**', (route) => { requests.push(route.request().url()); return route.fulfill({ body: '' }); });
+  await load(page, '<p>a</p>');
+  await page.getByRole('button', { name: 'Source code' }).click();
+  await page.getByRole('dialog').locator('textarea').fill('<p class="card" style="color: red">b</p><img src="missing.png" onerror="parent.hacked = true"><script>parent.hacked = true</script><img src="https://remote.test/a.png">');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { hacked?: boolean }).hacked)).toBeUndefined();
+  const saved = await body(page);
+  expect(saved).not.toMatch(/onerror|<script/);
+  expect(saved).toContain('<p class="card" style="color: red;">b</p>');
+  expect(saved).toContain('src="https://remote.test/a.png"');
+  expect(requests).toEqual([]);
+});
+
 test('note links are inserted, followed only with Ctrl+click and never navigate', async ({ page, context }) => {
   await load(page, '<p>pick me</p>');
   await page.evaluate(() => window.harness!.select('pick'));

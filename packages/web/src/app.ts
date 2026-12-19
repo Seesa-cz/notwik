@@ -7,7 +7,7 @@ import { stat } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { normalizeDocRootPath, type Storage, type StorageChange } from '@notwik/core';
+import { imageTypeOfName, normalizeDocRootPath, type Storage, type StorageChange } from '@notwik/core';
 import { buildServer } from '@notwik/mcp/register';
 import type { NotwikTools } from '@notwik/mcp/tools';
 import type { UsageLog } from '@notwik/mcp/usage-log';
@@ -44,6 +44,14 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
 };
+/** The same rules as the desktop window (tauri.conf.json); the editor frame inherits them, so event handlers in a note cannot run. */
+const APP_CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob: https:", "font-src 'self' data:", "connect-src 'self' blob: data:", "object-src 'none'",
+  "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join('; ');
+/** For DocRoot images: an SVG opened on its own is a document, which must not run scripts on the app's origin. */
+const IMAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 const MAX_BODY = 32 * 1024 * 1024;
 
 class HttpError extends Error {
@@ -165,7 +173,7 @@ export function createWebServer(o: WebOptions): Server {
     send(res, r.status, await r.text(), 'application/json');
   }
 
-  async function serveFile(req: IncomingMessage, res: ServerResponse, file: string | null, fallback?: string) {
+  async function serveFile(req: IncomingMessage, res: ServerResponse, file: string | null, csp: string, fallback?: string) {
     let target = file;
     let info = target ? await stat(target).catch(() => null) : null;
     if (!info?.isFile()) {
@@ -175,7 +183,7 @@ export function createWebServer(o: WebOptions): Server {
     if (!target || !info?.isFile()) return send(res, 404, 'Not found');
     const type = TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream';
     // Built assets have hashed names; DocRoot images and web.html revalidate cheaply via ETag.
-    const immutable = target.includes(`${sep}assets${sep}`);
+    const immutable = target.startsWith(join(appDir, 'assets') + sep);
     const cache = immutable ? 'public, max-age=31536000, immutable' : 'no-cache';
     const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
     if (req.headers['if-none-match'] === etag) {
@@ -188,6 +196,7 @@ export function createWebServer(o: WebOptions): Server {
       etag,
       'cache-control': cache,
       'x-content-type-options': 'nosniff',
+      'content-security-policy': csp,
     });
     // pipeline closes the file also when the client goes away in the middle of it.
     pipeline(createReadStream(target), res, () => {});
@@ -258,13 +267,15 @@ export function createWebServer(o: WebOptions): Server {
       const rel = decodeURIComponent(path.slice('/docroot/'.length));
       let clean: string;
       try { clean = normalizeDocRootPath(rel); } catch { return send(res, 404, 'Not found'); }
-      return serveFile(req, res, inside(docRootDir, clean));
+      // Only images, like the desktop's docroot: scheme: a note served as a page would run its scripts with the reader's identity.
+      if (!imageTypeOfName(clean)) return send(res, 404, 'Not found');
+      return serveFile(req, res, inside(docRootDir, clean), IMAGE_CSP);
     }
 
     if (path.startsWith('/api/')) return send(res, 404, 'Not found');
     // The app: its files, and its page for everything else.
     const file = path === '/' ? null : inside(appDir, decodeURIComponent(path.slice(1)));
-    return serveFile(req, res, file, join(appDir, 'web.html'));
+    return serveFile(req, res, file, APP_CSP, join(appDir, 'web.html'));
   }
 
   const server = createServer((req, res) => {
