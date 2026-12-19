@@ -236,6 +236,20 @@ async function openAsPortalUser(browserContext: BrowserContext, user = 'pavel', 
 const treeItem = (page: Page, name: string) => page.getByRole('tree').getByRole('button', { name: new RegExp(`^([▸▾] )?${name}$`) });
 const editorFrame = (page: Page): FrameLocator => page.locator('.editor:not(.hidden) iframe').first().contentFrame();
 
+test('web: a note saved by somebody else causes no request for unchanged category settings', async ({ context }) => {
+  const page = await openAsPortalUser(context);
+  const reads: string[] = [];
+  page.on('request', (req) => { if (req.url().endsWith('/api/invoke/doc_root_read')) reads.push((JSON.parse(req.postData() ?? '{}') as { path: string }).path); });
+  await page.goto(webBase);
+  await expect(treeItem(page, 'Alpha')).toBeVisible();
+  await expect.poll(() => reads).toContain('Archiv/.notwik.yaml');
+  reads.length = 0;
+  await writeFile(join(docRootDir, 'New.html'), noteHtml('New', '<p>n</p>'));
+  await expect(treeItem(page, 'New')).toBeVisible();
+  await expect.poll(() => reads).toContain('New.html');
+  expect(reads.filter((p) => p.endsWith('.notwik.yaml'))).toEqual([]);
+});
+
 test('web: the content security policy allows the app and stops event handlers in the editor frame', async ({ context }) => {
   const page = await openAsPortalUser(context);
   const violations: string[] = [];

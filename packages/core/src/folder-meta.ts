@@ -63,20 +63,30 @@ export async function writeFolderMeta(storage: Storage, dir: string, change: Par
   await storage.writeText(path, String(doc));
 }
 
+/** What each settings file said when it was read, so that a refresh after every saved note reads only changed files (T199). */
+const excludedCache = new WeakMap<Storage, Map<string, { stamp: string; excluded: boolean }>>();
+
 /** Folders whose settings say `semantic_search: false`, sorted; '' (the DocRoot) is never one of them. */
 export async function semanticExcludedFolders(storage: Storage, entries: StorageEntry[]): Promise<string[]> {
   const files = entries.filter((e) => e.kind === 'file' && (e.path === FOLDER_META_FILE || e.path.endsWith(`/${FOLDER_META_FILE}`)));
   const out: string[] = [];
+  const before = excludedCache.get(storage);
+  const known = new Map<string, { stamp: string; excluded: boolean }>();
   await forEachLimit(files, IO_CONCURRENCY, async (file) => {
     const dir = file.path.slice(0, Math.max(0, file.path.length - FOLDER_META_FILE.length - 1));
     if (!dir) return;
-    let text: string;
-    try {
-      text = await storage.readText(file.path);
-    } catch {
-      return; // Removed meanwhile.
+    const stamp = `${file.modified}:${file.size}`;
+    let read = before?.get(file.path);
+    if (read?.stamp !== stamp) {
+      try {
+        read = { stamp, excluded: !parseFolderMeta(await storage.readText(file.path)).semanticSearch };
+      } catch {
+        return; // Removed meanwhile.
+      }
     }
-    if (!parseFolderMeta(text).semanticSearch) out.push(dir);
+    known.set(file.path, read);
+    if (read.excluded) out.push(dir);
   });
+  excludedCache.set(storage, known);
   return out.sort();
 }

@@ -41,4 +41,19 @@ describe('folder settings (.notwik.yaml)', () => {
     });
     expect(await semanticExcludedFolders(s, await s.list())).toEqual(['a/b', 'logs']);
   });
+
+  it('reads the settings again only where the file changed', async () => {
+    const s = new MemoryStorage({ 'logs/.notwik.yaml': 'semantic_search: false\n', 'kb/.notwik.yaml': 'description: KB\n' });
+    const reads: string[] = [];
+    const readText = s.readText.bind(s);
+    s.readText = (p) => { reads.push(p); return readText(p); };
+    await semanticExcludedFolders(s, await s.list());
+    expect(reads).toHaveLength(2);
+    s.put('kb/.notwik.yaml', 'semantic_search: false\n');
+    expect(await semanticExcludedFolders(s, await s.list())).toEqual(['kb', 'logs']);
+    expect(reads.slice(2)).toEqual(['kb/.notwik.yaml']);
+    await s.remove('logs/.notwik.yaml');
+    expect(await semanticExcludedFolders(s, await s.list())).toEqual(['kb']);
+    expect(reads).toHaveLength(3);
+  });
 });
