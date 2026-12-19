@@ -1,0 +1,8 @@
+{
+  "name": "notwik-web-runtime",
+  "description": "The packages the web server loads at run time (kept out of its bundle); same versions as in the package-lock.json of the repository.",
+  "private": true,
+  "dependencies": {
+    "jsdom": "31.0.1"
+  }
+}

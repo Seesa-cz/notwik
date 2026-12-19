@@ -10,5 +10,6 @@ mkdir -p deploy/prebuilt/server
 cp packages/web/dist/notwik-web.mjs deploy/prebuilt/server/
 cp -r app/dist-web deploy/prebuilt/app
 # jsdom stays outside the bundle; it is plain JavaScript, so a copy installed here runs in the container too.
-(cd deploy/prebuilt && echo '{"private":true}' > package.json && npm install --omit=dev --no-audit --no-fund --no-package-lock jsdom@31.0.1 && rm package.json)
+cp deploy/runtime/package.json deploy/runtime/package-lock.json deploy/prebuilt/
+(cd deploy/prebuilt && npm ci --omit=dev --no-audit --no-fund && rm package.json package-lock.json)
 echo "deploy/prebuilt ready"

@@ -107,8 +107,9 @@ notwik/
 │   └── test/web.test.ts              # HTTP server over a temp DocRoot: identity, images-only DocRoot, CSP, aborted downloads, commands, trash, CSRF header, tokens + MCP, SSE
 ├── deploy/                           # Docker deployment of the web version (netdock)
 │   ├── docker-compose.yml            # project notwik: web (alias notwik-web, no published port) + semantic; volumes docroot, appdata, semantic
+│   ├── runtime/                      # package.json + lock file of what the web server loads at run time (jsdom); versions as in the root package-lock.json
 │   ├── web.Dockerfile                # node:26: npm ci, build:web + @notwik/web bundle; runtime with jsdom only, user node
-│   └── semantic.Dockerfile           # python:3.13-slim: pip install packages/semantic, model baked in, serve --host 0.0.0.0
+│   └── semantic.Dockerfile           # python:3.13-slim: uv sync --frozen of packages/semantic, model baked in, serve --host 0.0.0.0
 ├── packages/semantic/                # notwik-semantic — optional Python sidecar for semantic search (D44, spec T88)
 │   ├── pyproject.toml                # fastembed, sqlite-vec, starlette, uvicorn; script notwik-semantic; uv.lock
 │   ├── src/notwik_semantic/
@@ -116,8 +117,8 @@ notwik/
 │   │   ├── service.py                # Service: sync, upsert, remove, search (tags/folder filter, one hit per note)
 │   │   ├── app.py                    # Starlette app: /health, /v1/sync|upsert|remove|search, bearer token, 503 while the model loads
 │   │   └── __main__.py               # CLI `serve --data --port --host --model`, `download --model`; token file; model warm-up in a thread
-│   ├── install/install-semantic.sh   # Linux: uv if missing, `uv tool install` (repo folder or GitHub archive), model download; last line NOTWIK_SEMANTIC_EXE=<path>
-│   ├── install/install-semantic.ps1  # Windows: the same in PowerShell
+│   ├── install/install-semantic.sh   # Linux: uv if missing (pinned version and checksum), `uv sync --frozen` by uv.lock into `~/.local/share/notwik-semantic/venv` (repo folder or GitHub archive of the release tag), model download; last line NOTWIK_SEMANTIC_EXE=<path>
+│   ├── install/install-semantic.ps1  # Windows: the same in PowerShell, into `%LOCALAPPDATA%\notwik-semantic\venv`
 │   └── tests/test_service.py         # pytest with a fake embedder (no model download)
 └── app/                              # @notwik/app — Tauri 2 desktop app
     ├── package.json                  # Vite, Svelte 5, HugeRTE, Tauri CLI/API + dialog and opener plugins
@@ -231,7 +232,7 @@ notwik/
 | `node packages/mcp/dist/notwik-mcp.mjs [--http] <DocRoot>` | MCP server as the app runs it (`--http`, 127.0.0.1:`$NOTWIK_MCP_PORT`, writes limited to `$NOTWIK_WRITE_DIR`, usage log in `$NOTWIK_USAGE_LOG`, HTTP clients need the token in `$NOTWIK_MCP_TOKEN_FILE` when set), or stdio; `claude mcp add --transport http notwik http://127.0.0.1:<port>/mcp` with the app running; build first with `npm run build -w @notwik/mcp`; needs `npm ci` (jsdom is external) |
 | `npm run release` | `scripts/build-release.mjs`: SEA → `app/src-tauri/binaries/notwik-mcp-<triple>`, generated `--config` (version from `app/package.json`, error when HEAD has another `vX.Y.Z` tag, externalBin, install script as resource, NSIS currentUser), `tauri build --bundles deb|nsis`; Windows also `notwik_<ver>_x64_portable.zip` (exe, notwik-mcp.exe, install script, `notwik-data/`); results in `release/` |
 | `npm run build:sea -w @notwik/mcp` | `packages/mcp/dist/notwik-mcp[.exe]`: the MCP server as one executable without Node (~160 MB); the app runs it when it lies next to the app's executable |
-| `packages/semantic/install/install-semantic.sh [source]` / `.ps1 [-Source]` | Installs uv, notwik-semantic (`uv tool install`) and the model; run from Settings → Semantic search → Install |
+| `packages/semantic/install/install-semantic.sh [source]` / `.ps1 [-Source]` | Installs uv, notwik-semantic (`uv sync --frozen`) and the model; run from Settings → Semantic search → Install |
 | `cd packages/semantic && uv sync && uv run notwik-semantic serve --data <dir>` | Semantic sidecar on 127.0.0.1:7731 (token in `<dir>/token`); tests: `uv run pytest` |
 | `npm run build` | Vite build of the app frontend |
 | `npm run tauri -- dev` | Run the app (Vite on :5180) |

@@ -13,8 +13,9 @@ RUN npm run build:web -w @notwik/app && npm run build -w @notwik/web
 
 FROM node:26-bookworm-slim
 WORKDIR /opt/notwik
-# jsdom stays outside the bundle (it loads files at run time), so it is the only package installed here.
-RUN npm install --no-audit --no-fund --omit=dev jsdom@31.0.1 && npm cache clean --force
+# jsdom stays outside the bundle (it loads files at run time), so it is the only package installed here, in the versions of its lock file (T201).
+COPY deploy/runtime/package.json deploy/runtime/package-lock.json ./
+RUN npm ci --no-audit --no-fund --omit=dev && npm cache clean --force
 COPY --from=build /src/packages/web/dist/notwik-web.mjs server/notwik-web.mjs
 COPY --from=build /src/app/dist-web app
 RUN mkdir -p /data/docroot /data/app && chown -R node:node /data

@@ -108,7 +108,7 @@ git push --follow-tags     # before you hand the build out, see below
 npm run release
 ```
 
-A release build installs the semantic search service from the GitHub archive of **its own tag**. If the tag is not on GitHub, it falls back to `master`. Push the tag so that the installed app and the service match.
+A release build installs the semantic search service from the GitHub archive of **its own tag**. If the tag is not on GitHub, the install fails; it never takes another version. Push the tag before publishing the app. The Python packages are the ones of `packages/semantic/uv.lock`.
 
 ### Release checklist
 
@@ -166,7 +166,7 @@ After installing, check on the target machine:
 | `webkit2gtk-4.1` not found while compiling on Linux | Install the Linux prerequisites above |
 | `link.exe` not found on Windows | Install the C++ Build Tools above |
 | Windows build fails with `EBUSY` / locked files | The build runs on a WSL-shared folder; use a Windows-local clone |
-| Installed app: *Install semantic search* fails on the download | The tag is not on GitHub and `master` has no compatible service; push the tag |
+| Installed app: *Install semantic search* fails on the download | The tag is not on GitHub; push the tag |
 | Installed app on Windows: *Install semantic search* ends with `DLL load failed while importing onnxruntime_pybind11_state` | The Microsoft Visual C++ Redistributable (x64) is missing: `winget install Microsoft.VCRedist.2015+.x64` or <https://aka.ms/vs/17/release/vc_redist.x64.exe>, then install again |
 | `npm run release` prints `DEP0190` (child process with `shell: true`) | Harmless Node warning from `scripts/build-release.mjs` on Windows |
 | `unzip` on Linux warns that the portable zip uses backslashes | `Compress-Archive` writes backslashes; Windows unpacks the zip correctly |
